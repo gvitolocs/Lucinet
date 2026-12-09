@@ -1,0 +1,981 @@
+From fbb4a4efb43312e144434794a0cea8431bddf9e1 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 18:32:01 +0000
+Subject: [PATCH 23/30] LucinaNet: net without SQLite, profile files that
+ survive a power cut
+
+- disk_cache.rs on the profile store (redb): rows as records, insertion order kept in its own table with a key->seq index; eviction by the Verus-checked rule, oldest first (Servo dropped the newest, could loop for ever and underflow).
+- servo_base::write_json_to_file: temp file, fsync, rename, fsync of the directory; an I/O error is logged, not a panic.
+- resource_thread.rs: cookie_jar/hsts_list/auth_cache saved every 30 s when changed (Chromium kCommitInterval), and at Exit as before.
+- rusqlite, sea-query, sea-query-rusqlite out of servo-net.
+
+Written by the Mistral large lane (Vibe); reviewed and fixed here: O(n) order-row scans, three locks held during file I/O, a stray rustfmt hunk.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Cargo.lock                        |   5 +-
+ components/net/Cargo.toml         |   4 +-
+ components/net/disk_cache.rs      | 535 +++++++++++++++++++-----------
+ components/net/resource_thread.rs |  88 +++++
+ components/shared/base/Cargo.toml |   3 +
+ components/shared/base/lib.rs     |  78 ++++-
+ 6 files changed, 503 insertions(+), 210 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 67677f90e..3e7ce8a47 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -8380,6 +8380,7 @@ dependencies = [
+  "servo-config",
+  "servo-malloc-size-of",
+  "smallvec",
++ "tempfile",
+  "time",
+  "unicode-segmentation",
+  "uuid",
+@@ -9244,15 +9245,13 @@ dependencies = [
+  "rand 0.10.3",
+  "regex",
+  "resvg",
+- "rusqlite",
+  "rustc-hash 2.1.3",
+  "rustls",
+  "rustls-graviola",
+  "rustls-pki-types",
+  "rustls-platform-verifier",
+- "sea-query",
+- "sea-query-rusqlite",
+  "serde",
++ "serde_json",
+  "servo-base",
+  "servo-config",
+  "servo-default-resources",
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index 2cd34a887..0f83cdcea 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -46,6 +46,7 @@ hyper = { workspace = true, features = ["client", "http1", "http2"] }
+ hyper-rustls = { workspace = true }
+ hyper-util = { workspace = true }
+ hyper_serde = { workspace = true }
++serde_json = { workspace = true }
+ imsz = { workspace = true }
+ ipc-channel = { workspace = true }
+ itertools = { workspace = true }
+@@ -73,7 +74,6 @@ rustls-pki-types = { workspace = true }
+ rustls-graviola = "0.4"
+ rustls-platform-verifier = { workspace = true }
+ sha2 = { workspace = true }
+-rusqlite = { workspace = true }
+ serde = { workspace = true }
+ servo-base = { workspace = true }
+ servo-config = { workspace = true }
+@@ -81,8 +81,6 @@ servo-default-resources = { workspace = true, optional = true }
+ servo-tracing = { workspace = true }
+ servo-url = { workspace = true }
+ servo_arc = { workspace = true }
+-sea-query = { workspace = true }
+-sea-query-rusqlite = { workspace = true }
+ smallvec = { workspace = true }
+ tempfile = { workspace = true }
+ time = { workspace = true }
+diff --git a/components/net/disk_cache.rs b/components/net/disk_cache.rs
+index 9e6c4ab27..be76669e5 100644
+--- a/components/net/disk_cache.rs
++++ b/components/net/disk_cache.rs
+@@ -9,9 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ use log::error;
+ use malloc_size_of_derive::MallocSizeOf;
+-use rusqlite::Row;
+-use sea_query::{ColumnDef, Expr, ExprTrait, Iden, OnConflict, Query, SqliteQueryBuilder, Table};
+-use sea_query_rusqlite::RusqliteBinder;
++use profile_store::record::{Reader, Writer};
++use profile_store::redb::{ReadableTable, Table, TableDefinition};
++use profile_store::rules::evict::evict;
++use profile_store::{Store, StoreError};
+ use servo_config::pref;
+ use servo_url::ServoUrl;
+ use tokio::sync::{Mutex as TokioMutex, RwLock as TokioRwLock};
+@@ -20,6 +21,19 @@ use crate::http_cache::{
+     CacheEntry, CacheKey, CachedResource, HttpCacheAssignment, MemoryCacheLifecycle,
+ };
+ 
++/// The cache rows: cache key -> record (data bytes, size u64, insertion_timestamp u64).
++const DISK_CACHE_TABLE: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("disk_cache");
++/// Insertion order: (insertion_seq, cache key) -> (), so entries load oldest first.
++/// LucinaNet: Servo had no such table; it relied on SQLite rowid being the insertion order.
++const DISK_CACHE_ORDER_TABLE: TableDefinition<'static, (u64, &str), ()> =
++    TableDefinition::new("disk_cache_order");
++/// Each key's insertion_seq, so its order row is found without a scan.
++const DISK_CACHE_SEQ_TABLE: TableDefinition<'static, &str, u64> =
++    TableDefinition::new("disk_cache_seq");
++/// Counters, e.g. the next insertion_seq.
++const META_TABLE: TableDefinition<'static, &str, u64> = TableDefinition::new("meta");
++const NEXT_SEQ_KEY: &str = "next_seq";
++
+ #[derive(MallocSizeOf)]
+ pub(crate) struct DiskCacheMetadata {
+     key: CacheKey,
+@@ -27,25 +41,47 @@ pub(crate) struct DiskCacheMetadata {
+     size: usize,
+ }
+ 
+-impl From<&Row<'_>> for DiskCacheMetadata {
+-    fn from(row: &Row) -> Self {
+-        let s: String = row.get_unwrap("key");
+-        Self {
+-            key: CacheKey::from_url(ServoUrl::parse(&s).unwrap()),
+-            size: row.get_unwrap("size"),
+-        }
++/// Encodes one `disk_cache` row value.
++fn encode_row(data: &[u8], size: u64, insertion_timestamp: u64) -> Result<Vec<u8>, StoreError> {
++    Ok(Writer::new()
++        .bytes(data)?
++        .u64(size)?
++        .u64(insertion_timestamp)?
++        .finish())
++}
++
++/// Decodes one `disk_cache` row value.
++fn decode_row(bytes: &[u8]) -> Result<(Vec<u8>, u64, u64), StoreError> {
++    let mut reader = Reader::new(bytes);
++    let data = reader.bytes()?.to_vec();
++    let size = reader.u64()?;
++    let insertion_timestamp = reader.u64()?;
++    reader.end()?;
++    Ok((data, size, insertion_timestamp))
++}
++
++/// Removes the order row of `key`, found through its seq.
++fn remove_order_rows(
++    order: &mut Table<'_, (u64, &str), ()>,
++    seqs: &mut Table<'_, &str, u64>,
++    key: &str,
++) -> Result<(), StoreError> {
++    let seq = seqs.remove(key)?.map(|guard| guard.value());
++    if let Some(seq) = seq {
++        order.remove((seq, key))?;
+     }
++    Ok(())
+ }
+ 
+ /// This data structure will be per [`HttpCacheAssignment`]. Currently, we only store HttpCacheAssignment::Public and otherwise return zero.
+-/// As this data structure stores the state of the cache, if other instances share the same sqlite database, special care has to be taken
++/// As this data structure stores the state of the cache, if other instances share the same database, special care has to be taken
+ /// to ensure conistency.
+ #[derive(MallocSizeOf)]
+ struct DiskCacheInner {
+     entries: VecDeque<DiskCacheMetadata>,
+     size: usize,
+     #[ignore_malloc_size_of = "Find a better way"]
+-    db: rusqlite::Connection,
++    db: Store,
+     cache_assignment: HttpCacheAssignment,
+ }
+ 
+@@ -58,28 +94,6 @@ pub(crate) struct DiskCache {
+     inner: TokioMutex<DiskCacheInner>,
+ }
+ 
+-/// Identifications for sea_query of the cache table.
+-enum DiskCacheTable {
+-    Table,
+-    Key,
+-    Data,
+-    Size,
+-    InsertionTimestamp,
+-}
+-
+-// Mapping between Enum variant and its corresponding string value
+-impl Iden for DiskCacheTable {
+-    fn unquoted(&self) -> &str {
+-        match self {
+-            DiskCacheTable::Table => "disk_cache",
+-            DiskCacheTable::Key => "key",
+-            DiskCacheTable::Data => "data",
+-            DiskCacheTable::Size => "size",
+-            DiskCacheTable::InsertionTimestamp => "insertion_timestamp",
+-        }
+-    }
+-}
+-
+ /// Get the storage path out of `network_http_disk_cache` preference and `temporary_storage` option.
+ fn storage_dir() -> Option<PathBuf> {
+     let disk_storage_path = pref!(network_http_disk_cache);
+@@ -91,7 +105,8 @@ fn storage_dir() -> Option<PathBuf> {
+         (true, true) => {
+             let tmp_dir = tempfile::tempdir().unwrap();
+             let mut path = tmp_dir.path().to_path_buf();
+-            path.set_file_name("cache.sqlite3");
++            // LucinaNet: the temporary file is cache.redb, was cache.sqlite3.
++            path.set_file_name("cache.redb");
+             Some(path)
+         },
+         (true, false) => {
+@@ -104,10 +119,37 @@ fn storage_dir() -> Option<PathBuf> {
+     }
+ }
+ 
++/// Loads the entries oldest first (Servo loaded `SELECT key, size` in rowid = insertion order).
++fn load_entries(db: &Store) -> Result<VecDeque<DiskCacheMetadata>, StoreError> {
++    let read = db.read()?;
++    let order = read.open_table(DISK_CACHE_ORDER_TABLE)?;
++    let cache = read.open_table(DISK_CACHE_TABLE)?;
++    let mut entries = VecDeque::new();
++    for row in order.range::<(u64, &str)>(..)? {
++        let (order_key, _) = row?;
++        let (_seq, key) = order_key.value();
++        let Some(row) = cache.get(key)? else { continue };
++        match decode_row(row.value()) {
++            Ok((_data, size, _timestamp)) => {
++                // LucinaNet: Servo unwrapped the URL parse; a key read from disk that does not
++                // parse is skipped instead of panicking.
++                match ServoUrl::parse(key) {
++                    Ok(url) => entries.push_back(DiskCacheMetadata {
++                        key: CacheKey::from_url(url),
++                        size: size as usize,
++                    }),
++                    Err(e) => error!("Could not parse cached key {key}: {e}"),
++                }
++            },
++            Err(e) => error!("Could not decode cached row for {key}: {e}"),
++        }
++    }
++    Ok(entries)
++}
++
+ impl DiskCache {
+     /// Creates a new [`DiskCache`] if the preference if set.
+-    /// Creates the sqlite table if it does not exist and starts the db connection.
+-    /// TODO: Implement WAL and other sqlite pragma.
++    /// Creates the tables if they do not exist and opens the store.
+     pub(crate) fn new(
+         cache_assignment: HttpCacheAssignment,
+     ) -> (Option<Arc<DiskCache>>, MemoryCacheLifecycle) {
+@@ -121,53 +163,30 @@ impl DiskCache {
+                 return (None, MemoryCacheLifecycle::empty());
+             };
+ 
+-            let Ok(db) = rusqlite::Connection::open(&disk_cache_path) else {
++            let Ok(db) = Store::open(&disk_cache_path) else {
+                 error!("Could not open disk cache database");
+                 return (None, MemoryCacheLifecycle::empty());
+             };
+ 
+-            let _ = db.execute("PRAGMA journal_mode = WAL;", ());
+-            let query = Table::create()
+-                .table(DiskCacheTable::Table)
+-                .if_not_exists()
+-                .col(
+-                    ColumnDef::new(DiskCacheTable::Key)
+-                        .text()
+-                        .not_null()
+-                        .primary_key(),
+-                )
+-                .col(ColumnDef::new(DiskCacheTable::Data).blob().not_null())
+-                .col(ColumnDef::new(DiskCacheTable::Size).integer().not_null())
+-                .col(
+-                    ColumnDef::new(DiskCacheTable::InsertionTimestamp)
+-                        .integer()
+-                        .not_null(),
+-                )
+-                .build(SqliteQueryBuilder);
+-            if let Err(e) = db.execute(query.as_str(), ()) {
+-                error!("Could not create table. DB Error {:?}", e);
++            if let Err(e) = db.write(|txn| {
++                txn.open_table(DISK_CACHE_TABLE)?;
++                txn.open_table(DISK_CACHE_ORDER_TABLE)?;
++                txn.open_table(DISK_CACHE_SEQ_TABLE)?;
++                txn.open_table(META_TABLE)?;
++                Ok(())
++            }) {
++                error!("Could not create tables. Store error {:?}", e);
+                 return (None, MemoryCacheLifecycle::empty());
+             }
+ 
+-            let (query, values) = Query::select()
+-                .columns([DiskCacheTable::Key, DiskCacheTable::Size])
+-                .from(DiskCacheTable::Table)
+-                .build_rusqlite(SqliteQueryBuilder);
+-
+-            let (entries, size) = {
+-                let Ok(mut st) = db.prepare(query.as_str()) else {
+-                    error!("Could not get disk data");
++            let entries = match load_entries(&db) {
++                Ok(entries) => entries,
++                Err(e) => {
++                    error!("Could not get disk data. Store error {:?}", e);
+                     return (None, MemoryCacheLifecycle::empty());
+-                };
+-                let entries = st
+-                    .query_map(&*values.as_params(), |row| Ok(DiskCacheMetadata::from(row)))
+-                    .unwrap()
+-                    .map(|entry| entry.unwrap())
+-                    .collect::<VecDeque<_>>();
+-
+-                let size = entries.iter().map(|entry| entry.size).sum();
+-                (entries, size)
++                },
+             };
++            let size = entries.iter().map(|entry| entry.size).sum();
+             let inner = DiskCacheInner {
+                 entries,
+                 size,
+@@ -196,54 +215,56 @@ impl DiskCache {
+     #[servo_tracing::instrument(skip(self))]
+     pub(crate) async fn get(&self, key: CacheKey) -> Option<Arc<TokioRwLock<Vec<CachedResource>>>> {
+         let bytes = {
+-            // we lock the metadata before we update the sqlite database so that
++            // we lock the metadata before we update the database so that
+             // the database and metadata are consistent when this lock is released.
+             let mut inner = self.inner.lock().await;
+-            let (bytes, new_size) = {
+-                let _span = profile_traits::trace_span!("query disk cache").entered();
+-                let (query, query_values) = Query::select()
+-                    .columns([DiskCacheTable::Data])
+-                    .from(DiskCacheTable::Table)
+-                    .and_where(Expr::col(DiskCacheTable::Key).eq(key.as_ref()))
+-                    .build_rusqlite(SqliteQueryBuilder);
+-                let (delete, delete_values) = Query::delete()
+-                    .from_table(DiskCacheTable::Table)
+-                    .and_where(Expr::col(DiskCacheTable::Key).eq(key.as_ref()))
+-                    .build_rusqlite(SqliteQueryBuilder);
+-
+-                let mut st = inner.db.prepare(query.as_str()).ok()?;
+-                let data: Vec<u8> = st
+-                    .query_one(&*query_values.as_params(), |row| Ok(row.get_unwrap("data")))
+-                    .ok()?;
+-
+-                if inner
+-                    .db
+-                    .execute(delete.as_str(), &*delete_values.as_params())
+-                    .is_err()
+-                {
+-                    error!("Could not delete cached data from disk");
+-                    return None;
++            let _span = profile_traits::trace_span!("query disk cache").entered();
++            let result = inner.db.write(|txn| {
++                let mut cache = txn.open_table(DISK_CACHE_TABLE)?;
++                let decoded = match cache.get(key.as_ref())? {
++                    Some(row) => decode_row(row.value()),
++                    None => return Ok(None),
++                };
++                // The row goes either way, as in Servo's read-then-delete.
++                cache.remove(key.as_ref())?;
++                let mut order = txn.open_table(DISK_CACHE_ORDER_TABLE)?;
++                let mut seqs = txn.open_table(DISK_CACHE_SEQ_TABLE)?;
++                remove_order_rows(&mut order, &mut seqs, key.as_ref())?;
++                match decoded {
++                    Ok((data, _size, _timestamp)) => Ok(Some(data)),
++                    // LucinaNet: Servo's query failed on an undecodable row; here the row is
++                    // deleted and None returned, never a panic.
++                    Err(e) => {
++                        error!("Could not decode cached data for {}: {}", key.as_ref(), e);
++                        Ok(None)
++                    },
+                 }
++            });
+ 
+-                (data, self.get_disk_cache_total_size(&inner.db))
+-            };
+-
+-            {
+-                // update the metadata
+-                let entry_index = inner
+-                    .entries
+-                    .iter()
+-                    .position(|metadata| metadata.key == key);
+-                if let Some(entry_index) = entry_index {
+-                    inner.entries.remove(entry_index);
+-                }
+-                if let Some(new_size) = new_size {
+-                    inner.size = new_size;
+-                } else {
+-                    error!("Could not get disk cache size");
+-                }
++            match result {
++                Ok(bytes) => {
++                    // update the metadata; size stays the sum of entries (Servo recomputed it
++                    // from a SQL SUM).
++                    if let Some(entry_index) = inner
++                        .entries
++                        .iter()
++                        .position(|metadata| metadata.key == key)
++                    {
++                        let entry = inner.entries.remove(entry_index);
++                        if let Some(entry) = entry {
++                            inner.size -= entry.size;
++                        }
++                    }
++                    bytes
++                },
++                Err(e) => {
++                    error!("Could not read cached data from disk: {}", e);
++                    None
++                },
+             }
+-            bytes
++        };
++        let Some(bytes) = bytes else {
++            return None;
+         };
+         let _span = profile_traits::trace_span!("deserialize cache request").entered();
+         let Ok(value) = postcard::from_bytes(&bytes) else {
+@@ -276,42 +297,42 @@ impl DiskCache {
+                 .duration_since(UNIX_EPOCH)
+                 .map(|duration| duration.as_secs())
+                 .unwrap_or(0);
+-            let (query, params) = Query::insert()
+-                .into_table(DiskCacheTable::Table)
+-                .columns([
+-                    DiskCacheTable::Key,
+-                    DiskCacheTable::Data,
+-                    DiskCacheTable::Size,
+-                    DiskCacheTable::InsertionTimestamp,
+-                ])
+-                .on_conflict(
+-                    OnConflict::column(DiskCacheTable::Key)
+-                        .update_columns([
+-                            DiskCacheTable::Data,
+-                            DiskCacheTable::Data,
+-                            DiskCacheTable::Size,
+-                            DiskCacheTable::InsertionTimestamp,
+-                        ])
+-                        .to_owned(),
+-                )
+-                .values_panic([
+-                    key.as_ref().into(),
+-                    data.into(),
+-                    (data_size as u32).into(),
+-                    timestamp.into(),
+-                ])
+-                .build_rusqlite(SqliteQueryBuilder);
+-
+-            if let Err(e) = inner.db.execute(query.as_str(), &*params.as_params()) {
++            let result = inner.db.write(|txn| {
++                let mut cache = txn.open_table(DISK_CACHE_TABLE)?;
++                let mut order = txn.open_table(DISK_CACHE_ORDER_TABLE)?;
++                let mut seqs = txn.open_table(DISK_CACHE_SEQ_TABLE)?;
++                let mut meta = txn.open_table(META_TABLE)?;
++                let seq = match meta.get(NEXT_SEQ_KEY)? {
++                    Some(guard) => guard.value(),
++                    None => 0,
++                };
++                let record = encode_row(&data, data_size as u64, timestamp)?;
++                // insert or replace, as Servo's ON CONFLICT update did
++                cache.insert(key.as_ref(), record.as_slice())?;
++                remove_order_rows(&mut order, &mut seqs, key.as_ref())?;
++                order.insert((seq, key.as_ref()), ())?;
++                seqs.insert(key.as_ref(), seq)?;
++                meta.insert(NEXT_SEQ_KEY, seq + 1)?;
++                Ok(())
++            });
++            if let Err(e) = result {
+                 error!("Could not insert cache data. Error {}", e);
+             }
++            // LucinaNet: Servo pushed a duplicate entry when the key was already present and
++            // recomputed size from a SQL SUM; here the old entry is removed first and size
++            // stays the sum of entries.
++            if let Some(entry_index) = inner
++                .entries
++                .iter()
++                .position(|metadata| metadata.key == key)
++            {
++                inner.entries.remove(entry_index);
++            }
+             inner.entries.push_back(DiskCacheMetadata {
+                 key,
+                 size: data_size,
+             });
+-            if let Some(new_cache_size) = self.get_disk_cache_total_size(&inner.db) {
+-                inner.size = new_cache_size;
+-            }
++            inner.size = inner.entries.iter().map(|entry| entry.size).sum();
+         }
+         self.delete_until_cache_size().await;
+     }
+@@ -320,49 +341,39 @@ impl DiskCache {
+     #[servo_tracing::instrument(skip(self))]
+     async fn delete_until_cache_size(&self) {
+         let mut inner = self.inner.lock().await;
+-        let mut keys_to_delete = vec![];
+-        while self.max_size < inner.size {
+-            if let Some(metadata) = inner.entries.pop_back() {
+-                keys_to_delete.push(metadata.key);
+-                inner.size -= metadata.size;
+-            }
+-        }
+-
+-        let keys_ref = keys_to_delete.iter().map(|key| key.as_ref());
+-        let (query, values) = Query::delete()
+-            .from_table(DiskCacheTable::Table)
+-            .and_where(Expr::col(DiskCacheTable::Key).is_in(keys_ref))
+-            .build_rusqlite(SqliteQueryBuilder);
+-
+-        if inner
+-            .db
+-            .execute(query.as_str(), &*values.as_params())
+-            .is_err()
+-        {
+-            error!("Could not delete old disk cache entries");
++        let sizes_oldest_first: Vec<u64> = inner
++            .entries
++            .iter()
++            .map(|entry| entry.size as u64)
++            .collect();
++        let (drop_count, _left) =
++            evict(&sizes_oldest_first, inner.size as u64, self.max_size as u64);
++        if drop_count == 0 {
++            return;
+         }
+-    }
+-
+-    /// Queries the current disk cache size from the sql database.
+-    #[servo_tracing::instrument(skip(self))]
+-    fn get_disk_cache_total_size(&self, conn: &rusqlite::Connection) -> Option<usize> {
+-        let (size, size_values) = Query::select()
+-            .expr(Expr::col(DiskCacheTable::Size).sum())
+-            .from(DiskCacheTable::Table)
+-            .build_rusqlite(SqliteQueryBuilder);
+-        let Ok(mut st) = conn.prepare(size.as_str()) else {
+-            return None;
+-        };
++        // LucinaNet: Servo popped from the back (the newest, what was just stored), could loop
++        // forever when entries ran out with size still over max, and could underflow size;
++        // evict() drops from the front (the oldest) and always terminates.
++        let dropped: Vec<CacheKey> = inner
++            .entries
++            .drain(..drop_count)
++            .map(|metadata| metadata.key)
++            .collect();
+ 
+-        // According to the sqlite documentation we will return NULL on an empty table.
+-        let query_result =
+-            st.query_one(&*size_values.as_params(), |row| Ok(row.get(0).unwrap_or(0)));
+-        if let Err(query_result) = query_result {
+-            error!("Could nto get new sum size {}", query_result);
+-            None
+-        } else {
+-            query_result.ok()
++        let result = inner.db.write(|txn| {
++            let mut cache = txn.open_table(DISK_CACHE_TABLE)?;
++            let mut order = txn.open_table(DISK_CACHE_ORDER_TABLE)?;
++            let mut seqs = txn.open_table(DISK_CACHE_SEQ_TABLE)?;
++            for key in &dropped {
++                cache.remove(key.as_ref())?;
++                remove_order_rows(&mut order, &mut seqs, key.as_ref())?;
++            }
++            Ok(())
++        });
++        if let Err(e) = result {
++            error!("Could not delete old disk cache entries: {}", e);
+         }
++        inner.size = inner.entries.iter().map(|entry| entry.size).sum();
+     }
+ 
+     /// Clears the disk cache.
+@@ -370,17 +381,147 @@ impl DiskCache {
+     #[servo_tracing::instrument(skip(self))]
+     pub(crate) fn clear(&self) {
+         let mut inner = self.inner.blocking_lock();
+-        let (query, params) = Query::delete()
+-            .from_table(DiskCacheTable::Table)
+-            .build_rusqlite(SqliteQueryBuilder);
+-        if inner
+-            .db
+-            .execute(query.as_str(), &*params.as_params())
+-            .is_err()
+-        {
+-            error!("Could not clear disk cache");
++        let result = inner.db.write(|txn| {
++            txn.open_table(DISK_CACHE_TABLE)?.retain(|_, _| false)?;
++            txn.open_table(DISK_CACHE_ORDER_TABLE)?
++                .retain(|_, _| false)?;
++            txn.open_table(DISK_CACHE_SEQ_TABLE)?.retain(|_, _| false)?;
++            Ok(())
++        });
++        if let Err(e) = result {
++            error!("Could not clear disk cache: {}", e);
+         }
+         inner.entries.clear();
+         inner.size = 0;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn test_cache(dir: &tempfile::TempDir, max_size: usize) -> DiskCache {
++        let path = dir.path().join("cache.redb");
++        let db = Store::open(&path).unwrap();
++        db.write(|txn| {
++            txn.open_table(DISK_CACHE_TABLE)?;
++            txn.open_table(DISK_CACHE_ORDER_TABLE)?;
++            txn.open_table(META_TABLE)?;
++            Ok(())
++        })
++        .unwrap();
++        DiskCache {
++            path,
++            max_size,
++            inner: TokioMutex::new(DiskCacheInner {
++                entries: VecDeque::new(),
++                size: 0,
++                db,
++                cache_assignment: HttpCacheAssignment::Public,
++            }),
++        }
++    }
++
++    fn key(url: &str) -> CacheKey {
++        CacheKey::from_url(ServoUrl::parse(url).unwrap())
++    }
++
++    fn empty_entry() -> CacheEntry {
++        Arc::new(TokioRwLock::new(Vec::new()))
++    }
++
++    async fn entry_keys(cache: &DiskCache) -> Vec<String> {
++        cache
++            .inner
++            .lock()
++            .await
++            .entries
++            .iter()
++            .map(|metadata| metadata.key.as_ref().to_owned())
++            .collect()
++    }
++
++    #[tokio::test]
++    async fn store_then_reopen_keeps_entries_and_their_order() {
++        let dir = tempfile::tempdir().unwrap();
++        let first = key("https://example.com/1");
++        let second = key("https://example.com/2");
++        {
++            let cache = test_cache(&dir, 1024);
++            cache.store(first.clone(), empty_entry()).await;
++            cache.store(second.clone(), empty_entry()).await;
++            assert_eq!(
++                entry_keys(&cache).await,
++                vec![first.as_ref(), second.as_ref()]
++            );
++        }
++        // A redb file is open once per process, so the first cache is dropped before reopening.
++        let db = Store::open(&dir.path().join("cache.redb")).unwrap();
++        let entries = load_entries(&db).unwrap();
++        let keys: Vec<&str> = entries.iter().map(|entry| entry.key.as_ref()).collect();
++        assert_eq!(keys, vec![first.as_ref(), second.as_ref()]);
++        let size: usize = entries.iter().map(|entry| entry.size).sum();
++        assert!(size > 0);
++    }
++
++    #[tokio::test]
++    async fn eviction_drops_the_oldest_first_and_stops() {
++        let dir = tempfile::tempdir().unwrap();
++        // Each stored empty entry serializes to one byte, so three entries with max 2 evict one.
++        let cache = test_cache(&dir, 2);
++        let oldest = key("https://example.com/oldest");
++        let middle = key("https://example.com/middle");
++        let newest = key("https://example.com/newest");
++        cache.store(oldest.clone(), empty_entry()).await;
++        cache.store(middle.clone(), empty_entry()).await;
++        cache.store(newest.clone(), empty_entry()).await;
++        assert_eq!(
++            entry_keys(&cache).await,
++            vec![middle.as_ref(), newest.as_ref()]
++        );
++        assert_eq!(cache.inner.lock().await.size, 2);
++        // The evicted row is gone from the store.
++        assert!(cache.get(oldest).await.is_none());
++    }
++
++    #[tokio::test]
++    async fn replacing_a_key_does_not_double_count_size() {
++        let dir = tempfile::tempdir().unwrap();
++        let cache = test_cache(&dir, 1024);
++        let key = key("https://example.com/");
++        cache.store(key.clone(), empty_entry()).await;
++        let size_after_first = cache.inner.lock().await.size;
++        cache.store(key.clone(), empty_entry()).await;
++        let inner = cache.inner.lock().await;
++        assert_eq!(inner.entries.len(), 1);
++        assert_eq!(inner.size, size_after_first);
++    }
++
++    #[tokio::test]
++    async fn a_corrupt_record_gives_none_and_removes_the_row() {
++        let dir = tempfile::tempdir().unwrap();
++        let cache = test_cache(&dir, 1024);
++        let key = key("https://example.com/");
++        cache.store(key.clone(), empty_entry()).await;
++        // Corrupt the row behind the cache's back.
++        cache
++            .inner
++            .lock()
++            .await
++            .db
++            .write(|txn| {
++                let mut table = txn.open_table(DISK_CACHE_TABLE)?;
++                table.insert(key.as_ref(), &b"not a record"[..])?;
++                Ok(())
++            })
++            .unwrap();
++        assert!(cache.get(key.clone()).await.is_none());
++        // The row was removed, and so was the metadata entry.
++        let inner = cache.inner.lock().await;
++        assert!(inner.entries.is_empty());
++        assert_eq!(inner.size, 0);
++        let read = inner.db.read().unwrap();
++        let table = read.open_table(DISK_CACHE_TABLE).unwrap();
++        assert!(table.get(key.as_ref()).unwrap().is_none());
++    }
++}
+diff --git a/components/net/resource_thread.rs b/components/net/resource_thread.rs
+index 2e5341de7..8ace4812b 100644
+--- a/components/net/resource_thread.rs
++++ b/components/net/resource_thread.rs
+@@ -9,8 +9,10 @@ use std::collections::HashMap;
+ use std::fs::File;
+ use std::io::{self, BufReader};
+ use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Weak};
+ use std::thread;
++use std::time::Duration;
+ 
+ use cookie::Cookie;
+ use embedder_traits::GenericEmbedderProxy;
+@@ -164,6 +166,7 @@ pub fn new_core_resource_thread(
+                 ignore_certificate_errors,
+                 cancellation_listeners: Default::default(),
+                 cookie_listeners: Default::default(),
++                profile_saver: None,
+             };
+ 
+             mem_profiler_chan.run_with_memory_reporting(
+@@ -194,6 +197,77 @@ struct ResourceChannelManager {
+     ignore_certificate_errors: bool,
+     cancellation_listeners: FxHashMap<RequestId, Weak<CancellationListener>>,
+     cookie_listeners: FxHashMap<CookieStoreId, GenericCallback<CookieAsyncResponse>>,
++    /// LucinaNet: the periodic saver of the profile files, stopped on Exit.
++    profile_saver: Option<ProfileSaverHandle>,
++}
++
++/// LucinaNet: Servo wrote auth_cache.json, cookie_jar.json and hsts_list.json only on Exit, so a
++/// power cut lost everything since startup. This thread writes them every 30 s (Chromium's
++/// cookie commit interval, kCommitInterval) while the resource thread runs.
++struct ProfileSaverHandle {
++    stop: Arc<AtomicBool>,
++    join: thread::JoinHandle<()>,
++}
++
++/// Writes `value` to `filename` only when its serialized JSON differs from the last write.
++fn save_json_if_changed<T: Serialize>(
++    value: &T,
++    config_dir: &Path,
++    filename: &str,
++    last_written: &mut Option<String>,
++) {
++    let Ok(json) = serde_json::to_string_pretty(value) else {
++        return;
++    };
++    if last_written.as_deref() != Some(json.as_str()) {
++        servo_base::write_json_to_file(value, config_dir, filename);
++        *last_written = Some(json);
++    }
++}
++
++fn spawn_profile_saver(config_dir: PathBuf, http_state: Arc<HttpState>) -> ProfileSaverHandle {
++    let stop = Arc::new(AtomicBool::new(false));
++    let thread_stop = stop.clone();
++    let join = thread::Builder::new()
++        .name("ProfileSaver".to_owned())
++        .spawn(move || {
++            const COMMIT_INTERVAL: Duration = Duration::from_secs(30);
++            let mut last_auth_cache = None;
++            let mut last_cookie_jar = None;
++            let mut last_hsts_list = None;
++            while !thread_stop.load(Ordering::Relaxed) {
++                // Sleep in one-second steps so Exit stops the thread promptly.
++                let mut waited = Duration::ZERO;
++                while waited < COMMIT_INTERVAL && !thread_stop.load(Ordering::Relaxed) {
++                    thread::sleep(Duration::from_secs(1));
++                    waited += Duration::from_secs(1);
++                }
++                if thread_stop.load(Ordering::Relaxed) {
++                    break;
++                }
++                // One lock at a time, each released before the next is taken.
++                save_json_if_changed(
++                    &*http_state.auth_cache.read(),
++                    &config_dir,
++                    "auth_cache.json",
++                    &mut last_auth_cache,
++                );
++                save_json_if_changed(
++                    &*http_state.cookie_jar.read(),
++                    &config_dir,
++                    "cookie_jar.json",
++                    &mut last_cookie_jar,
++                );
++                save_json_if_changed(
++                    &*http_state.hsts_list.read(),
++                    &config_dir,
++                    "hsts_list.json",
++                    &mut last_hsts_list,
++                );
++            }
++        })
++        .expect("Thread spawning failed");
++    ProfileSaverHandle { stop, join }
+ }
+ 
+ /// This returns a tuple HttpState and a private HttpState.
+@@ -268,6 +342,15 @@ impl ResourceChannelManager {
+             embedder_proxy,
+         );
+ 
++        // LucinaNet: save the public state's profile files while running; the private state is
++        // never written, as in Servo.
++        if let Some(config_dir) = self.config_dir.clone() {
++            self.profile_saver = Some(spawn_profile_saver(
++                config_dir,
++                Arc::clone(&public_http_state),
++            ));
++        }
++
+         let mut rx_set = GenericReceiverSet::new();
+         let private_id = rx_set.add(private_receiver);
+         let public_id = rx_set.add(public_receiver);
+@@ -663,6 +746,11 @@ impl ResourceChannelManager {
+                 sender.send_or_ignore(total);
+             },
+             CoreResourceMsg::Exit(sender) => {
++                // LucinaNet: stop the periodic saver first, so no write happens after Exit's.
++                if let Some(saver) = self.profile_saver.take() {
++                    saver.stop.store(true, Ordering::Relaxed);
++                    let _ = saver.join.join();
++                }
+                 if let Some(ref config_dir) = self.config_dir {
+                     let auth_cache = http_state.auth_cache.read();
+                     servo_base::write_json_to_file(&*auth_cache, config_dir, "auth_cache.json");
+diff --git a/components/shared/base/Cargo.toml b/components/shared/base/Cargo.toml
+index 6db62daa6..9ad91d60a 100644
+--- a/components/shared/base/Cargo.toml
++++ b/components/shared/base/Cargo.toml
+@@ -37,6 +37,9 @@ unicode-segmentation = { workspace = true }
+ uuid = { workspace = true, features = ["serde"] }
+ webrender_api = { workspace = true }
+ 
++[dev-dependencies]
++tempfile = { workspace = true }
++
+ [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+ mach2 = { workspace = true }
+ 
+diff --git a/components/shared/base/lib.rs b/components/shared/base/lib.rs
+index 14a13e3cf..eff71e963 100644
+--- a/components/shared/base/lib.rs
++++ b/components/shared/base/lib.rs
+@@ -21,7 +21,7 @@ pub mod threadpool;
+ mod unicode_block;
+ 
+ use std::fs::File;
+-use std::io::{BufReader, BufWriter};
++use std::io::{BufReader, BufWriter, Write};
+ use std::path::Path;
+ 
+ use log::{trace, warn};
+@@ -58,13 +58,31 @@ where
+ {
+     let path = config_dir.join(filename);
+     let display = path.display();
++    // LucinaNet: Servo truncated the file in place and never synced, so a power cut left it empty
++    // or torn. Write a temporary file, sync it, rename it over the target, then sync the
++    // directory so the rename itself survives.
++    let tmp_path = config_dir.join(format!("{filename}.tmp"));
+ 
+-    let mut file = match File::create(&path) {
+-        Err(why) => panic!("couldn't create {}: {}", display, why),
+-        Ok(file) => file,
+-    };
+-    let mut writer = BufWriter::new(&mut file);
+-    serde_json::to_writer_pretty(&mut writer, data).expect("Could not serialize to file");
++    let result = (|| -> std::io::Result<()> {
++        let mut file = File::create(&tmp_path)?;
++        {
++            let mut writer = BufWriter::new(&mut file);
++            serde_json::to_writer_pretty(&mut writer, data).map_err(std::io::Error::other)?;
++            writer.flush()?;
++        }
++        file.sync_all()?;
++        std::fs::rename(&tmp_path, &path)?;
++        // An error syncing the directory is ignored: the file itself is already durable.
++        if let Ok(dir) = File::open(config_dir) {
++            let _ = dir.sync_all();
++        }
++        Ok(())
++    })();
++    // LucinaNet: Servo panicked on an I/O error here; a full disk must not take down the caller.
++    if let Err(why) = result {
++        log::error!("couldn't write {}: {}", display, why);
++        return;
++    }
+     trace!("successfully wrote to {display}");
+ }
+ 
+@@ -109,3 +127,49 @@ impl WebRenderEpochToU16 for WebRenderEpoch {
+         (self.0 % u16::MAX as u32) as u16
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[derive(Debug, Deserialize, PartialEq, Serialize)]
++    struct Sample {
++        n: u32,
++        s: String,
++    }
++
++    #[test]
++    fn write_then_read_round_trips_and_leaves_no_tmp() {
++        let dir = tempfile::tempdir().unwrap();
++        let sample = Sample {
++            n: 42,
++            s: "héllo".to_owned(),
++        };
++        write_json_to_file(&sample, dir.path(), "sample.json");
++        assert!(!dir.path().join("sample.json.tmp").exists());
++        let mut read_back = Sample {
++            n: 0,
++            s: String::new(),
++        };
++        read_json_from_file(&mut read_back, dir.path(), "sample.json");
++        assert_eq!(read_back, sample);
++    }
++
++    #[test]
++    fn stale_tmp_from_a_crash_does_not_disturb_reading() {
++        let dir = tempfile::tempdir().unwrap();
++        let sample = Sample {
++            n: 7,
++            s: "kept".to_owned(),
++        };
++        write_json_to_file(&sample, dir.path(), "sample.json");
++        // A power cut between creating the tmp file and the rename leaves it behind.
++        std::fs::write(dir.path().join("sample.json.tmp"), b"torn garbage").unwrap();
++        let mut read_back = Sample {
++            n: 0,
++            s: String::new(),
++        };
++        read_json_from_file(&mut read_back, dir.path(), "sample.json");
++        assert_eq!(read_back, sample);
++    }
++}
+-- 
+2.53.0
+

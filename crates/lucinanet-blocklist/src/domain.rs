@@ -53,6 +53,13 @@ fn is_ip_like(host: &str) -> bool {
     host.starts_with('[') || host.contains(':') || (host.bytes().all(|c| c.is_ascii_digit() || c == b'.') && !host.is_empty())
 }
 
+/// True when `domain` is `host` or one of its parent domains, so `example.com` covers `www.example.com` and not
+/// `notexample.com`. Both sides are expected lower-cased; the byte compare does not fold case.
+pub(crate) fn covers(domain: &str, host: &str) -> bool {
+    host == domain
+        || (host.len() > domain.len() && host.ends_with(domain) && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
+}
+
 /// Heuristic registrable domain (eTLD+1): the last two labels, or three when the last two form a common two-label public
 /// suffix such as `co.uk`. IP addresses and single-label hosts come back whole.
 pub fn registrable_domain(host: &str) -> &str {

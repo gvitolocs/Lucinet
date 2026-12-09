@@ -67,6 +67,7 @@ crates/lucinanet-servo/src/marks.rs
 crates/lucinanet-servo/src/media_images.rs
 crates/lucinanet-servo/src/persist.rs
 crates/lucinanet-servo/src/rules/pacing.rs
+crates/lucinanet-servo/src/settings_page.rs
 crates/lucinanet-servo/src/soft.rs
 crates/lucinanet-servo/src/visits.rs
 crates/lucinanet-servo/src/zoom.rs

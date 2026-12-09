@@ -1,0 +1,27 @@
+From 4e1bdc62f58bf648985c5d1697b0e952fe50671d Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 18:31:04 +0000
+Subject: [PATCH 22/30] LucinaNet: power-cut test seeds wrap (overflowed in
+ debug builds)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/tests/power_cut.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/profile_store/tests/power_cut.rs b/components/profile_store/tests/power_cut.rs
+index 48a3eef73..3a2093473 100644
+--- a/components/profile_store/tests/power_cut.rs
++++ b/components/profile_store/tests/power_cut.rs
+@@ -255,7 +255,7 @@ fn run(seed: u64, commits: usize, cuts: usize, images: usize) -> (usize, usize)
+ fn power_cut_keeps_a_whole_commit_and_every_durable_one() {
+     let mut total = 0;
+     for seed in 1..=12u64 {
+-        let (checked, outcomes) = run(seed * 0x9E3779B97F4A7C15, 150, 40, 4);
++        let (checked, outcomes) = run(seed.wrapping_mul(0x9E3779B97F4A7C15), 150, 40, 4);
+         total += checked;
+         eprintln!("seed {seed}: {checked} images, {outcomes} distinct recovered commits");
+     }
+-- 
+2.53.0
+

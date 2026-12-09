@@ -1,6 +1,6 @@
 # lucinanet-omnibox: porting record
 
-Per our porting guidelines: the original browsers are the truth for behaviour; this crate copies
+Per SecretaryIOS `docs/porting-guidelines.md`: the original browsers are the truth for behaviour; this crate copies
 behaviour and constants, not structure. Pinned revisions (both are `main` of 2026-11-11):
 
 - Firefox (MPL-2.0): `mozilla-firefox/firefox` @ `33abb900fc1646fef2e5ffed2d6b22e806ae10c1` ("@33abb90" in the code).
@@ -103,7 +103,7 @@ recursive tree API truncates and is not authoritative).
 14. **Registrable domain: an argument, not a guess.** Neither browser has a hand-written subset: Chromium asks `GetDomainAndRegistry(url,
     EXCLUDE_PRIVATE_REGISTRIES)` (`elide_url.cc:458-461`) and Firefox `Services.eTLD.getBaseDomainFromHost`
     (`UrlbarValueFormatter.sys.mjs:490`) — both ask the full public suffix list. The first cut of this file stood that up with an
-    embedded list of some 190 multi-label suffixes plus a last-two-labels fallback. **Rejected now** (project lead decision, 2026-11-12):
+    embedded list of some 190 multi-label suffixes plus a last-two-labels fallback. **Rejected now** (coordinator decision, 2026-11-12):
     a partial list shows the suffix *itself* as "the domain" in exactly the cases where it matters — `me.github.io` read `github.io`,
     `shop.example.co.jp` read `co.jp`, a `*.pages.dev` site read `pages.dev` — and the fallback gives that same wrong answer for every
     zone the list did not carry, while naming `example.com` for a host nobody can place. So the caller passes the registrable domain as

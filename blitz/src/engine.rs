@@ -23,7 +23,7 @@ use blitz_traits::navigation::{NavigationOptions, NavigationProvider};
 use blitz_traits::shell::{ColorScheme, ShellProvider, Viewport};
 use keyboard_types::{Code, Key, Location, Modifiers};
 use linebender_resource_handle::Blob;
-use lucinanet_ui::{Cmd, News, Page, Starting, Waker, rss_kib};
+use lucinanet_ui::{Cmd, News, Page, Starting, Waker};
 use peniko::Fill;
 use peniko::kurbo::Rect;
 use url::Url;
@@ -248,7 +248,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
     fetch(first.clone());
     history.push(first);
     news(News::Loading(true));
-    eprintln!("lucinanet: engine up in {} ms, rss {} KiB", started.elapsed().as_millis(), rss_kib());
+    eprintln!("lucinanet: engine up in {} ms, rss {}", started.elapsed().as_millis(), lucinanet_ui::memory::rss_text());
 
     loop {
         let mut go: Option<Url> = None;
@@ -415,9 +415,9 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
             if !busy && !dirty {
                 if let Some(since) = loading_since.take() {
                     eprintln!(
-                        "lucinanet: load complete in {} ms, rss {} KiB",
+                        "lucinanet: load complete in {} ms, rss {}",
                         since.elapsed().as_millis(),
-                        rss_kib()
+                        lucinanet_ui::memory::rss_text()
                     );
                     news(News::Loading(false));
                 }
@@ -484,10 +484,10 @@ fn apply(tab: &mut Tab, cmd: Cmd, scale: f32) {
                 tab.doc.handle_ui_event(UiEvent::PointerUp(event));
             }
         },
-        Cmd::Wheel { y, x, y_at } => {
+        Cmd::Wheel { dx, dy, x, y_at } => {
             tab.pointer = (x, y_at);
             let event = BlitzWheelEvent {
-                delta: BlitzWheelDelta::Pixels(0.0, y / scale as f64),
+                delta: BlitzWheelDelta::Pixels(dx / scale as f64, dy / scale as f64),
                 coords: coords(tab, scale),
                 buttons: tab.buttons,
                 mods: Modifiers::empty(),

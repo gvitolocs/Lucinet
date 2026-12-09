@@ -27,16 +27,25 @@
 //! web page can reach an `about:` address in this build (see `docs/specs/wiring-errlog.md`). On Juno
 //! every event is also one `browser.*` line on the semantic event hub; `LUCINANET_ERRLOG_JUNO=0`
 //! skips that and keeps the file.
+//!
+//! The same queue and the same thread carry the daily telemetry (`lucinanet_errlog::DailyLog`,
+//! `<profile>/daily-YYYY-MM-DD.jsonl`): a slow load, a janked frame, a minute of the machine's
+//! memory. It rides here rather than being written from the engine loop because a line taken on the
+//! frame path must cost that path nothing, and because the writer's `DailyLog` is the one place that
+//! knows the day rolled over. `incognito` reaches it as an argument: such a run owns a log that
+//! records nothing, and the flag is the first question, before any directory is made. Turning the
+//! error log off turns this off too — a person who said keep nothing did not ask for a second file.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use servo::WebViewId;
 
-use lucinanet_errlog::{ClearLink, Event, Lines, Log, Page, SessionErrors, Target, clear_files, group_by_host, host_of,
+use lucinanet_errlog::{ClearLink, DailyEvent, DailyLog, Event, Lines, Log, Page, SessionErrors, Target, clear_files, group_by_host, host_of,
     read_sessions, redact_detail, render_clear_ask, render_html_with};
 #[cfg(target_os = "linux")]
 use lucinanet_errlog::Kind;
@@ -66,6 +75,16 @@ const ASKS_KEPT: usize = 8;
 const PREFS_FILE: &str = "prefs.json";
 /// The file the log lives in, under the profile directory.
 pub use lucinanet_errlog::FILE_NAME as LOG_FILE;
+/// How far apart two `MemSample` lines are. The loop owns the clock and the answer to "is it time";
+/// this is only the number, so that the interval is not written twice.
+pub use lucinanet_errlog::MEM_SAMPLE_MS;
+
+/// Whether a frame's paint and present together are a jank worth a line. The loop asks this before it
+/// looks anything up about the page — `WebView::url` is a call into Servo, and a frame that painted
+/// fast should not pay one — and the answer is the library's threshold, not a second copy of it here.
+pub fn is_jank(paint_us: u64, present_us: u64) -> bool {
+    DailyEvent::is_jank(paint_us, present_us)
+}
 
 /// What `LUCINANET_ERRLOG` says, when it says anything: `None` is the variable not in the environment,
 /// `Some(false)` is `=0`, `Some(true)` is every other value.
@@ -290,6 +309,50 @@ pub fn next_session(dir: Option<&Path>, now_secs: u64) -> u32 {
     }
 }
 
+/// The most a page's own text may add to one line of the log. A bundle's stack trace, a `data:` URL,
+/// a page's `console.log` of its own state: the first thousand bytes say what happened, and the rest
+/// is the bundle. The budget is the page's share of the line rather than the whole line's, so that
+/// the browser's own few words ride along under a kilobyte.
+pub const PAGE_TEXT_MAX_BYTES: usize = 1_000;
+
+/// `text` — what a page wrote, and so what a page can be made to write as long as it likes — ready to
+/// sit inside one log line. Control characters, its own line breaks above all, become spaces, and a
+/// string over `max_bytes` is cut on a character boundary and ends with a marker naming how many bytes
+/// went. The marker is paid for out of the same budget, so the result is at most `max_bytes` long and
+/// one error of any size is one short line. A budget under the marker's own width buys the marker
+/// alone, which is the whole of what can be said in it.
+///
+/// The cut is measured on the bytes the page sent, before the flattening: one control character
+/// becomes one space, so nothing about the count depends on the mapping.
+///
+/// This is the cap for every page-written string the browser prints, and it is deliberately not
+/// applied to what the error log *stores* — see [`ErrLog::console`].
+pub fn cap_page_text(text: &str, max_bytes: usize) -> String {
+    let mut keep = text.len().min(max_bytes);
+    loop {
+        while keep > 0 && !text.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        // `keep == text.len()` is a message that fits and is handed back as it came; `keep == 0` is a
+        // budget with no room left for text once the marker is counted.
+        if keep == 0 || keep == text.len() {
+            break;
+        }
+        let marker = format!(" [cut {} bytes]", text.len() - keep);
+        if keep + marker.len() <= max_bytes {
+            break;
+        }
+        // Only a digit or two of the marker's width moves between rounds, so a few of them settle it.
+        keep = max_bytes.saturating_sub(marker.len());
+    }
+    let cut = text.len() - keep;
+    let mut out: String = text[..keep].chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    if cut > 0 {
+        out.push_str(&format!(" [cut {cut} bytes]"));
+    }
+    out
+}
+
 /// Where a script said it broke, out of the engine's console line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConsoleError<'a> {
@@ -450,6 +513,9 @@ impl<K: Ord + Clone> NeverLoaded<K> {
 /// this crate's own, and nothing outside `ErrLog` and the panic hook puts anything on it.
 pub enum Msg {
     Event(Event),
+    /// One line of the daily telemetry, written by the same thread so that the engine's loop never
+    /// opens a file. Not a Juno line: these are numbers about this machine, not events on a page.
+    Daily(DailyEvent),
     /// Write what is owed and answer on the channel, so a page or an exit can wait for the file.
     Flush(mpsc::Sender<()>),
     /// Take a target's lines out of the files the writer owns, and answer with what went or with why
@@ -459,14 +525,20 @@ pub enum Msg {
 }
 
 /// The log's other end, cheap to clone and safe to hold from a thread that is not the engine's.
+///
+/// The `AtomicBool` is the same switch in every clone of one sink, and it is what `privacy.error_log`
+/// moves on the settings page: `LUCINANET_ERRLOG` and the file are read once, at the start, and say what
+/// this session *has* — a thread, a file, a memory log — while the switch says what it is writing right
+/// now. A panic hook holding a clone sees a change the instant the engine makes one.
 #[derive(Clone)]
 pub enum Sink {
     /// The lines go to the writer thread, which owns the file.
-    Threaded(SyncSender<Msg>),
+    Threaded(SyncSender<Msg>, Arc<AtomicBool>),
     /// `LUCINANET_PROFILE_DIR=none`: the lines are memory, so the engine thread appends them itself
     /// and `about:errors` reads them back from the same lock. There is no disk to keep off the path.
-    Memory(Arc<Mutex<Log>>),
-    /// `LUCINANET_ERRLOG=0`, or a queue whose writer is gone.
+    Memory(Arc<Mutex<Log>>, Arc<AtomicBool>),
+    /// The run's first answer said keep nothing (`privacy.error_log` false, or `LUCINANET_ERRLOG=0`
+    /// whatever the file says), or the queue's writer is gone: this session has nowhere to put a line.
     Off,
 }
 
@@ -535,24 +607,44 @@ fn juno_emit(event: &Event) {
 fn juno_emit(_event: &Event) {}
 
 impl Sink {
+    /// Whether this run has a log at all: a thread, a file or a memory list, started before the engine
+    /// had a page to serve. [`ErrLog::set_error_log`] moves the switch inside it, which is the
+    /// mid-session half of `privacy.error_log`.
+    pub fn exists(&self) -> bool {
+        !matches!(self, Sink::Off)
+    }
+
+    /// The switch every clone of this sink shares: off stops the lines on their way to the file.
+    fn gate(&self) -> Option<&AtomicBool> {
+        match self {
+            Sink::Threaded(_, gate) | Sink::Memory(_, gate) => Some(gate),
+            Sink::Off => None,
+        }
+    }
+
+    /// Whether a line said now is kept.
+    pub fn is_on(&self) -> bool {
+        self.gate().is_some_and(|gate| gate.load(Ordering::Relaxed))
+    }
+
     /// Hand a line over. Never waits.
     pub fn emit(&self, event: Event) {
-        if matches!(self, Sink::Off) {
-            // Off is the whole record off, hub line included — whether `LUCINANET_ERRLOG=0` or
-            // `privacy.error_log` said so. A person who turned the log off did not ask for the same
-            // lines on a different channel.
+        if !self.is_on() {
+            // Off is the whole record off, hub line included — whether `LUCINANET_ERRLOG=0`,
+            // `privacy.error_log` said so at the start, or the page turned it off a moment ago.
+            // A person who turned the log off did not ask for the same lines on a different channel.
             return;
         }
         juno_emit(&event);
         match self {
-            Sink::Threaded(tx) => {
+            Sink::Threaded(tx, _) => {
                 if tx.try_send(Msg::Event(event)).is_err() {
                     // Full, or the writer thread is gone. Either way the log loses a line and the
                     // browser keeps its frames.
                     eprintln!("lucinanet: the error log is not keeping up; an event was dropped");
                 }
             },
-            Sink::Memory(log) => {
+            Sink::Memory(log, _) => {
                 let mut log = log.lock().unwrap_or_else(|e| e.into_inner());
                 log.record(event);
             },
@@ -560,16 +652,35 @@ impl Sink {
         }
     }
 
+    /// Hand one daily line over. Never waits, never reaches Juno, and says nothing when the log is
+    /// off: a memory-only run has nowhere for a line to outlive the process, which is the same answer
+    /// [`lucinanet_errlog::DailyLog::start`] gives for a run with no profile directory.
+    pub fn emit_daily(&self, event: DailyEvent) {
+        if !self.is_on() {
+            return;
+        }
+        match self {
+            Sink::Threaded(tx, _) => {
+                if tx.try_send(Msg::Daily(event)).is_err() {
+                    // The queue is full of errors, or the writer is gone. Losing a performance line
+                    // is not worth a frame, and the next minute's sample says nearly the same thing.
+                    eprintln!("lucinanet: the error log is not keeping up; a telemetry line was dropped");
+                }
+            },
+            Sink::Memory(_, _) | Sink::Off => {},
+        }
+    }
+
     /// The file holds everything said so far, as far as the writer will let us wait.
     pub fn flush(&self) {
         match self {
-            Sink::Threaded(tx) => {
+            Sink::Threaded(tx, _) => {
                 let (ack_tx, ack_rx) = mpsc::channel();
                 if tx.send(Msg::Flush(ack_tx)).is_ok() {
                     let _ = ack_rx.recv_timeout(FLUSH_WAIT);
                 }
             },
-            Sink::Memory(log) => {
+            Sink::Memory(log, _) => {
                 log.lock().unwrap_or_else(|e| e.into_inner()).finish();
             },
             Sink::Off => {},
@@ -579,7 +690,7 @@ impl Sink {
     /// This session's lines, for the page when there is no file to read.
     pub fn lines(&self) -> Vec<Event> {
         match self {
-            Sink::Memory(log) => log.lock().unwrap_or_else(|e| e.into_inner()).events().to_vec(),
+            Sink::Memory(log, _) => log.lock().unwrap_or_else(|e| e.into_inner()).events().to_vec(),
             _ => Vec::new(),
         }
     }
@@ -590,7 +701,7 @@ impl Sink {
     /// or the rewrite refusing to work.
     pub fn clear(&self, target: &Target) -> Result<usize, String> {
         match self {
-            Sink::Threaded(tx) => {
+            Sink::Threaded(tx, _) => {
                 let (ack_tx, ack_rx) = mpsc::channel();
                 if tx.send(Msg::Clear(target.clone(), ack_tx)).is_err() {
                     return Err("the log's writer thread is gone".to_string());
@@ -604,7 +715,7 @@ impl Sink {
                 }
             },
             // The same order the writer would take, under the lock that stands in for it.
-            Sink::Memory(log) => {
+            Sink::Memory(log, _) => {
                 let mut log = log.lock().unwrap_or_else(|e| e.into_inner());
                 log.clear(target).map_err(|error| error.to_string())
             },
@@ -618,6 +729,13 @@ pub struct ErrLog {
     session: u32,
     profile: Option<PathBuf>,
     sink: Sink,
+    /// What `LUCINANET_ERRLOG` said, so that a later `privacy.error_log` change is judged by the same
+    /// rule the run started under rather than by a switch this one cannot reach.
+    env: Option<bool>,
+    /// The switch the sink and the panic hook read on every line, and the one
+    /// [`ErrLog::set_error_log`] moves. The `Sink` holds a clone, not the only copy: off is a state of
+    /// the run, not of one handle.
+    recording: Arc<AtomicBool>,
     /// Which of the two switches, if either, said this run writes nothing.
     reason: Reason,
     /// The `Clear` links this run has handed out and not yet spent.
@@ -632,35 +750,47 @@ pub struct ErrLog {
 impl ErrLog {
     /// Start the run's log. `None` profile keeps it in memory; `LUCINANET_ERRLOG=0` and a
     /// `privacy.error_log` of false start nothing, the environment first.
-    pub fn start(profile: Option<PathBuf>) -> ErrLog {
+    ///
+    /// `incognito` is handed to the writer thread, which starts the daily log with it: an incognito
+    /// run owns a `DailyLog` that records nothing, so the frames it drops and the pages that bore it
+    /// leave no trace on the disk. The error log's own lines are already incognito-safe in that they
+    /// say nothing about who was browsing, and an incognito run's profile is a temporary directory
+    /// that this process deletes on the way out.
+    pub fn start(profile: Option<PathBuf>, incognito: bool) -> ErrLog {
         let session = next_session(profile.as_deref(), now_secs());
         let setting = error_log_setting(profile.as_deref());
         let env = env_says();
         let reason = reason(env, setting);
+        // The switch `privacy.error_log` moves later. A session starts on the answer the file and the
+        // environment gave, so this is the same `wanted` that chose whether to make a sink at all.
+        let recording = Arc::new(AtomicBool::new(matches!(reason, Reason::On)));
         let sink = if !matches!(reason, Reason::On) {
             Sink::Off
         } else if let Some(dir) = &profile {
             let (tx, rx) = mpsc::sync_channel(QUEUE);
             let dir = dir.clone();
-            match std::thread::Builder::new().name("errlog".to_owned()).spawn(move || writer(rx, dir, session)) {
+            let gate = recording.clone();
+            match std::thread::Builder::new().name("errlog".to_owned()).spawn(move || writer(rx, dir, session, incognito)) {
                 Ok(thread) => {
                     drop(thread);
-                    Sink::Threaded(tx)
+                    Sink::Threaded(tx, gate)
                 },
                 // No thread means no writer to own the file: fall back to memory rather than to a
                 // queue nobody reads.
                 Err(error) => {
                     eprintln!("lucinanet: no error log thread: {error}; this session is kept in memory");
-                    Sink::Memory(Arc::new(Mutex::new(Log::memory(session))))
+                    Sink::Memory(Arc::new(Mutex::new(Log::memory(session))), gate)
                 },
             }
         } else {
-            Sink::Memory(Arc::new(Mutex::new(Log::memory(session))))
+            Sink::Memory(Arc::new(Mutex::new(Log::memory(session))), recording.clone())
         };
         ErrLog {
             session,
             profile,
             sink,
+            env,
+            recording,
             reason,
             asks: Asks::default(),
             tabs: BTreeMap::new(),
@@ -674,9 +804,37 @@ impl ErrLog {
         self.reason
     }
 
-    /// Whether anything this run says will be written down.
+    /// Whether anything this run says will be written down: a log that exists and a switch that is on.
+    /// The two come apart only after `about:settings` has pressed the one, which is why the page's own
+    /// notice says which of them it moved.
     pub fn is_on(&self) -> bool {
-        !matches!(self.sink, Sink::Off)
+        self.recording.load(Ordering::Relaxed)
+    }
+
+    /// `privacy.error_log` moved on the settings page, while the run is going. `LUCINANET_ERRLOG`
+    /// outranks the file and cannot be un-said from here, so with the variable set to `0` this changes
+    /// nothing. Otherwise the switch flips on the one `Arc` that the sink's clones and the panic hook
+    /// all read, and the lines stop or start with the next one said. What comes back is the words to
+    /// say in the page's notice, because the honest answer is not always "it is on now".
+    pub fn set_error_log(&mut self, setting: bool) -> &'static str {
+        let wanted = wanted(self.env, setting);
+        self.reason = reason(self.env, setting);
+        if !self.sink.exists() {
+            // Started off: this session has no writer thread and no file, and minting one now would be a
+            // log appearing halfway through a run rather than one that was kept. The switch is for the
+            // next start, which reads the file the page has just written.
+            return if wanted {
+                "it was off when this session began, so the next one keeps it"
+            } else {
+                "this session keeps nothing, and neither will the next"
+            };
+        }
+        self.recording.store(wanted, Ordering::Relaxed);
+        if wanted {
+            "recording now"
+        } else {
+            "it stops growing now; what is in it stays"
+        }
     }
 
     pub fn session(&self) -> u32 {
@@ -698,6 +856,37 @@ impl ErrLog {
         self.sink.emit(event);
     }
 
+    /// The daily telemetry, which is the browser's own complaint and not a page's error: no Juno line,
+    /// no `about:errors` row, only the file `--daily-digest` reads. Each hook hands the library the
+    /// page's address and lets its own constructors take the host out of it, so what could be recorded
+    /// is decided in one place and not at four call sites.
+    fn daily(&self, event: DailyEvent) {
+        self.sink.emit_daily(event);
+    }
+
+    /// A load that finished, and how long it took. Only the slow ones become a line, and the threshold
+    /// is the library's — a fast page costs this hook a comparison.
+    pub fn slow_load(&self, page_url: &str, load_ms: u64, available_mib: u64) {
+        if let Some(event) = DailyEvent::slow_load(unix_ms(), &host_of(page_url), load_ms, available_mib) {
+            self.daily(event);
+        }
+    }
+
+    /// A frame whose paint and present together went over the jank line. `copy_us` comes along because
+    /// a frame can be slow exactly there and nowhere else. Whether this is a jank at all is asked by
+    /// the loop before it looks anything up about the page — see [`DailyEvent::is_jank`].
+    pub fn jank_frame(&self, page_url: &str, paint_us: u64, present_us: u64, copy_us: u64) {
+        if let Some(event) = DailyEvent::jank_frame(unix_ms(), &host_of(page_url), paint_us, present_us, copy_us) {
+            self.daily(event);
+        }
+    }
+
+    /// What the machine has left, once a minute. `0` for `available_mib` is the machine not saying,
+    /// which the report skips rather than reading as an empty machine.
+    pub fn mem_sample(&self, available_mib: u64, tabs: u32, history_depth: u64) {
+        self.daily(DailyEvent::mem_sample(unix_ms(), available_mib, tabs, history_depth));
+    }
+
     /// Which tab Servo's web view is, as the window numbers it. `0` for one the map has not seen yet:
     /// a pop-up's first error can arrive before the tab strip is rebuilt.
     pub fn tab_of(&self, id: WebViewId) -> u32 {
@@ -710,6 +899,11 @@ impl ErrLog {
     }
 
     /// A page error, a missing API, or a line the log has no business with.
+    ///
+    /// The whole message arrives here and is not capped: what the log keeps of it is the library's own
+    /// [`lucinanet_errlog::DETAIL_MAX_CHARS`] of it, taken after redaction by `Event::script` and
+    /// `Event::missing_api`, and a [`cap_page_text`] in front of them would drop the cut's marker into
+    /// the stored line. The unbounded thing is what gets printed, so that is where the cap runs.
     pub fn console(&mut self, id: WebViewId, page_url: &str, message: &str) {
         let Some(found) = parse_console(message) else { return };
         let tab = self.tab_of(id);
@@ -900,16 +1094,23 @@ fn shown_host(page_host: &str) -> String {
 }
 
 /// The writer thread: it owns the log, and with it the file, the JSON and the waits.
-fn writer(rx: mpsc::Receiver<Msg>, dir: PathBuf, session: u32) {
+fn writer(rx: mpsc::Receiver<Msg>, dir: PathBuf, session: u32, incognito: bool) {
     // A profile this cannot write into is not a reason to lose the session's lines, nor to hold a
     // queue nobody drains: keep them in memory instead, as `LUCINANET_PROFILE_DIR=none` does.
     let mut log = Log::open(&dir, session).unwrap_or_else(|error| {
         eprintln!("lucinanet: no error log in {}: {error}; this session is kept in memory", dir.display());
         Log::memory(session)
     });
+    // The daily telemetry, pruned and opened here rather than on the engine's thread: this is the
+    // only place that holds the file, so it is the place that knows when the UTC date changed.
+    // `incognito` is asked first, and a run that is incognito writes nothing and makes no directory.
+    let mut daily = DailyLog::start(Some(dir.clone()), incognito, unix_ms());
     for msg in rx.iter() {
         match msg {
             Msg::Event(event) => log.record(event),
+            // Its own flush on every line, which is what lets `--daily-digest` read a day that is
+            // still being browsed. A dropped line is a day with one fewer number in it.
+            Msg::Daily(event) => daily.record(event),
             Msg::Flush(ack) => {
                 log.finish();
                 let _ = ack.send(());
@@ -1002,7 +1203,7 @@ mod tests {
         assert_eq!(parse_console("Error at app.js:notaline:1 boom"), None);
         assert_eq!(parse_console("Error at app.js:12"), None);
         // Only the shape with the two numbers is the engine's.
-        assert!(parse_console("Error at file:///home/user/a.js:7:1 boom").is_some());
+        assert!(parse_console("Error at file:///home/nez/a.js:7:1 boom").is_some());
     }
 
     #[test]
@@ -1012,8 +1213,8 @@ mod tests {
             Some(("https://example.com:8443/a.js", 1))
         );
         assert_eq!(
-            parse_console("Error at file:///home/user/www/app.js:7:1 boom").map(|found| (found.script, found.line)),
-            Some(("file:///home/user/www/app.js", 7))
+            parse_console("Error at file:///home/nez/www/app.js:7:1 boom").map(|found| (found.script, found.line)),
+            Some(("file:///home/nez/www/app.js", 7))
         );
         // The engine's own worker name, with a space in it, is not a location: no line, no event.
         assert_eq!(parse_console("Error at inline script:3:4 boom"), None);
@@ -1102,7 +1303,7 @@ mod tests {
     #[test]
     fn a_panic_keeps_its_words_and_loses_the_home_directory() {
         assert_eq!(
-            shorten_paths("panicked at /home/user/Projects/LucinaNet/crates/x/src/engine.rs:7:1"),
+            shorten_paths("panicked at /home/nez/Projects/LucinaNet/crates/x/src/engine.rs:7:1"),
             "panicked at src/engine.rs:7:1"
         );
         assert_eq!(
@@ -1111,9 +1312,9 @@ mod tests {
         );
         // Two segments is already as short as the rule allows, so it says nothing about the machine.
         assert_eq!(shorten_paths("/etc/passwd"), "/etc/passwd");
-        assert_eq!(shorten_paths("/home/user/.cargo/registry/"), ".cargo/registry/");
+        assert_eq!(shorten_paths("/home/nez/.cargo/registry/"), ".cargo/registry/");
 
-        let owned: Box<dyn std::any::Any + Send> = Box::new(String::from("/home/user/Projects/LucinaNet/a/b.rs said no\nsecond line"));
+        let owned: Box<dyn std::any::Any + Send> = Box::new(String::from("/home/nez/Projects/LucinaNet/a/b.rs said no\nsecond line"));
         assert_eq!(panic_text(&*owned), "a/b.rs said no");
         let borrowed: Box<dyn std::any::Any + Send> = Box::new("boom");
         assert_eq!(panic_text(&*borrowed), "boom");
@@ -1123,11 +1324,11 @@ mod tests {
 
     #[test]
     fn a_panic_event_names_no_directory_and_no_page_content() {
-        let payload: Box<dyn std::any::Any + Send> = Box::new(String::from("the file /home/user/private/notes.txt would not open"));
+        let payload: Box<dyn std::any::Any + Send> = Box::new(String::from("the file /home/nez/private/notes.txt would not open"));
         let line = Event::engine_panic(1, 4, 2, "https://example.com/a", "crates/lucinanet-servo/src/engine.rs", &panic_text(&*payload)).to_line();
         assert!(line.contains("\"file\":\"src/engine.rs\""), "{line}");
         assert!(line.contains("private"), "the name of the file is the point: {line}");
-        assert!(!line.contains("/home/user"), "{line}");
+        assert!(!line.contains("/home/nez"), "{line}");
     }
 
     #[test]
@@ -1138,7 +1339,7 @@ mod tests {
             1,
             1,
             2,
-            "http://127.0.0.1:8177/star.html?user=alex",
+            "http://127.0.0.1:8177/star.html?user=nez",
             "http://127.0.0.1:8177/app.js?token=SECRET",
             42,
             "Error: boom https://a.example/x?token=SECRET",
@@ -1148,14 +1349,14 @@ mod tests {
         assert!(line.contains("\"file\":\"app.js\""), "{line}");
         assert!(line.contains("\"line\":42"), "{line}");
         assert!(!line.contains("SECRET"), "{line}");
-        assert!(!line.contains("user=alex"), "{line}");
+        assert!(!line.contains("user=nez"), "{line}");
         assert_eq!(event.page_host, "127.0.0.1");
     }
 
     #[test]
     fn a_memory_log_answers_the_page_with_what_it_heard() {
         // `LUCINANET_PROFILE_DIR=none`: no file, and still a page.
-        let log = ErrLog::start(None);
+        let log = ErrLog::start(None, false);
         assert!(log.is_on());
         assert!(log.html().contains("Nothing has gone wrong yet"));
         log.sink().emit(Event::script(
@@ -1180,13 +1381,48 @@ mod tests {
             let mut log = Log::open(&dir, 3).unwrap();
             log.record(Event::script(1_731_400_000_000, 3, 1, "https://example.com/", "https://example.com/app.js", 42, "boom"));
         }
-        let log = ErrLog::start(Some(dir.clone()));
+        let log = ErrLog::start(Some(dir.clone()), false);
         assert_eq!(log.session(), 4);
         let page = log.html();
         assert!(page.contains("example.com"), "{page}");
         assert!(page.contains("app.js"));
         assert!(page.contains("42"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The daily lines ride the same thread as the errors: an ordinary run leaves one file with the
+    /// day's numbers in it, and an incognito run leaves a directory with nothing to read. The second
+    /// is the promise the whole feature hangs on, so it is checked through the queue and the thread
+    /// rather than against the library's own [`lucinanet_errlog::DailyLog`].
+    #[test]
+    fn the_writer_thread_keeps_the_daily_lines_and_an_incognito_run_has_none() {
+        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-daily-{}", unix_ms()));
+        let told = ErrLog::start(Some(dir.clone()), false);
+        told.slow_load("https://news.example/front/story.html?session=9f33", 9_000, 240);
+        told.jank_frame("https://video.example/", 60_000, 20_000, 4_000);
+        told.mem_sample(240, 4, 20);
+        told.flush();
+
+        let days = lucinanet_errlog::daily_files(&dir);
+        assert_eq!(days.len(), 1, "one day, one file: {days:?}");
+        let written = std::fs::read_to_string(&days[0].1).unwrap_or_default();
+        assert_eq!(written.lines().count(), 3, "{written}");
+        assert!(written.contains("news.example") && written.contains("\"load_ms\":9000"), "{written}");
+        assert!(written.contains("video.example") && written.contains("\"paint_us\":60000"), "{written}");
+        assert!(written.contains("\"history_depth\":20"), "{written}");
+        assert!(!written.contains("story.html") && !written.contains("9f33"), "a host and numbers, never an address: {written}");
+
+        let dark = std::env::temp_dir().join(format!("lucinanet-errlog-daily-incognito-{}", unix_ms()));
+        let quiet = ErrLog::start(Some(dark.clone()), true);
+        quiet.slow_load("https://news.example/", 9_000, 240);
+        quiet.jank_frame("https://news.example/", 60_000, 20_000, 4_000);
+        quiet.mem_sample(240, 4, 20);
+        quiet.flush();
+        assert!(lucinanet_errlog::daily_files(&dark).is_empty(), "an incognito run kept no telemetry");
+        assert!(!dark.join(lucinanet_errlog::daily_name(lucinanet_errlog::daily_date(unix_ms()))).exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dark);
     }
 
     /// The hub's own validator says whether a name is one a reader can filter on, and the mapping is
@@ -1338,7 +1574,7 @@ mod tests {
             log.record(Event::script(1_731_400_000_000, 3, 1, "https://example.com/", "https://example.com/app.js", 42, "boom"));
             log.record(Event::script(1_731_400_000_500, 3, 1, "https://other.example/", "https://other.example/app.js", 7, "bang"));
         }
-        let mut errlog = ErrLog::start(Some(dir.clone()));
+        let mut errlog = ErrLog::start(Some(dir.clone()), false);
 
         let page = errlog.serve(&Route::List, true);
         assert!(page.contains("about:errors/clear?host=example.com"), "{page}");
@@ -1386,7 +1622,7 @@ mod tests {
     /// takes the host out of the run without ending it.
     #[test]
     fn a_memory_log_clears_one_host_and_keeps_answering() {
-        let mut errlog = ErrLog::start(None);
+        let mut errlog = ErrLog::start(None, false);
         let sink = errlog.sink();
         sink.emit(Event::script(1_731_400_000_000, errlog.session(), 1, "https://example.com/", "https://example.com/a.js", 1, "boom"));
         sink.emit(Event::script(1_731_400_000_100, errlog.session(), 1, "https://other.example/", "https://other.example/a.js", 1, "bang"));
@@ -1435,7 +1671,7 @@ mod tests {
             let mut log = Log::open(&dir, 2).unwrap();
             log.record(Event::script(1_731_400_000_000, 2, 1, "https://example.com/", "https://example.com/a.js", 1, "boom"));
         }
-        let mut errlog = ErrLog::start(Some(dir.clone()));
+        let mut errlog = ErrLog::start(Some(dir.clone()), false);
         assert!(!errlog.is_on());
         assert_eq!(errlog.why(), Reason::BySetting);
         let page = errlog.serve(&Route::List, true);
@@ -1443,10 +1679,224 @@ mod tests {
         assert!(page.contains("privacy.error_log is false"), "{page}");
         // On because it was asked to be, in spite of the file: the environment wins.
         std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":true}}"#).unwrap();
-        let mut loud = ErrLog::start(Some(dir.clone()));
+        let mut loud = ErrLog::start(Some(dir.clone()), false);
         assert!(loud.is_on());
         assert_eq!(loud.why(), Reason::On);
         assert!(!loud.serve(&Route::List, true).contains("Logging is off"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// LN-C148. A minified bundle's whole stack arrives in one console message, and a page that throws
+    /// in a loop wrote 2.2 MB of stderr in three seconds. One error of any size is under a kilobyte of
+    /// log, and the marker says how much of the page's text the reader did not get.
+    #[test]
+    fn a_pages_message_of_two_hundred_kilobytes_is_cut_to_under_a_kilobyte() {
+        let message = format!("TypeError: boom at {}", "x".repeat(200 * 1024));
+        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
+        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "a capped message of {} bytes", capped.len());
+        // The line exactly as `engine.rs`'s console hook prints it: the browser's own words ride along.
+        let line = format!("console Error: {capped}");
+        assert!(line.len() < 1024, "a printed line of {} bytes", line.len());
+        assert_eq!(line.lines().count(), 1, "one error, one line: {line}");
+        assert!(
+            line.starts_with("console Error: TypeError: boom at xxx"),
+            "the head that says what broke survives: {line}"
+        );
+        let (kept, cut) = cut_marker(&capped);
+        assert!(cut > 0, "and it says how much went");
+        assert_eq!(kept.len() + cut, message.len(), "the marker counts the page's bytes, not its own");
+    }
+
+    /// The cut goes to a character boundary: a message of four-byte characters neither panics nor leaves
+    /// half a character in the log.
+    #[test]
+    fn a_cut_inside_a_wide_character_still_leaves_valid_utf8() {
+        let wide = "𝕏";
+        assert_eq!(wide.len(), 4, "the budget has to land inside these");
+        let message = wide.repeat(100 * 1024);
+        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
+        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
+        assert!(std::str::from_utf8(capped.as_bytes()).is_ok(), "the bytes still read as text");
+        assert!(!capped.contains('\u{FFFD}'), "and nothing was replaced to make them: {capped}");
+        let (kept, cut) = cut_marker(&capped);
+        assert_eq!(kept.len() % wide.len(), 0, "whole characters only: {kept}");
+        assert_eq!(kept.len() + cut, message.len());
+    }
+
+    /// A page that logs inside a `while` sends a line break every few words, and each one would be
+    /// another line of log. Control characters go, the budget holds, the marker stays.
+    #[test]
+    fn a_message_full_of_line_breaks_is_capped_to_one_line() {
+        let message = "    at Module.job (/app/dist/main.js:1:1)\n".repeat(10 * 1024);
+        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
+        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
+        assert!(!capped.contains('\n'), "the breaks are gone: {capped}");
+        assert!(capped.chars().all(|c| !c.is_control()), "so is every other control character");
+        assert!(cut_marker(&capped).1 > 0);
+        let line = format!("console Error: {capped}");
+        assert!(line.len() < 1024 && line.lines().count() == 1, "{} bytes", line.len());
+        // A message that fits is flattened too: a break never survives into the log, however short.
+        assert_eq!(cap_page_text("two\nlines", PAGE_TEXT_MAX_BYTES), "two lines");
+    }
+
+    /// What already fits is handed back byte for byte, at the budget and under it, so an ordinary
+    /// message reads the way it did before the cap existed.
+    #[test]
+    fn a_message_that_fits_is_left_exactly_as_it_was() {
+        let plain = "TypeError: x is not a function";
+        assert_eq!(cap_page_text(plain, PAGE_TEXT_MAX_BYTES), plain);
+        assert_eq!(cap_page_text("", PAGE_TEXT_MAX_BYTES), "");
+        let exact = "y".repeat(PAGE_TEXT_MAX_BYTES);
+        assert_eq!(cap_page_text(&exact, PAGE_TEXT_MAX_BYTES), exact, "the budget itself is not a cut");
+        let over = "y".repeat(PAGE_TEXT_MAX_BYTES + 1);
+        let capped = cap_page_text(&over, PAGE_TEXT_MAX_BYTES);
+        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
+        assert!(capped.contains(" [cut ") && capped.ends_with(" bytes]"), "one over it is: {capped}");
+    }
+
+    /// The same budget against the shape that actually filled a session with 120 MB, rather than a page's
+    /// own sentence: the engine writes the failing line of a bundle into the message between a `426 | `
+    /// gutter and a caret, the fork puts `Error at <url>:<line>:<col>` in front of it, and the frames
+    /// follow. Whatever the report holds, it is one line of log and the head still says what broke.
+    #[test]
+    fn an_engines_error_report_of_a_minified_line_is_one_short_line() {
+        let bundle = r#"this["webpackJsonp"]=this["webpackJsonp"]||[];"#.repeat(5000);
+        let mut message = format!(
+            "Error at https://assets.example.com/app.js:426:105981 TypeError: Cannot read properties of undefined (reading 'ext')\n\
+             ┌ https://assets.example.com/app.js:426:105981\n426 | {bundle}\n    ^\n"
+        );
+        for frame in 0 .. 60 {
+            message.push_str(&format!("    at e (https://assets.example.com/app.js:426:{frame})\n"));
+        }
+        assert!(
+            message.len() > 200 * 1024 && message.lines().count() > 60,
+            "the thing that is not a sentence: {} bytes in {} lines",
+            message.len(),
+            message.lines().count()
+        );
+
+        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
+        let line = format!("console Error: {capped}");
+        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
+        assert_eq!(line.lines().count(), 1, "a report of sixty lines is one line of log");
+        assert!(line.len() < 1024, "the printed line is {} bytes", line.len());
+        assert!(
+            line.starts_with("console Error: Error at https://assets.example.com/app.js:426:105981 TypeError:"),
+            "the head that says what broke survives: {line}"
+        );
+        assert!(cut_marker(&capped).1 > 0, "and the reader is told how much of it went");
+    }
+
+    /// The audit's other half: `ErrLog::console` stores through `Event::script`, and the library's own
+    /// 200 characters are already the bound on what the file keeps. The cap is for the printed line, so
+    /// nothing stored moves — a 200 KB message and a 2 KB one land the same way.
+    #[test]
+    fn a_huge_message_still_stores_only_the_librarys_own_detail() {
+        let huge = format!("Error at https://example.com/app.js:1:1 {}", "z".repeat(200 * 1024));
+        let event = Event::script(1, 1, 1, "https://example.com/", "https://example.com/app.js", 1, &huge);
+        assert!(event.detail.chars().count() <= lucinanet_errlog::DETAIL_MAX_CHARS, "{} chars", event.detail.chars().count());
+        let line = event.to_line();
+        assert!(line.len() < 4096, "the stored line does not grow with the message: {} bytes", line.len());
+        assert!(line.len() * 40 < huge.len(), "the bundle is a rounding error beside what was sent: {} bytes", line.len());
+    }
+
+    /// The kept part of a capped string and the byte count its marker gives.
+    fn cut_marker(capped: &str) -> (&str, usize) {
+        let (kept, marker) = capped.split_once(" [cut ").expect("a marker saying how much was cut");
+        let count = marker.strip_suffix(" bytes]").expect("the marker's own unit").parse::<usize>().expect("a number of bytes");
+        (kept, count)
+    }
+
+    /// The promise the settings page makes about `privacy.error_log`: the switch moves while the run is
+    /// going and the very next line follows it. What is already kept stays kept - off stops the log
+    /// growing, it does not delete the reason the person turned it off.
+    #[test]
+    fn the_page_turns_the_log_off_and_on_again_without_ending_the_session() {
+        let mut errlog = ErrLog::start(None, false);
+        let sink = errlog.sink();
+        let session = errlog.session();
+        // A line number of its own per event: the log folds repeats of one host, file and line into a
+        // count, and a count of the lines kept must be the switch moving and not that.
+        let line = |at: u64, at_line: u32, text: &str| {
+            Event::script(at, session, 1, "https://example.com/", "https://example.com/a.js", at_line, text)
+        };
+        sink.emit(line(1_731_400_000_000, 1, "first"));
+        assert_eq!(sink.lines().len(), 1, "and it was kept");
+
+        assert_eq!(errlog.set_error_log(false), "it stops growing now; what is in it stays");
+        assert!(!errlog.is_on(), "the run says what it is doing");
+        sink.emit(line(1_731_400_000_100, 2, "dropped"));
+        assert_eq!(sink.lines().len(), 1, "the switch costs the line and not the log");
+        assert_eq!(sink.lines()[0].detail, "first", "and what was kept is kept");
+        assert!(errlog.serve(&Route::List, true).contains("example.com"), "the page still shows it");
+
+        assert_eq!(errlog.set_error_log(true), "recording now");
+        sink.emit(line(1_731_400_000_200, 3, "again"));
+        assert_eq!(sink.lines().len(), 2, "the same handle takes lines again");
+        assert_eq!(sink.lines()[1].detail, "again", "the one said after the switch is the one kept");
+        assert!(errlog.serve(&Route::List, true).contains("example.com"));
+    }
+
+    /// The same switch on the sink a normal run has: a thread and a file. What is on disk when the
+    /// switch goes off is still there afterwards, and a line said while it is off never arrives.
+    #[test]
+    fn a_threaded_run_stops_growing_its_file_and_grows_it_again() {
+        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-switch-{}", unix_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut errlog = ErrLog::start(Some(dir.clone()), false);
+        let sink = errlog.sink();
+        let session = errlog.session();
+        let kept = || read_sessions(&dir, usize::MAX).iter().map(|s| s.events.len()).sum::<usize>();
+        let line = |at: u64, at_line: u32, text: &str| {
+            Event::script(at, session, 1, "https://example.com/", "https://example.com/a.js", at_line, text)
+        };
+        sink.emit(line(1_731_400_000_000, 1, "first"));
+        errlog.flush();
+        assert_eq!(kept(), 1, "the writer had the line");
+
+        errlog.set_error_log(false);
+        for i in 0..20 {
+            sink.emit(line(1_731_400_000_100 + i, 10 + i as u32, "quiet"));
+        }
+        errlog.flush();
+        assert_eq!(kept(), 1, "off is the file stopping, not the file being rewritten");
+
+        errlog.set_error_log(true);
+        sink.emit(line(1_731_400_000_500, 40, "again"));
+        errlog.flush();
+        assert_eq!(kept(), 2, "and it grows again from where it stopped");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A session that began with the log off has no writer thread and no file, and pressing the switch
+    /// now cannot mint one halfway through a run: the answer is the next start, which reads the file the
+    /// page wrote. The words say so, because "on" would be a claim about this session that is not true.
+    #[test]
+    fn a_session_that_began_off_records_nothing_whatever_the_page_presses() {
+        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-late-on-{}", unix_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":false}}"#).unwrap();
+        let mut errlog = ErrLog::start(Some(dir.clone()), false);
+        assert!(!errlog.is_on());
+        assert_eq!(errlog.why(), Reason::BySetting);
+        assert_eq!(errlog.set_error_log(true), "it was off when this session began, so the next one keeps it");
+        errlog.sink().emit(Event::script(
+            1_731_400_000_000,
+            errlog.session(),
+            1,
+            "https://example.com/",
+            "https://example.com/a.js",
+            1,
+            "dropped",
+        ));
+        assert!(read_sessions(&dir, usize::MAX).is_empty(), "a run that began off stays off, on disk too");
+
+        // The page writes the file it was asked to write, and the next start reads it: the switch was not
+        // useless, only late, which is what its words said.
+        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":true}}"#).unwrap();
+        let loud = ErrLog::start(Some(dir.clone()), false);
+        assert!(loud.is_on());
+        assert_eq!(loud.why(), Reason::On);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

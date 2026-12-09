@@ -11,10 +11,10 @@
 # The pictures come from the harness, not from a live Servo: one headless `--render` load has one tab, types nothing and
 # asks nothing, and four of the six states are not reachable that way.
 #
-# Usage: scripts/onebar-shots.sh [directory]     default $WORK_DIR/lucinanet-one-bar/shots (WORK_DIR: a scratch directory)
+# Usage: scripts/onebar-shots.sh [directory]     default ~/scratch/lucinanet-one-bar/shots
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-out=${1:-${WORK_DIR:-$(mktemp -d)}/lucinanet-one-bar/shots}
+out=${1:-$HOME/scratch/lucinanet-one-bar/shots}
 mkdir -p "$out" || exit 1
 cd "$root" || exit 1
 echo "onebar-shots: writing into $out"

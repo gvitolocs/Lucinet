@@ -1,0 +1,2536 @@
+lucinanet: engine up in 570 ms, rss 42364 KiB
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x35 clipped 488x35 at 320,198 scale 1.00
+wr-surface Filter::Opacity task 332x35 clipped 332x35 at 340,277 scale 1.00
+wr-surface Filter::Opacity task 595x201 clipped 595x201 at 248,322 scale 1.00
+wr-surface Filter::Opacity task 464x55 clipped 464x55 at 318,531 scale 1.00
+wr-surface Filter::Opacity task 595x212 clipped 595x212 at 260,551 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1225 clipped 1081x1225 at -330,-199 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,192 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,192 scale 1.00
+wr-surface IntermediateSurface task 145x46 clipped 145x46 at 1000,289 scale 1.00
+wr-surface Filter::Blur task 145x46 clipped 145x46 at 1000,289 scale 1.00
+wr-surface IntermediateSurface task 175x48 clipped 175x48 at 1033,660 scale 1.00
+wr-surface Filter::Blur task 175x48 clipped 175x48 at 1033,660 scale 1.00
+wr-surface Filter::Opacity task 912x362 clipped 912x362 at 184,0 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+swgl-prof window 2105 ms, swgl 0.0 ms
+swgl-prof TexSubImage2D                                    blend   0 calls      4 inst       4 px       1034 ms     0.02
+swgl-prof Clear                                            blend   0 calls      3 inst       3 px          0 ms     0.01
+wr-target 187x87 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 1056x2010 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 55 borders 0
+wr-target took 29.6 ms
+wr-batches 187x87 at 144,504 scissor None: Brush(Image(Texture2D))x1
+wr-target 1609x1737 at 0,0: batches 37 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 64.3 ms
+wr-batches 488x35 at 216,0 scissor Some((488, 35)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x35 at 80,48 scissor Some((332, 35)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x201 at 80,88 scissor Some((595, 201)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 464x55 at 680,88 scissor Some((464, 55)): TextRun(Alpha)x70
+wr-batches 595x212 at 80,296 scissor Some((595, 212)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27
+wr-batches 1081x1225 at 528,512 scissor Some((1081, 1225)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Opacity)x1
+wr-batches 441x486 at 80,512 scissor None: Quad(BoxShadow)x1
+wr-target 1024x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 16.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 9 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 24.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 31.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.7 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1078x132 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 9 borders 0
+wr-target took 0.9 ms
+wr-target 912x410 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.5 ms
+wr-batches 912x362 at 0,48 scissor Some((912, 362)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x1 TextRun(Alpha)x25
+wr-batches 175x48 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.5 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.5 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 1.2 ms
+wr-target 1024x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 6.2 tiles 6 27.8 ms 2949 kpx, alpha 19.7, color 214.7 ms 11811 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,193 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,193 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 1.00
+wr-surface IntermediateSurface task 145x45 clipped 145x45 at 1000,289 scale 1.00
+wr-surface Filter::Blur task 145x45 clipped 145x45 at 1000,289 scale 1.00
+wr-surface IntermediateSurface task 175x47 clipped 175x47 at 1033,661 scale 1.00
+wr-surface Filter::Blur task 175x47 clipped 175x47 at 1033,661 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 348x418 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 3.7 ms
+wr-batches 188x87 at 112,0 scissor None: Quad(Gradient)x1 Quad(BoxShadow)x1
+wr-target 1922x2042 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 26 borders 0
+wr-target took 19.2 ms
+wr-batches 1652x1858 at 80,184 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x1
+wr-target 890x1323 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 7.4 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 22.7 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x14 Brush(Opacity)x4 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 62.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x2 TextRun(TransformedSubpixel)x13
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1638x124 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 9 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x1 TextRun(Subpixel)x25
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.3 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.5 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 1.1 ms
+wr-target 1024x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 6 29.2 ms 2949 kpx, alpha 0.1, color 156.4 ms 11813 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,188 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,188 scale 1.00
+wr-surface IntermediateSurface task 145x47 clipped 145x47 at 1000,286 scale 1.00
+wr-surface Filter::Blur task 145x47 clipped 145x47 at 1000,286 scale 1.00
+wr-surface IntermediateSurface task 175x47 clipped 175x47 at 1033,663 scale 1.00
+wr-surface Filter::Blur task 175x47 clipped 175x47 at 1033,663 scale 1.00
+wr-surface Filter::ColorMatrix task 22x22 clipped 22x22 at 363,138 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 282,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 282,1399 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,144 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,144 scale 1.00
+wr-surface IntermediateSurface task 145x48 clipped 145x48 at 1000,282 scale 1.00
+wr-surface Filter::Blur task 145x48 clipped 145x48 at 1000,282 scale 1.00
+wr-surface IntermediateSurface task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface Filter::Blur task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface Filter::ColorMatrix task 22x22 clipped 22x22 at 363,138 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 300x157 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.5 ms
+wr-target 1922x2046 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 15 borders 0
+wr-target took 24.4 ms
+wr-batches 636x1415 at 272,184 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x1
+wr-target 890x1323 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.5 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.0 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Subpixel)x16 Quad(BoxShadow)x5
+wr-target 1024x512 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+render: complete true in 3567 ms, rss 290812 KiB
+wr-target took 28.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 34.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x17 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2045x813 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 41 borders 0
+wr-target took 6.1 ms
+wr-batches 1662x70 at 0,0 scissor None: Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.9 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x3 TextRun(Subpixel)x25 Brush(Blend)x1 Quad(ColorOrTexture)x4
+wr-target 1024x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.5 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 1.1 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.6 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-phases cache 0.0 tiles 6 14.9 ms 2949 kpx, alpha 0.2, color 136.4 ms 21982 kpx, composite 0.0 ms
+wr-target 300x157 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.5 ms
+wr-target 1920x2046 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 15 borders 0
+wr-target took 20.4 ms
+wr-batches 636x1415 at 272,184 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x1
+wr-target 890x1323 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.6 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 18.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.2 ms
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 24.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x79 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 21.6 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x17 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.5 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1946x985 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 28 borders 0
+wr-target took 8.1 ms
+wr-batches 1662x70 at 0,0 scissor None: Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x3 TextRun(Subpixel)x25 Brush(Blend)x1 Quad(ColorOrTexture)x4
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 1.1 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 20.5 ms 2949 kpx, alpha 0.1, color 114.7 ms 17177 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,139 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,139 scale 1.00
+wr-surface IntermediateSurface task 145x48 clipped 145x48 at 1000,281 scale 1.00
+wr-surface Filter::Blur task 145x48 clipped 145x48 at 1000,281 scale 1.00
+wr-surface IntermediateSurface task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface Filter::Blur task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface Filter::ColorMatrix task 22x22 clipped 22x22 at 363,138 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 300x157 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.6 ms
+wr-target 1920x2046 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 15 borders 0
+wr-target took 61.6 ms
+wr-batches 636x1415 at 272,184 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x1
+wr-target 890x1323 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.0 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 26.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 7.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Subpixel)x16 Quad(BoxShadow)x5
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 67.7 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x79 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 54.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x17 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1946x985 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 28 borders 0
+wr-target took 9.0 ms
+wr-batches 1662x70 at 0,0 scissor None: Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.6 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x3 TextRun(Subpixel)x25 Brush(Blend)x1 Quad(ColorOrTexture)x4
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.8 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.7 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.7 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x11 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.5 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.7 ms
+wr-phases cache 0.0 tiles 6 26.1 ms 2949 kpx, alpha 0.4, color 262.8 ms 17177 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface IntermediateSurface task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface Filter::Blur task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface IntermediateSurface task 174x44 clipped 174x44 at 1034,671 scale 1.00
+wr-surface Filter::Blur task 174x44 clipped 174x44 at 1034,671 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 112x157 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.3 ms
+wr-target 689x534 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 10.9 ms
+wr-batches 441x486 at 248,48 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 12.6 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.5 ms
+wr-target 897x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 15.8 ms
+wr-batches 897x512 at 0,0 scissor Some((897, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.1 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 297x73 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.7 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.6 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x2 TextRun(TransformedSubpixel)x13
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1898x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 28 borders 0
+wr-target took 5.4 ms
+wr-batches 174x44 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.2 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x2 TextRun(Subpixel)x25
+wr-target 897x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x11 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1 Quad(ColorOrTexture)x1
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 897x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-phases cache 0.0 tiles 6 17.7 ms 2949 kpx, alpha 0.1, color 82.7 ms 12368 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x36 clipped 488x36 at 320,203 scale 1.00
+wr-surface Filter::Opacity task 332x36 clipped 332x36 at 340,285 scale 1.00
+wr-surface Filter::Opacity task 595x202 clipped 595x202 at 248,334 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1209 clipped 1081x1209 at -330,-183 scale 1.00
+wr-surface Blit task 116x161 clipped 116x161 at 29,115 scale 1.00
+wr-surface Filter::Opacity task 116x161 clipped 116x161 at 0,0 scale 0.99
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,137 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,137 scale 1.00
+wr-surface IntermediateSurface task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface Filter::Blur task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface IntermediateSurface task 174x44 clipped 174x44 at 1034,671 scale 1.00
+wr-surface Filter::Blur task 174x44 clipped 174x44 at 1034,671 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 115x161 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.3 ms
+wr-target 307x161 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-target 1284x1954 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 54 borders 0
+wr-target took 18.9 ms
+wr-batches 307x329 at 136,448 scissor None: Brush(Opacity)x1 Brush(Image(Texture2D))x1
+wr-target 1777x1505 at 0,0: batches 32 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+swgl-prof window 2018 ms, swgl 1140.3 ms
+swgl-prof ps_quad_box_shadow                               blend   2 calls    138 inst     547 px   18228130 ms   369.45
+swgl-prof ps_quad_gradient                                 blend   2 calls    118 inst     800 px   17245953 ms   199.77
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls    438 inst    1953 px   33943850 ms   172.45
+swgl-prof Clear                                            blend   0 calls    343 inst     343 px          0 ms   107.58
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls    231 inst     737 px   12445798 ms    91.68
+swgl-prof ps_quad_repeat                                   blend   2 calls     24 inst      24 px   11197440 ms    47.96
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls     27 inst      37 px    3337071 ms    40.53
+swgl-prof TexSubImage2D                                    blend   0 calls    559 inst     559 px    5933307 ms    24.41
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls    175 inst     954 px    2362732 ms    23.92
+swgl-prof BlitFramebuffer                                  blend   0 calls     58 inst      58 px   12023451 ms    12.27
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls     27 inst     184 px    8050582 ms     9.38
+swgl-prof Composite                                        blend   1 calls     90 inst      90 px   44238848 ms     7.74
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls    100 inst    4004 px     363394 ms     6.60
+swgl-prof cs_blur_COLOR_TARGET                             blend   2 calls     43 inst      47 px      80449 ms     5.72
+swgl-prof cs_clip_rectangle                                blend   0 calls      3 inst       7 px      30906 ms     4.27
+swgl-prof cs_blur_COLOR_TARGET                             blend   0 calls      3 inst       6 px      27115 ms     3.59
+swgl-prof ps_quad_gradient                                 blend  11 calls      8 inst      58 px     681872 ms     3.39
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      6 inst       6 px    3145728 ms     2.90
+swgl-prof cs_scale_TEXTURE_2D                              blend   2 calls     40 inst      40 px     320130 ms     1.46
+swgl-prof cs_blur_COLOR_TARGET                             blend  11 calls     12 inst      12 px      11031 ms     1.35
+swgl-prof ps_quad_gradient                                 blend   6 calls      4 inst       4 px     187488 ms     1.17
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls     13 inst     318 px      65763 ms     0.70
+swgl-prof cs_blur_COLOR_TARGET                             blend   6 calls      2 inst       3 px       9407 ms     0.53
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_GLYPH_TRANSFORM_TEXTURE_2D blend  11 calls     21 inst     312 px      22051 ms     0.49
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend  11 calls      5 inst       5 px      39856 ms     0.31
+swgl-prof cs_border_solid                                  blend   2 calls      6 inst      65 px      22492 ms     0.30
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls     11 inst      11 px      54555 ms     0.13
+swgl-prof ps_clear                                         blend   2 calls      6 inst       6 px      41035 ms     0.06
+swgl-prof cs_scale_TEXTURE_2D                              blend  11 calls     12 inst      12 px      15620 ms     0.05
+swgl-prof brush_blend_ALPHA_PASS                           blend   2 calls      3 inst       3 px       1452 ms     0.04
+swgl-prof ps_clear                                         blend  11 calls      4 inst       4 px      32200 ms     0.04
+swgl-prof cs_clip_rectangle                                blend   2 calls      2 inst       2 px       5097 ms     0.02
+swgl-prof cs_clip_rectangle                                blend  11 calls      2 inst       2 px       6928 ms     0.02
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   6 calls      1 inst       1 px       8400 ms     0.01
+swgl-prof ps_clear                                         blend   6 calls      1 inst       1 px       8400 ms     0.01
+wr-target took 36.3 ms
+wr-batches 488x36 at 192,0 scissor Some((488, 36)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x36 at 56,48 scissor Some((332, 36)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x202 at 56,88 scissor Some((595, 202)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 1081x1209 at 696,296 scissor Some((1081, 1209)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Image(Texture2D))x1 Brush(Opacity)x1
+wr-batches 441x486 at 248,296 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 9.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 12.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 20.2 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 297x73 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1898x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 28 borders 0
+wr-target took 7.9 ms
+wr-batches 174x44 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x2 TextRun(Subpixel)x25
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.9 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 14.3 ms 2949 kpx, alpha 0.1, color 122.0 ms 17232 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x36 clipped 488x36 at 320,200 scale 1.00
+wr-surface Filter::Opacity task 332x36 clipped 332x36 at 340,280 scale 1.00
+wr-surface Filter::Opacity task 595x202 clipped 595x202 at 248,327 scale 1.00
+wr-surface Filter::Opacity task 464x56 clipped 464x56 at 318,540 scale 1.00
+wr-surface Filter::Opacity task 595x213 clipped 595x213 at 260,565 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1202 clipped 1081x1202 at -330,-176 scale 1.00
+wr-surface Blit task 117x163 clipped 117x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,148 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,148 scale 1.00
+wr-surface IntermediateSurface task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface Filter::Blur task 145x49 clipped 145x49 at 1000,278 scale 1.00
+wr-surface IntermediateSurface task 175x44 clipped 175x44 at 1033,671 scale 1.00
+wr-surface Filter::Blur task 175x44 clipped 175x44 at 1033,671 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 116x162 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.3 ms
+wr-target 307x162 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-target 1284x2010 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 56 borders 0
+wr-target took 13.3 ms
+wr-batches 307x331 at 136,504 scissor None: Brush(Opacity)x1 Brush(Image(Texture2D))x1
+wr-target 1777x1714 at 0,0: batches 40 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 55.5 ms
+wr-batches 488x36 at 192,0 scissor Some((488, 36)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x36 at 56,48 scissor Some((332, 36)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x202 at 56,88 scissor Some((595, 202)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 464x56 at 656,88 scissor Some((464, 56)): TextRun(Alpha)x70
+wr-batches 595x213 at 56,296 scissor Some((595, 213)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27 Quad(ColorOrTexture)x1
+wr-batches 1081x1202 at 696,512 scissor Some((1081, 1202)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Image(Texture2D))x1 Brush(Opacity)x1
+wr-batches 441x486 at 248,512 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.1 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 897x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 15.3 ms
+wr-batches 897x512 at 0,0 scissor Some((897, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 15.3 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x65 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 5.5 ms
+wr-batches 175x44 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 897x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.9 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 897x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 18.9 ms 2949 kpx, alpha 0.1, color 132.7 ms 17701 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x36 clipped 488x36 at 320,198 scale 1.00
+wr-surface Filter::Opacity task 332x36 clipped 332x36 at 340,277 scale 1.00
+wr-surface Filter::Opacity task 595x202 clipped 595x202 at 248,323 scale 1.00
+wr-surface Filter::Opacity task 464x56 clipped 464x56 at 318,532 scale 1.00
+wr-surface Filter::Opacity task 595x213 clipped 595x213 at 260,553 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1218 clipped 1081x1218 at -330,-192 scale 1.00
+wr-surface Blit task 117x163 clipped 117x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,170 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,170 scale 1.00
+wr-surface Filter::Opacity task 115x161 clipped 115x161 at 0,0 scale 0.99
+wr-surface Filter::Opacity task 114x159 clipped 114x159 at 0,0 scale 0.97
+wr-surface Filter::Opacity task 110x154 clipped 110x154 at 0,0 scale 0.94
+wr-surface IntermediateSurface task 145x48 clipped 145x48 at 1000,279 scale 1.00
+wr-surface Filter::Blur task 145x48 clipped 145x48 at 1000,279 scale 1.00
+wr-surface IntermediateSurface task 175x44 clipped 175x44 at 1033,671 scale 1.00
+wr-surface Filter::Blur task 175x44 clipped 175x44 at 1033,671 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 116x162 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.3 ms
+wr-target 307x481 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 3 borders 0
+wr-target took 2.8 ms
+wr-target 1168x2010 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 56 borders 0
+wr-target took 8.2 ms
+wr-batches 1138x825 at 24,344 scissor None: Brush(Opacity)x1 Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x3
+wr-target 1777x1730 at 0,0: batches 40 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 38.2 ms
+wr-batches 488x36 at 192,0 scissor Some((488, 36)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x36 at 56,48 scissor Some((332, 36)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x202 at 56,88 scissor Some((595, 202)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 464x56 at 656,88 scissor Some((464, 56)): TextRun(Alpha)x70
+wr-batches 595x213 at 56,296 scissor Some((595, 213)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27 Quad(ColorOrTexture)x1
+wr-batches 1081x1218 at 696,512 scissor Some((1081, 1218)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Image(Texture2D))x1 Brush(Opacity)x4
+wr-batches 441x486 at 248,512 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 18.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.8 ms
+wr-target 896x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 16.9 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x84 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 20.9 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 8.4 ms
+wr-batches 175x44 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.4 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.9 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 17.0 ms 2949 kpx, alpha 0.1, color 133.7 ms 17588 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x36 clipped 488x36 at 320,198 scale 1.00
+wr-surface Filter::Opacity task 332x36 clipped 332x36 at 340,277 scale 1.00
+wr-surface Filter::Opacity task 595x202 clipped 595x202 at 248,322 scale 1.00
+wr-surface Filter::Opacity task 464x56 clipped 464x56 at 318,531 scale 1.00
+wr-surface Filter::Opacity task 595x213 clipped 595x213 at 260,551 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1223 clipped 1081x1223 at -330,-197 scale 1.00
+wr-surface Blit task 117x163 clipped 117x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,183 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,183 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 0.99
+wr-surface Filter::Opacity task 115x161 clipped 115x161 at 0,0 scale 0.99
+wr-surface Filter::Opacity task 114x159 clipped 114x159 at 0,0 scale 0.98
+wr-surface Filter::Opacity task 111x155 clipped 111x155 at 0,0 scale 0.95
+wr-surface Filter::Opacity task 106x148 clipped 106x148 at 0,0 scale 0.91
+wr-surface IntermediateSurface task 145x49 clipped 145x49 at 1000,279 scale 1.00
+wr-surface Filter::Blur task 145x49 clipped 145x49 at 1000,279 scale 1.00
+wr-surface IntermediateSurface task 175x45 clipped 175x45 at 1033,670 scale 1.00
+wr-surface Filter::Blur task 175x45 clipped 175x45 at 1033,670 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 116x162 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.3 ms
+wr-target 307x659 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 6 borders 0
+wr-target took 2.2 ms
+wr-target 1168x2010 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 56 borders 0
+wr-target took 15.0 ms
+wr-batches 1138x1329 at 24,344 scissor None: Brush(Opacity)x1 Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x6
+wr-target 1777x1735 at 0,0: batches 40 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 50.9 ms
+wr-batches 488x36 at 192,0 scissor Some((488, 36)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x36 at 56,48 scissor Some((332, 36)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x202 at 56,88 scissor Some((595, 202)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 464x56 at 656,88 scissor Some((464, 56)): TextRun(Alpha)x70
+wr-batches 595x213 at 56,296 scissor Some((595, 213)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27 Quad(ColorOrTexture)x1
+wr-batches 1081x1223 at 696,512 scissor Some((1081, 1223)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Image(Texture2D))x1 Brush(Opacity)x7
+wr-batches 441x486 at 248,512 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 9.9 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.6 ms
+wr-target 896x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x84 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 14.2 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x65 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 8.6 ms
+wr-batches 175x45 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.5 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.5 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-phases cache 0.0 tiles 6 17.6 ms 2949 kpx, alpha 0.1, color 132.9 ms 17656 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 488x35 clipped 488x35 at 320,198 scale 1.00
+wr-surface Filter::Opacity task 332x35 clipped 332x35 at 340,277 scale 1.00
+wr-surface Filter::Opacity task 595x201 clipped 595x201 at 248,322 scale 1.00
+wr-surface Filter::Opacity task 464x56 clipped 464x56 at 318,531 scale 1.00
+wr-surface Filter::Opacity task 595x213 clipped 595x213 at 260,551 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1225 clipped 1081x1225 at -330,-199 scale 1.00
+wr-surface Blit task 117x163 clipped 117x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,193 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,193 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 0.99
+wr-surface Filter::Opacity task 115x160 clipped 115x160 at 0,0 scale 0.98
+wr-surface IntermediateSurface task 145x48 clipped 145x48 at 1000,281 scale 1.00
+wr-surface Filter::Blur task 145x48 clipped 145x48 at 1000,281 scale 1.00
+wr-surface IntermediateSurface task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface Filter::Blur task 175x45 clipped 175x45 at 1033,668 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 307x833 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 9 borders 0
+wr-target took 2.8 ms
+wr-target 1404x2010 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 56 borders 0
+wr-target took 10.8 ms
+wr-batches 1268x1499 at 136,176 scissor None: Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x1
+wr-target 1777x1737 at 0,0: batches 40 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 33.4 ms
+wr-batches 488x35 at 192,0 scissor Some((488, 35)): TextRun(Alpha)x7 Quad(ColorOrTexture)x5 Brush(Image(Texture2D))x40 TextRun(Alpha)x31
+wr-batches 332x35 at 56,48 scissor Some((332, 35)): Quad(ColorOrTexture)x9 Brush(Image(Texture2D))x6 Quad(ColorOrTexture)x2 TextRun(Alpha)x30
+wr-batches 595x201 at 56,88 scissor Some((595, 201)): Quad(Gradient)x1 TextRun(Alpha)x10
+wr-batches 464x56 at 656,88 scissor Some((464, 56)): TextRun(Alpha)x70
+wr-batches 595x213 at 56,296 scissor Some((595, 213)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27 Quad(ColorOrTexture)x1
+wr-batches 1081x1225 at 696,512 scissor Some((1081, 1225)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x17 Brush(Image(Texture2D))x1 Brush(Opacity)x9
+wr-batches 441x486 at 248,512 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.5 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Opacity)x3 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.6 ms
+wr-target 897x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.8 ms
+wr-batches 897x512 at 0,0 scissor Some((897, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x84 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 14.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.7 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 5.3 ms
+wr-batches 175x45 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 897x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.0 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 897x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-phases cache 0.0 tiles 6 17.6 ms 2949 kpx, alpha 0.1, color 108.9 ms 18167 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 464x55 clipped 464x55 at 318,531 scale 1.00
+wr-surface Filter::Opacity task 595x212 clipped 595x212 at 260,551 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Filter::Opacity task 1081x1225 clipped 1081x1225 at -330,-199 scale 1.00
+wr-surface Blit task 117x163 clipped 117x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 187x87 clipped 187x87 at -6,191 scale 1.00
+wr-surface Blit task 187x87 clipped 187x87 at -6,191 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 117x163 clipped 117x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x162 clipped 116x162 at 0,0 scale 1.00
+wr-surface IntermediateSurface task 145x48 clipped 145x48 at 1000,282 scale 1.00
+wr-surface Filter::Blur task 145x48 clipped 145x48 at 1000,282 scale 1.00
+wr-surface IntermediateSurface task 175x46 clipped 175x46 at 1033,667 scale 1.00
+wr-surface Filter::Blur task 175x46 clipped 175x46 at 1033,667 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 307x666 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 3.6 ms
+wr-batches 187x87 at 120,0 scissor None: Quad(Gradient)x1 Quad(BoxShadow)x1
+wr-target 1436x1979 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 47 borders 0
+wr-target took 12.7 ms
+wr-batches 1085x1923 at 112,56 scissor None: Quad(ColorOrTexture)x7 Brush(Image(Texture2D))x1
+wr-target 1801x1625 at 0,0: batches 30 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 39.4 ms
+wr-batches 464x55 at 80,128 scissor Some((464, 55)): TextRun(Alpha)x70
+wr-batches 595x212 at 80,184 scissor Some((595, 212)): Quad(ColorOrTexture)x1 Quad(BoxShadow)x1 TextRun(Alpha)x10 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Alpha)x27 Quad(ColorOrTexture)x1
+wr-batches 1081x1225 at 720,400 scissor Some((1081, 1225)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x2 Quad(Gradient)x5 Quad(ColorOrTexture)x4 Quad(Gradient)x1 Quad(ColorOrTexture)x3 Quad(Gradient)x1 Quad(ColorOrTexture)x5 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x12 TextRun(Alpha)x30 Quad(Gradient)x4 Quad(BoxShadow)x1 Quad(ColorOrTexture)x19 Brush(Image(Texture2D))x1 Brush(Opacity)x7
+wr-batches 441x486 at 272,400 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x1
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.6 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.5 ms
+wr-target 896x512 at 0,0: batches 10 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 8 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 13.7 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 320x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 5.9 ms
+wr-batches 175x46 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.5 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.1 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 15.4 ms 2949 kpx, alpha 0.1, color 151.9 ms 17973 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,172 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,172 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 116x163 clipped 116x163 at 0,0 scale 1.00
+wr-surface IntermediateSurface task 145x47 clipped 145x47 at 1000,285 scale 1.00
+wr-surface Filter::Blur task 145x47 clipped 145x47 at 1000,285 scale 1.00
+wr-surface IntermediateSurface task 175x47 clipped 175x47 at 1033,664 scale 1.00
+wr-surface Filter::Blur task 175x47 clipped 175x47 at 1033,664 scale 1.00
+wr-surface IntermediateSurface task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface Filter::Blur task 52x52 clipped 52x52 at 1586,1399 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x498 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 6 borders 0
+wr-target took 2.2 ms
+wr-target 1916x2043 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 15 borders 0
+wr-target took 22.1 ms
+wr-batches 1652x1859 at 80,184 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x6 Brush(Image(Texture2D))x1
+wr-target 890x1323 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.7 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 14.9 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.4 ms
+wr-target 896x512 at 0,0: batches 18 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 25.6 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x14 Brush(Opacity)x4 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 26.1 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x6 Quad(ColorOrTexture)x4 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x15 Brush(Image(Texture2D))x1 Brush(Opacity)x2 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1922x985 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 30 borders 0
+wr-target took 5.7 ms
+wr-batches 175x47 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.7 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.0 ms
+wr-target 52x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 26x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 13x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 108x52 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-target 1024x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 4 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x170 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 7 borders 0
+wr-target took 5.1 ms
+wr-batches 1920x79 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-phases cache 0.0 tiles 6 20.3 ms 2949 kpx, alpha 0.1, color 126.7 ms 17301 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,146 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,146 scale 1.00
+wr-surface IntermediateSurface task 145x47 clipped 145x47 at 1000,287 scale 1.00
+wr-surface Filter::Blur task 145x47 clipped 145x47 at 1000,287 scale 1.00
+wr-surface IntermediateSurface task 175x47 clipped 175x47 at 1033,662 scale 1.00
+wr-surface Filter::Blur task 175x47 clipped 175x47 at 1033,662 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.9 ms
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 29.8 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.2 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 16.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 30.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x80 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 49.1 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x160 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 7.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 17.5 ms 1966 kpx, alpha 0.1, color 150.9 ms 11263 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,118 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,118 scale 1.00
+wr-surface IntermediateSurface task 145x46 clipped 145x46 at 1000,290 scale 1.00
+wr-surface Filter::Blur task 145x46 clipped 145x46 at 1000,290 scale 1.00
+wr-surface IntermediateSurface task 175x48 clipped 175x48 at 1033,659 scale 1.00
+wr-surface Filter::Blur task 175x48 clipped 175x48 at 1033,659 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+swgl-prof window 2011 ms, swgl 1105.6 ms
+swgl-prof ps_quad_box_shadow                               blend   2 calls    169 inst     561 px   22904905 ms   401.77
+swgl-prof ps_quad_gradient                                 blend   2 calls    135 inst     893 px   22743631 ms   189.30
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls    566 inst    2294 px   39706905 ms   136.37
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls     63 inst     121 px   11535948 ms   111.56
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls    181 inst     972 px   15986641 ms    96.28
+swgl-prof Clear                                            blend   0 calls    341 inst     341 px          0 ms    66.15
+swgl-prof ps_quad_repeat                                   blend   2 calls     32 inst      32 px   14929920 ms    42.70
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls    237 inst    1199 px    3276040 ms    15.45
+swgl-prof Composite                                        blend   1 calls    144 inst     144 px   70782976 ms    10.93
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls     33 inst     278 px    9599831 ms    10.86
+swgl-prof BlitFramebuffer                                  blend   0 calls     78 inst      78 px   16098123 ms    10.41
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls    118 inst    4637 px     371754 ms     5.90
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls     37 inst    1027 px     166378 ms     2.54
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      8 inst       8 px    4194304 ms     2.23
+swgl-prof cs_scale_TEXTURE_2D                              blend   2 calls     54 inst      54 px     427430 ms     0.70
+swgl-prof cs_blur_COLOR_TARGET                             blend   2 calls     46 inst      46 px      48092 ms     0.62
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_GLYPH_TRANSFORM_TEXTURE_2D blend  11 calls     25 inst     322 px      21294 ms     0.48
+swgl-prof ps_quad_gradient                                 blend   6 calls      3 inst       3 px     140616 ms     0.41
+swgl-prof TexSubImage2D                                    blend   0 calls    159 inst     159 px      64104 ms     0.24
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls     15 inst      15 px      74753 ms     0.19
+swgl-prof cs_blur_COLOR_TARGET                             blend  11 calls     16 inst      16 px       8184 ms     0.17
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend  11 calls      8 inst       8 px      63306 ms     0.09
+swgl-prof ps_clear                                         blend   2 calls      8 inst       8 px      55825 ms     0.08
+swgl-prof ps_clear                                         blend  11 calls      7 inst       7 px      55650 ms     0.07
+swgl-prof cs_scale_TEXTURE_2D                              blend  11 calls     16 inst      16 px      20460 ms     0.06
+swgl-prof ps_quad_gradient                                 blend  11 calls      3 inst       3 px      14322 ms     0.05
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 1.0 ms
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 31.8 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.1 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 16.9 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 25.7 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 33.3 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x160 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 1.0 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 15.2 ms 1966 kpx, alpha 0.2, color 129.7 ms 11263 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,113 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,113 scale 1.00
+wr-surface IntermediateSurface task 145x44 clipped 145x44 at 1000,293 scale 1.00
+wr-surface Filter::Blur task 145x44 clipped 145x44 at 1000,293 scale 1.00
+wr-surface IntermediateSurface task 175x49 clipped 175x49 at 1033,657 scale 1.00
+wr-surface Filter::Blur task 175x49 clipped 175x49 at 1033,657 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 1.2 ms
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 35.2 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 8.7 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 40.1 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 57.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 88.3 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.3 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.9 ms
+wr-target 176x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x162 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 11.6 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 TextRun(TransformedSubpixel)x18
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-phases cache 0.0 tiles 4 20.8 ms 1966 kpx, alpha 0.1, color 257.7 ms 11266 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,130 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,130 scale 1.00
+wr-surface IntermediateSurface task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface Filter::Blur task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface IntermediateSurface task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface Filter::Blur task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.9 ms
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 32.3 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.0 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 20.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 19.2 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x83 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 28.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 176x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x162 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.2 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.4 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(BoxShadow)x1
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-phases cache 0.0 tiles 4 12.3 ms 1966 kpx, alpha 0.1, color 129.4 ms 11266 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,159 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,159 scale 1.00
+wr-surface IntermediateSurface task 144x44 clipped 144x44 at 1001,294 scale 1.00
+wr-surface Filter::Blur task 144x44 clipped 144x44 at 1001,294 scale 1.00
+wr-surface IntermediateSurface task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface Filter::Blur task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x86 clipped 188x86 at -7,193 scale 1.00
+wr-surface Blit task 188x86 clipped 188x86 at -7,193 scale 1.00
+wr-surface IntermediateSurface task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface Filter::Blur task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface IntermediateSurface task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface Filter::Blur task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.8 ms
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 77.5 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 10.3 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 41.0 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 43.3 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x78 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 46.6 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 144x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 72x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 36x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 36x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 36x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 304x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 3 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 176x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 88x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x162 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.1 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.3 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.8 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 16.1 ms 1966 kpx, alpha 0.1, color 235.3 ms 11265 kpx, composite 0.0 ms
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.9 ms
+wr-target 2010x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 20.3 ms
+wr-batches 1660x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.5 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 16.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 26.8 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x82 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 31.0 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 74x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.5 ms
+wr-target 176x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 88x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1659x162 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 1.2 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.7 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Brush(Image(Texture2D))x1 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x1 TextRun(Subpixel)x12 Quad(ColorOrTexture)x1 Brush(Image(Texture2D))x6 TextRun(Subpixel)x6
+wr-phases cache 0.0 tiles 4 25.0 ms 1966 kpx, alpha 0.2, color 126.0 ms 11282 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,193 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,193 scale 1.00
+wr-surface IntermediateSurface task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface Filter::Blur task 145x44 clipped 145x44 at 1000,294 scale 1.00
+wr-surface IntermediateSurface task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface Filter::Blur task 175x50 clipped 175x50 at 1033,655 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.8 ms
+wr-target 2010x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 30.3 ms
+wr-batches 1660x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.2 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 12.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 26.2 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x82 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 24.6 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.6 ms
+wr-target 176x52 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x26 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x13 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x162 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.7 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 4.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.5 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.8 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 15.1 ms 1966 kpx, alpha 0.2, color 118.6 ms 11282 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,179 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,179 scale 1.00
+wr-surface IntermediateSurface task 145x44 clipped 145x44 at 1000,292 scale 1.00
+wr-surface Filter::Blur task 145x44 clipped 145x44 at 1000,292 scale 1.00
+wr-surface IntermediateSurface task 175x48 clipped 175x48 at 1033,658 scale 1.00
+wr-surface Filter::Blur task 175x48 clipped 175x48 at 1033,658 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,130 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,130 scale 1.00
+wr-surface IntermediateSurface task 145x47 clipped 145x47 at 1000,287 scale 1.00
+wr-surface Filter::Blur task 145x47 clipped 145x47 at 1000,287 scale 1.00
+wr-surface IntermediateSurface task 175x47 clipped 175x47 at 1033,662 scale 1.00
+wr-surface Filter::Blur task 175x47 clipped 175x47 at 1033,662 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+swgl-prof window 2420 ms, swgl 1076.0 ms
+swgl-prof ps_quad_box_shadow                               blend   2 calls    126 inst     574 px   16179318 ms   382.99
+swgl-prof ps_quad_gradient                                 blend   2 calls    126 inst     822 px   17133060 ms   250.30
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls    442 inst    1944 px   34536634 ms   189.35
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls    303 inst     604 px   10856283 ms   118.55
+swgl-prof ps_quad_repeat                                   blend   2 calls     24 inst      24 px   11197440 ms    47.53
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls    150 inst     828 px    2427133 ms    18.32
+swgl-prof Clear                                            blend   0 calls    195 inst     195 px          0 ms    16.83
+swgl-prof Composite                                        blend   1 calls     90 inst      90 px   44236800 ms    13.85
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls     18 inst      18 px    1346867 ms    12.92
+swgl-prof BlitFramebuffer                                  blend   0 calls     48 inst      48 px    9651333 ms    10.19
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls     80 inst    3275 px     328397 ms     4.75
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      6 inst       6 px    3145728 ms     4.07
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls     12 inst      54 px    3301440 ms     2.27
+swgl-prof ps_quad_gradient                                 blend   6 calls      6 inst       6 px     281232 ms     1.51
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_GLYPH_TRANSFORM_TEXTURE_2D blend  11 calls     22 inst     373 px      27258 ms     0.71
+swgl-prof cs_scale_TEXTURE_2D                              blend   2 calls     30 inst      30 px     314740 ms     0.55
+swgl-prof cs_blur_COLOR_TARGET                             blend   2 calls     24 inst      24 px      33736 ms     0.43
+swgl-prof cs_blur_COLOR_TARGET                             blend  11 calls     12 inst      12 px       6776 ms     0.31
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls      6 inst       6 px      38526 ms     0.11
+swgl-prof TexSubImage2D                                    blend   0 calls     97 inst      97 px      44021 ms     0.11
+swgl-prof ps_quad_gradient                                 blend  11 calls      6 inst       6 px      28644 ms     0.10
+swgl-prof cs_scale_TEXTURE_2D                              blend  11 calls     12 inst      12 px      16940 ms     0.07
+swgl-prof ps_clear                                         blend  11 calls      6 inst       6 px      51975 ms     0.07
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend  11 calls      6 inst       6 px      51975 ms     0.06
+swgl-prof ps_clear                                         blend   2 calls      5 inst       5 px      32190 ms     0.05
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.8 ms
+wr-target 2010x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 55.6 ms
+wr-batches 1660x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.3 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 15.5 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 897x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 78.3 ms
+wr-batches 897x512 at 0,0 scissor Some((897, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x82 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 57.3 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x44 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x22 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x11 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.0 ms
+wr-target 897x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.0 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x160 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 3.3 ms
+wr-batches 175x48 at 0,0 scissor None: Brush(Image(Texture2D))x1
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 7.4 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 897x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.2 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 2.6 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.5 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 897x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 27.6 ms 1966 kpx, alpha 0.1, color 236.8 ms 11280 kpx, composite 0.0 ms
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.9 ms
+wr-target 2010x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 25.4 ms
+wr-batches 1660x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 3.9 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 12.2 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 29.1 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x77 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 28.8 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.9 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x160 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 2.1 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 6.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.4 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.0 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 13.3 ms 1966 kpx, alpha 0.1, color 115.9 ms 11279 kpx, composite 0.0 ms
+wr-surface Filter::Opacity task 441x486 clipped 441x486 at -164,-135 scale 1.00
+wr-surface Blit task 116x163 clipped 116x163 at 29,114 scale 1.00
+wr-surface Filter::Opacity task 188x87 clipped 188x87 at -7,113 scale 1.00
+wr-surface Blit task 188x87 clipped 188x87 at -7,113 scale 1.00
+wr-surface IntermediateSurface task 145x47 clipped 145x47 at 1000,284 scale 1.00
+wr-surface Filter::Blur task 145x47 clipped 145x47 at 1000,284 scale 1.00
+wr-surface IntermediateSurface task 175x46 clipped 175x46 at 1033,665 scale 1.00
+wr-surface Filter::Blur task 175x46 clipped 175x46 at 1033,665 scale 1.00
+wr-surface IntermediateSurface task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-surface Filter::Blur task 1920x79 clipped 1920x79 at 0,0 scale 1.00
+wr-target 420x162 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 3.0 ms
+wr-batches 188x87 at 232,0 scissor None: Quad(Gradient)x1 Quad(BoxShadow)x1
+wr-target 2002x2038 at 0,0: batches 3 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 14 borders 0
+wr-target took 34.4 ms
+wr-batches 1652x1675 at 24,192 scissor None: Quad(BoxShadow)x1 Quad(ColorOrTexture)x2 Brush(Image(Texture2D))x1
+wr-target 888x659 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 5.6 ms
+wr-target 1024x512 at 0,0: batches 13 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 15.3 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 TextRun(Subpixel)x7 Quad(ColorOrTexture)x14 Brush(Image(Texture2D))x46 TextRun(Subpixel)x71 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Quad(BoxShadow)x10
+wr-target 896x512 at 0,0: batches 17 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 25.5 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Brush(Image(Texture2D))x2 TextRun(Subpixel)x77 Quad(BoxShadow)x5 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1
+wr-target 896x512 at 0,0: batches 19 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+render: idle 6 s: 17 frames, ticks [(222, "engine"), (44, "Script#1"), (29, "GlobalPool#0"), (25, "GlobalPool#2"), (14, "GlobalPool#3"), (13, "GlobalPool#1"), (4, "WRRenderBackend"), (3, "tokio-runtime-1")]
+wr-target took 29.9 ms
+wr-batches 896x512 at 0,0 scissor Some((896, 512)): Quad(ColorOrTexture)x1 Quad(Gradient)x1 Quad(Repeat)x1 Quad(Gradient)x18 Quad(BoxShadow)x5 Quad(ColorOrTexture)x1 Brush(Opacity)x1 Quad(ColorOrTexture)x8 Quad(ColorOrTexture)x2 Quad(BoxShadow)x5 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x4 TextRun(TransformedSubpixel)x30 Quad(Gradient)x17 Quad(BoxShadow)x5 Quad(ColorOrTexture)x16 Brush(Image(Texture2D))x1 Brush(Opacity)x1 Quad(BoxShadow)x5
+wr-target 148x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 74x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 37x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 37x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 312x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.7 ms
+wr-target 896x512 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 896x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.1 ms
+wr-target 176x48 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 88x24 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 44x12 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1659x160 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.8 ms
+wr-target 1024x512 at 0,0: batches 6 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 7.8 ms
+wr-batches 1024x512 at 0,0 scissor Some((1024, 512)): Quad(ColorOrTexture)x10 Quad(BoxShadow)x1 Brush(Image(Texture2D))x8 Quad(ColorOrTexture)x5 TextRun(Subpixel)x25 Quad(ColorOrTexture)x2
+wr-target 896x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.4 ms
+wr-target 896x512 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.5 ms
+wr-target 1920x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.2 ms
+wr-target 960x40 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 480x20 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 240x10 at 0,0: batches 0 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 2038x122 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.6 ms
+wr-target 1024x512 at 0,0: batches 5 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.4 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 1.6 ms
+wr-target 896x512 at 0,0: batches 7 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-phases cache 0.0 tiles 4 18.2 ms 1966 kpx, alpha 0.2, color 132.0 ms 11263 kpx, composite 0.0 ms

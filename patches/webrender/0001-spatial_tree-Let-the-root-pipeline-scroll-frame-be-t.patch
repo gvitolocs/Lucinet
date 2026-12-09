@@ -1,0 +1,31 @@
+From 9bc2f0a38b1edbd4de15f79615804a83df555899 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 18:49:04 +0000
+Subject: [PATCH] spatial_tree: Let the root pipeline scroll frame be the
+ scroll root
+
+Servo scrolls the document with it. Otherwise the picture cache stays in the root frame and every scroll invalidates every tile. Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/spatial_tree.rs | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/spatial_tree.rs b/src/spatial_tree.rs
+index 1ae1f67..fecf1f8 100644
+--- a/src/spatial_tree.rs
++++ b/src/spatial_tree.rs
+@@ -304,6 +304,12 @@ impl SceneSpatialTree {
+                         ScrollFrameKind::PipelineRoot { is_root_pipeline } => {
+                             // Once we encounter a pipeline root, there is no need to look further
+                             if is_root_pipeline {
++                                // LucinaNet: Servo scrolls the document with this frame itself, where Gecko
++                                // uses an explicit one inside it. Without this the picture cache stays in the
++                                // root frame and every scroll invalidates every tile.
++                                if !current_scroll_root_is_sticky {
++                                    real_scroll_root = node_index;
++                                }
+                                 break;
+                             }
+                         }
+-- 
+2.53.0
+

@@ -1,0 +1,21 @@
+# API surface at t=10 ms (harness/gh-probe.js -> console). The sweep asked whether a missing
+# web API stopped the homepage script. These are the only globals absent on this page, and
+# every one of them survives absence: the React reveal still happens at t=11384 (see 08).
+# 'attachShadow' and 'Node.prototype.isConnected' are probe artefacts, not gaps.
+ghx 6 api-missing WebAssembly=undefined, attachShadow=undefined, customEvent=undefined, Node.prototype.isConnected=THREW:TypeError: "this" object does not implem, Element.prototype.animate=undefined, Animation=undefined, navigator.serviceWorker=undefined, navigator.connection=undefined, importScripts=undefined, HTMLInputElement.prototype.showPicker=undefined, navigator.userAgentData=undefined, Element.prototype.setInternals=undefined, Internals=undefined, FencedFrameConfig=undefined
+ghx 7 css-supports "true" q("false" layer("true")
+ghx 10 fetch-wrap installed
+ghx 10 xhr-wrap installed
+
+# fetch/XHR calls observed across the whole boot -- 0, at every dump. No hung request.
+# defines=70 custom element registrations did run; react-app is among them.
+ghx 3380 dump t=3000 ready=interactive defines=70 fetches=0 scripts=13
+ghx 11834 dump t=8000 ready=complete defines=70 fetches=0 scripts=13
+ghx 14011 dump t=14000 ready=complete defines=70 fetches=0 scripts=13
+
+# react-app upgraded (ctor!=HTMLElement, registered=yes) and its SSR box laid out 7230 tall
+# from the first dump onward. Nothing was hidden, display:none or empty.
+ghx 3405 dump t=3000 react-app ctor=eq kids=2 textChars=142077 html=378027 disp=block vis=visible op=1 overflow=visible color=rgb(31, 35, 40) font=Mona Sans VF, -apple-system, B fs=14px h=7230.05px rect=1366x7230@0,68 shadowRoot=none attempted-ssr=true ssr=true registered=yes upgraded=eq
+
+# The one uncaught error of the whole boot, and its stack:
+ghx 12256 onerror msg="Error: Hero video failed to load (media error 4)." at github.githubassets.com/assets/landing-pages-56c81efdf0a23fb3.js:426:105981 frames=3 hE (https://github.githubassets.com/assets/landing-pages-56c81efdf0a23fb3.js:426:105981) < d (https://github.githubassets.com/assets/landing-pages-56c81efdf0a23fb3.js:426:103986) < s5 (https://github.githubassets.com/assets/react-dom-client-35b308126995de85.js:1:154598)

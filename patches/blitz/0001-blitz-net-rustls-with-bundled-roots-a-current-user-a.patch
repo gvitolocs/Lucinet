@@ -1,0 +1,55 @@
+From bafa45e8ae11cb42dfbb8af588217a5330402936 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 02:11:05 +0000
+Subject: [PATCH] blitz-net: rustls with bundled roots, a current user agent
+
+---
+ packages/blitz-net/Cargo.toml | 4 +++-
+ packages/blitz-net/src/lib.rs | 8 ++++++--
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/packages/blitz-net/Cargo.toml b/packages/blitz-net/Cargo.toml
+index ac2e8bc..cf6c2c3 100644
+--- a/packages/blitz-net/Cargo.toml
++++ b/packages/blitz-net/Cargo.toml
+@@ -23,8 +23,10 @@ blitz-traits = { workspace = true }
+ 
+ # Networking dependencies
+ tokio = { workspace = true, features = ["sync", "time"] }
+-reqwest = { workspace = true, features = ["charset", "native-tls", "form"] }
++reqwest = { workspace = true, features = ["charset", "rustls", "form"] }
+ data-url = { workspace = true }
++# LucinaNet: a static binary with no system certificate store.
++webpki-root-certs = "1"
+ 
+ # Caching
+ reqwest-middleware = { workspace = true, optional = true, features = ["form"]}
+diff --git a/packages/blitz-net/src/lib.rs b/packages/blitz-net/src/lib.rs
+index ca088d9..df9eead 100644
+--- a/packages/blitz-net/src/lib.rs
++++ b/packages/blitz-net/src/lib.rs
+@@ -18,7 +18,8 @@ use http_cache_reqwest::{
+     CACacheManager, Cache, CacheMode, CacheOptions, HttpCache, HttpCacheOptions,
+ };
+ 
+-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:60.0) Gecko/20100101 Firefox/81.0";
++// LucinaNet: sites refuse or downgrade what looks old, so say what a current browser says.
++const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 LucinaNet/0.1";
+ 
+ /// Matches real browsers' per-origin cap of 6.
+ const PER_HOST_MAX_CONCURRENT: usize = 6;
+@@ -84,7 +85,10 @@ pub struct Provider {
+ }
+ impl Provider {
+     pub fn new(waker: Option<Arc<dyn NetWaker>>) -> Self {
+-        let builder = reqwest::Client::builder();
++        let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
++            .iter()
++            .filter_map(|der| reqwest::Certificate::from_der(der).ok());
++        let builder = reqwest::Client::builder().tls_certs_only(roots);
+         #[cfg(feature = "cookies")]
+         let builder = builder.cookie_store(true);
+         let client = builder.build().unwrap();
+-- 
+2.53.0
+

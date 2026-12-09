@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A comment may name the fork: it is not a string a person reads. -->
+	<key>CFBundleDisplayName</key>
+	<string>Servo</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A page wants the camera, and servo asked for it.</string>
+	<key>CFBundleName</key>
+	<string>Lucinet</string>
+</dict>
+</plist>

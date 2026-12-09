@@ -177,7 +177,7 @@ fn main() {
     let mut build = cc::Build::new();
     build.cpp(true);
     // LucinaNet: the strict-float oracle is a clang build (raster/DESIGN.md). Use clang++ for it unless the environment
-    // names a compiler, so a plain `cargo test` in raster/gltrace (the verification step sets no CXX) builds that oracle.
+    // names a compiler, so a plain `cargo test` in raster/gltrace (the merge gate sets no CXX) builds that oracle.
     let strict_requested = std::env::var_os("SWGL_STRICT_FP").is_some_and(|v| v == "1")
         || std::env::var_os("CARGO_FEATURE_STRICT_FP").is_some();
     if strict_requested && !cxx_named() {

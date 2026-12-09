@@ -1,0 +1,26 @@
+diff -ru /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc src/gl.cc
+--- /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc	2006-07-24 01:21:28.000000000 +0000
++++ src/gl.cc	2026-11-02 20:25:15.974003611 +0000
+@@ -1347,9 +1347,10 @@
+     break;
+     FOR_EACH_BLEND_KEY(MAP_BLEND_KEY)
+     default:
+-      debugf("blendfunc: %x, %x, separate: %x, %x, equation: %x\n", srgb, drgb,
+-             sa, da, equation);
+-      assert(false);
++      // LucinaNet: wrong blending on one element beats losing the page.
++      fprintf(stderr, "swgl: unknown blend %x, %x, separate: %x, %x, equation: %x\n", srgb, drgb,
++              sa, da, equation);
++      ctx->blend_key = BLEND_KEY(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+       break;
+   }
+ }
+@@ -1464,7 +1465,7 @@
+   Shader& s = ctx->shaders[shader];
+   s.loader = load_shader(name);
+   if (!s.loader) {
+-    debugf("unknown shader %s\n", name);
++    fprintf(stderr, "swgl: unknown shader %s\n", name);
+   }
+ }
+ 

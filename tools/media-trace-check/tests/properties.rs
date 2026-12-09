@@ -13,15 +13,15 @@ fn healthy() -> &'static str {
 
 fn planted(name: &str) -> &'static str {
     match name {
-        "element-contract-1" => include_str!("fixtures/planted/element-contract-1.log"),
-        "element-contract-2" => include_str!("fixtures/planted/element-contract-2.log"),
-        "element-contract-3" => include_str!("fixtures/planted/element-contract-3.log"),
-        "element-contract-4" => include_str!("fixtures/planted/element-contract-4.log"),
+        "MEDIA-ELEM-01" => include_str!("fixtures/planted/MEDIA-ELEM-01.log"),
+        "MEDIA-ELEM-02" => include_str!("fixtures/planted/MEDIA-ELEM-02.log"),
+        "MEDIA-ELEM-03" => include_str!("fixtures/planted/MEDIA-ELEM-03.log"),
+        "MEDIA-ELEM-04" => include_str!("fixtures/planted/MEDIA-ELEM-04.log"),
         "MEDIA-STR-held" => include_str!("fixtures/planted/MEDIA-STR-held.log"),
         "MEDIA-STR-uncleared" => include_str!("fixtures/planted/MEDIA-STR-uncleared.log"),
         "MEDIA-STR-RING" => include_str!("fixtures/planted/MEDIA-STR-RING.log"),
-        "clock-contract-backward" => include_str!("fixtures/planted/clock-contract-backward.log"),
-        "clock-contract-stall" => include_str!("fixtures/planted/clock-contract-stall.log"),
+        "MEDIA-CLK-backward" => include_str!("fixtures/planted/MEDIA-CLK-backward.log"),
+        "MEDIA-CLK-stall" => include_str!("fixtures/planted/MEDIA-CLK-stall.log"),
         "MEDIA-CUR" => include_str!("fixtures/planted/MEDIA-CUR.log"),
         "yt-f4-freeze" => include_str!("fixtures/yt-f4-freeze.log"),
         "fix-play2-rec1-healthy" => include_str!("fixtures/fix-play2-rec1-healthy.log"),
@@ -52,22 +52,22 @@ fn healthy_log_passes_every_property_and_observes_all_of_them() {
     assert!(r.not_observed.is_empty(), "not observed: {:?}", r.not_observed);
     assert!(r.complete());
     assert_eq!(r.checked.to_vec(), IDS.to_vec(), "every property should have been judged");
-    assert!(r.render(&parse(healthy())).starts_with("ok: no violation (17 lines, properties checked: element-contract-1"));
+    assert!(r.render(&parse(healthy())).starts_with("ok: no violation (17 lines, properties checked: MEDIA-ELEM-01"));
 }
 
 /// The planted fixtures, each named after the id it must produce, must produce it as the FIRST violation.
 #[test]
 fn each_planted_violation_is_named_first() {
     for (fixture, id, line, t) in [
-        ("element-contract-1", "element-contract-1", 1, 0.100),
-        ("element-contract-2", "element-contract-2", 1, 0.100),
-        ("element-contract-3", "element-contract-3", 1, 0.100),
-        ("element-contract-4", "element-contract-4", 1, 0.100),
+        ("MEDIA-ELEM-01", "MEDIA-ELEM-01", 1, 0.100),
+        ("MEDIA-ELEM-02", "MEDIA-ELEM-02", 1, 0.100),
+        ("MEDIA-ELEM-03", "MEDIA-ELEM-03", 1, 0.100),
+        ("MEDIA-ELEM-04", "MEDIA-ELEM-04", 1, 0.100),
         ("MEDIA-STR-held", "MEDIA-STR", 6, 0.105),
         ("MEDIA-STR-uncleared", "MEDIA-STR", 1, 0.100),
         ("MEDIA-STR-RING", "MEDIA-STR-RING", 11, 2.100),
-        ("clock-contract-backward", "clock-contract", 12, 2.400),
-        ("clock-contract-stall", "clock-contract", 13, 5.400),
+        ("MEDIA-CLK-backward", "MEDIA-CLK", 12, 2.400),
+        ("MEDIA-CLK-stall", "MEDIA-CLK", 13, 5.400),
         ("MEDIA-CUR", "MEDIA-CUR", 8, 0.900),
     ] {
         let text = planted(fixture);
@@ -98,7 +98,7 @@ fn a_violation_shows_its_lines_and_the_reason() {
 /// The window is a knob, not a hard-coded fact: what stalls in 2 s is only slow if you allow 2 s.
 #[test]
 fn the_clock_window_is_configurable() {
-    let text = planted("clock-contract-stall");
+    let text = planted("MEDIA-CLK-stall");
     let loose = Config { clock_window: 5.0, ..Config::default() };
     let r = check(text, &loose);
     assert!(r.violations.is_empty(), "3 s standing still is inside a 5 s window: {:?}", r.violations);
@@ -109,7 +109,7 @@ fn the_clock_window_is_configurable() {
     let v = r
         .violations
         .iter()
-        .find(|v| v.id == "clock-contract")
+        .find(|v| v.id == "MEDIA-CLK")
         .expect("0.6 s of standing clock is a stall in a 0.25 s window");
     assert_eq!((v.line, v.t), (8, Some(0.9)));
 }
@@ -117,15 +117,15 @@ fn the_clock_window_is_configurable() {
 /// A short play window makes the healthy log's own `event=play` look like a freeze; a long one lets the planted late reply go.
 #[test]
 fn the_play_window_is_configurable() {
-    let text = planted("element-contract-4");
+    let text = planted("MEDIA-ELEM-04");
     let loose = Config { play_window: 5.0, ..Config::default() };
     assert!(
-        check(text, &loose).violations.iter().all(|v| v.id != "element-contract-4"),
+        check(text, &loose).violations.iter().all(|v| v.id != "MEDIA-ELEM-04"),
         "2 s to reach the player is fine in a 5 s window"
     );
     let quick = Config { play_window: 0.0005, ..Config::default() };
     assert!(
-        check(healthy(), &quick).violations.iter().any(|v| v.id == "element-contract-4"),
+        check(healthy(), &quick).violations.iter().any(|v| v.id == "MEDIA-ELEM-04"),
         "1 ms is not an answer in half a millisecond"
     );
 }
@@ -161,21 +161,21 @@ fn lines_that_are_not_trace_events_are_only_neighbours() {
 
 // ------------------------------------------------------------------------------------------- the real traces
 
-/// frozen-play F4 on YouTube: the page pressed play, the mixer kept its latch, and the position stopped answering. The first
+/// NAV-05 F4 on YouTube: the page pressed play, the mixer kept its latch, and the position stopped answering. The first
 /// thing the checker names has to be the clock standing still, and the element properties have to say they were not seen.
 #[test]
 fn the_real_youtube_freeze_is_caught_by_the_clock() {
     let text = planted("yt-f4-freeze");
     let r = said(text);
     let v = r.violations.first().expect("the freeze has to be named");
-    assert_eq!(v.id, "clock-contract");
+    assert_eq!(v.id, "MEDIA-CLK");
     // The window expires 2 s after the last thing that asked for a running clock: the page paused at t+9.115, resumed at
     // t+9.556 and was paused again 2 ms later, and the first line that proves the clock stood the whole window is the room
     // wait at t+11.578.
     assert_eq!(v.t, Some(11.578), "the first thing that is provably wrong is at t+11.578: {v:?}");
     assert!(v.reason.contains("from t+9.565"), "the reason has to say where the standing started: {}", v.reason);
     assert!(v.reason.contains("30.001 s"), "the reason should say what was buffered: {}", v.reason);
-    for id in ["element-contract-1", "element-contract-2", "element-contract-3", "element-contract-4", "MEDIA-STR-RING", "MEDIA-CUR"] {
+    for id in ["MEDIA-ELEM-01", "MEDIA-ELEM-02", "MEDIA-ELEM-03", "MEDIA-ELEM-04", "MEDIA-STR-RING", "MEDIA-CUR"] {
         assert!(
             r.not_observed.iter().any(|(n, _)| *n == id),
             "{id} cannot be seen in today's trace and must not be called a pass"
@@ -193,8 +193,8 @@ fn the_real_healthy_excerpt_is_clean() {
         let r = said(text);
         assert!(r.violations.is_empty(), "{name} should be clean, found {:?}", r.violations);
         assert!(r.checked.contains(&"MEDIA-STR"), "{name} should judge the latch");
-        assert!(r.checked.contains(&"clock-contract"), "{name} should judge the clock");
-        assert!(r.not_observed.iter().any(|(n, _)| n == &"element-contract-1"), "{name}: element lines are not traced yet");
+        assert!(r.checked.contains(&"MEDIA-CLK"), "{name} should judge the clock");
+        assert!(r.not_observed.iter().any(|(n, _)| n == &"MEDIA-ELEM-01"), "{name}: element lines are not traced yet");
     }
 }
 
@@ -210,15 +210,15 @@ fn a_navigation_is_a_new_clock_not_a_step_backwards() {
 
     let r = said(text);
     assert!(r.violations.is_empty(), "the navigation is not a violation: {:?}", r.violations);
-    assert!(r.checked.contains(&"clock-contract"), "the clock was still judged over both players: {:?}", r.checked);
+    assert!(r.checked.contains(&"MEDIA-CLK"), "the clock was still judged over both players: {:?}", r.checked);
     assert!(r.checked.contains(&"MEDIA-STR"), "and so was the latch");
-    for id in ["element-contract-1", "element-contract-2", "element-contract-3", "element-contract-4", "MEDIA-STR-RING", "MEDIA-CUR"] {
+    for id in ["MEDIA-ELEM-01", "MEDIA-ELEM-02", "MEDIA-ELEM-03", "MEDIA-ELEM-04", "MEDIA-STR-RING", "MEDIA-CUR"] {
         assert!(r.not_observed.iter().any(|(n, _)| *n == id), "{id} is still not traced: {:?}", r.not_observed);
     }
 }
 
 /// The same navigation one property later: the old document's element closed believing the player plays, and the checker
-/// answered it with the new document's first `player_playing=0` — consent-navigation. The element's belief ends where a new player or
+/// answered it with the new document's first `player_playing=0` — CRASH-10. The element's belief ends where a new player or
 /// document begins, so this cut has to come back clean, and clean without being blind: take the boundary lines out and the
 /// same two element reports are the violation again.
 #[test]
@@ -238,14 +238,14 @@ fn a_navigation_ends_the_element_the_state_was_about() {
 
     let r = said(text);
     assert!(r.violations.is_empty(), "the navigation is not a violation: {:?}", r.violations);
-    assert!(r.checked.contains(&"element-contract-1"), "the element was still judged: {:?}", r.checked);
+    assert!(r.checked.contains(&"MEDIA-ELEM-01"), "the element was still judged: {:?}", r.checked);
 
     // Take the boundary out and the two documents are read as one element again: the reset is what makes the first half of
     // this test a pass, not a property that stopped looking.
     let kept: Vec<&str> = text.lines().filter(|l| !l.starts_with("phase ")).collect();
     let r = said(&kept.join("\n"));
-    let Some(v) = r.violations.first() else { panic!("the same two reports without the boundary break element-contract-1") };
-    assert_eq!(v.id, "element-contract-1", "{:?}", r.violations);
+    let Some(v) = r.violations.first() else { panic!("the same two reports without the boundary break ELEM-01") };
+    assert_eq!(v.id, "MEDIA-ELEM-01", "{:?}", r.violations);
 }
 
 /// A run with no media trace at all judges nothing and says so eight times over; that is not a pass, and `--strict` knows it.
@@ -259,5 +259,5 @@ fn a_log_without_media_lines_observes_nothing() {
     assert!(!r.complete());
     let out = r.render(&parse(text));
     assert!(out.starts_with("ok: no violation ("), "output was:\n{out}");
-    assert!(out.contains("not observed: clock-contract:"), "output was:\n{out}");
+    assert!(out.contains("not observed: MEDIA-CLK:"), "output was:\n{out}");
 }

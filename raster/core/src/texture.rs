@@ -2309,11 +2309,41 @@ fn coeff_u16(coeff: f32) -> u16 {
     vector::f32_to_i32(coeff + 0.5f32) as u16
 }
 
+/// `CONVERT(uint8x16, U16x16)` on a whole chunk: 8 lanes zero-extended per `punpcklbw` / `punpckhbw` against zero,
+/// as clang lowers swgl's `CONVERT(..., U16)`. The blur converts every texel chunk it loads this way, and the lane
+/// loop leaves LLVM a byte-at-a-time `movzbl`/`shl` chain (it does the same in `packRGBA8`'s unpack, which is why
+/// `blend_pixels_RGBA8` keeps its own form). Scoped here rather than to `Cvt<u16> for u8` overall: on the blend
+/// path the packed widening measures slower than the loop LLVM builds.
+#[inline(always)]
+fn widen_u8<const N: usize>(x: Vector<u8, N>) -> Vector<u16, N> {
+    #[cfg(target_arch = "x86_64")]
+    if N == 16 {
+        use core::arch::x86_64::*;
+        let mut r = Vector([0u16; N]);
+        // SAFETY: SSE2 is part of the x86_64 baseline. `Vector` is 16-byte aligned, so the load covers exactly
+        // `x`'s 16 bytes, and the two stores cover `r`'s 32 without passing either array's end.
+        unsafe {
+            let v = _mm_load_si128(x.0.as_ptr() as *const __m128i);
+            let z = _mm_setzero_si128();
+            _mm_store_si128(r.0.as_mut_ptr() as *mut __m128i, _mm_unpacklo_epi8(v, z));
+            _mm_store_si128(r.0.as_mut_ptr().add(8) as *mut __m128i, _mm_unpackhi_epi8(v, z));
+        }
+        return r;
+    }
+    let mut r = [0u16; N];
+    for k in 0..N {
+        r[k] = x.0[k] as u16;
+    }
+    Vector(r)
+}
+
 macro_rules! gaussian_blur {
     ($h:ident, $v:ident, $p:ty, $n:literal, $e:literal) => {
         /// `gaussianBlurHorizontal<P>`: a horizontal Gaussian over a 4-pixel chunk at `i`, 8.8 fixed point.
         /// `UNCHECKED`: the caller proved every texel read below lies inside the sampler's bytes, so the loads
-        /// skip `load_texels`' bounds check (the C++ reads raw pointers there).
+        /// skip `load_texels`' bounds check (the C++ reads raw pointers there). Inlined into the blur's span loop,
+        /// which otherwise pays a call and a 32-byte return-by-memory chunk every 4 pixels.
+        #[inline(always)]
         pub fn $h<S: Sampler, const UNCHECKED: bool>(
             s: &S,
             i: &ivec2_scalar,
@@ -2343,7 +2373,7 @@ macro_rules! gaussian_blur {
                     c.at::<V4<$p>, $e>(k)
                 }
             };
-            let wide = |v: V4<$p>| -> Vector<u16, $n> { bc::<Vector<u8, $n>, V4<$p>>(v).convert::<u16>() };
+            let wide = |v: V4<$p>| -> Vector<u16, $n> { widen_u8(bc::<Vector<u8, $n>, V4<$p>>(v)) };
             let mut pixels_right = chunk(row);
             let mut pixels_left = pixels_right;
             let mut sum = wide(pixels_right) * coeff_u16(coeff);
@@ -2381,7 +2411,8 @@ macro_rules! gaussian_blur {
         }
 
         /// `gaussianBlurVertical<P>`: a vertical Gaussian over a 4-pixel chunk at `i`, 8.8 fixed point.
-        /// `UNCHECKED`: as [`gaussianBlurHorizontal`]'s.
+        /// `UNCHECKED`: as [`gaussianBlurHorizontal`]'s. Inlined for the same reason.
+        #[inline(always)]
         pub fn $v<S: Sampler, const UNCHECKED: bool>(
             s: &S,
             i: &ivec2_scalar,
@@ -2404,7 +2435,7 @@ macro_rules! gaussian_blur {
                     c.at::<V4<$p>, $e>(k)
                 }
             };
-            let wide = |v: V4<$p>| -> Vector<u16, $n> { bc::<Vector<u8, $n>, V4<$p>>(v).convert::<u16>() };
+            let wide = |v: V4<$p>| -> Vector<u16, $n> { widen_u8(bc::<Vector<u8, $n>, V4<$p>>(v)) };
             let mut sum = wide(chunk(row_above)) * coeff_u16(coeff);
 
             let mut offset = 1;

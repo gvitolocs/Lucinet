@@ -1,0 +1,314 @@
+From 894a886029cb7bb129224bfe61b59ed2ffc8e50f Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Wed, 4 Nov 2026 19:55:49 +0000
+Subject: [PATCH 2/3] GlyphKey: bit packing in glyph_key_bits.rs, proved by
+ Verus (D-011 wave 2, part 4)
+
+pack/index_of/sox_of/soy_of/dir_of are the bit work GlyphKey::new, index, subpixel_offset and
+subpixel_dir did inline, now called from them (same values). Verus proves on the shipped file: for
+index < 2^26 and fields < 4 unpacking returns every field, pack is injective on that domain, and
+the unpacked offsets/direction are < 4 for every key (the transmutes stay in rasterizer.rs).
+verification/glyph_key.rs + verify.sh + mutants.sh (8 planted bugs, all refused).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/glyph_key_bits.rs     | 141 ++++++++++++++++++++++++++++++++++++++
+ src/lib.rs                |   1 +
+ src/rasterizer.rs         |  14 ++--
+ verification/glyph_key.rs |   8 +++
+ verification/mutants.sh   |  49 +++++++++++++
+ verification/verify.sh    |   7 ++
+ 6 files changed, 215 insertions(+), 5 deletions(-)
+ create mode 100644 src/glyph_key_bits.rs
+ create mode 100644 verification/glyph_key.rs
+ create mode 100755 verification/mutants.sh
+ create mode 100755 verification/verify.sh
+
+diff --git a/src/glyph_key_bits.rs b/src/glyph_key_bits.rs
+new file mode 100644
+index 0000000..28dc77f
+--- /dev/null
++++ b/src/glyph_key_bits.rs
+@@ -0,0 +1,141 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++//! The bit layout of `GlyphKey`: glyph index in bits 0..26, x subpixel offset in 26..28, y subpixel offset in
++//! 28..30, subpixel direction in 30..32. Pure functions on integers, so Verus proves them in this very file
++//! (project rule D-011; `verification/glyph_key.rs` names it with `#[path]`): for an index < 2^26 and fields < 4,
++//! unpacking gives every field back, and `pack` is injective, so the glyph cache cannot confuse two glyphs or two
++//! subpixel positions. The attributes are only seen by Verus.
++#![allow(unexpected_cfgs)]
++
++#[cfg(verus_keep_ghost)]
++use vstd::prelude::*;
++
++#[cfg(verus_keep_ghost)]
++verus! {
++
++/// What `pack` computes, as a spec.
++pub open spec fn pack_bits(index: u32, sox: u8, soy: u8, dir: u8) -> u32 {
++    index | (sox as u32) << 26u32 | (soy as u32) << 28u32 | (dir as u32) << 30u32
++}
++
++/// The domain the glyph key is defined on.
++pub open spec fn in_domain(index: u32, sox: u8, soy: u8, dir: u8) -> bool {
++    index < 0x0400_0000 && sox < 4 && soy < 4 && dir < 4
++}
++
++/// Distinct inputs on the domain give distinct keys.
++pub proof fn pack_injective(i1: u32, x1: u8, y1: u8, d1: u8, i2: u32, x2: u8, y2: u8, d2: u8)
++    requires
++        in_domain(i1, x1, y1, d1),
++        in_domain(i2, x2, y2, d2),
++        pack_bits(i1, x1, y1, d1) == pack_bits(i2, x2, y2, d2),
++    ensures i1 == i2 && x1 == x2 && y1 == y2 && d1 == d2,
++{
++    pack_round_trip(i1, x1, y1, d1);
++    pack_round_trip(i2, x2, y2, d2);
++}
++
++/// Unpacking a packed key on the domain gives every field back.
++pub proof fn pack_round_trip(index: u32, sox: u8, soy: u8, dir: u8)
++    requires in_domain(index, sox, soy, dir),
++    ensures
++        pack_bits(index, sox, soy, dir) & 0x03FF_FFFF == index,
++        ((pack_bits(index, sox, soy, dir) >> 26u32) as u8) & 3 == sox,
++        ((pack_bits(index, sox, soy, dir) >> 28u32) as u8) & 3 == soy,
++        ((pack_bits(index, sox, soy, dir) >> 30u32) as u8) & 3 == dir,
++{
++    let k = pack_bits(index, sox, soy, dir);
++    let x = sox as u32;
++    let y = soy as u32;
++    let d = dir as u32;
++    assert(k == index | x << 26u32 | y << 28u32 | d << 30u32);
++    assert(index < 0x0400_0000 && x < 4 && y < 4 && d < 4 ==> {
++        let k = index | x << 26u32 | y << 28u32 | d << 30u32;
++        k & 0x03FF_FFFF == index && (k >> 26u32) & 3 == x && (k >> 28u32) & 3 == y && (k >> 30u32) & 3 == d
++    }) by(bit_vector);
++    assert(((k >> 26u32) as u8) & 3 == ((k >> 26u32) & 3) as u8) by(bit_vector);
++    assert(((k >> 28u32) as u8) & 3 == ((k >> 28u32) & 3) as u8) by(bit_vector);
++    assert(((k >> 30u32) as u8) & 3 == ((k >> 30u32) & 3) as u8) by(bit_vector);
++}
++
++} // verus!
++
++/// Pack a glyph key. Callers check `index < 2^26` first (`GlyphKey::new` asserts it); the fields are enum
++/// discriminants < 4.
++#[cfg_attr(verus_keep_ghost, verus_spec(r =>
++    ensures
++        r == pack_bits(index, sox, soy, dir),
++        in_domain(index, sox, soy, dir) ==> index_of(r) == index && sox_of(r) == sox && soy_of(r) == soy
++            && dir_of(r) == dir,
++))]
++pub fn pack(index: u32, sox: u8, soy: u8, dir: u8) -> u32 {
++    #[cfg(verus_keep_ghost)]
++    proof! {
++        if in_domain(index, sox, soy, dir) {
++            pack_round_trip(index, sox, soy, dir);
++        }
++    }
++    index | (sox as u32) << 26 | (soy as u32) << 28 | (dir as u32) << 30
++}
++
++/// The glyph index, bits 0..26.
++#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == k & 0x03FF_FFFF, r < 0x0400_0000))]
++#[cfg_attr(verus_keep_ghost, verifier::when_used_as_spec(index_of_spec))]
++pub fn index_of(k: u32) -> u32 {
++    #[cfg(verus_keep_ghost)]
++    proof! {
++        assert(k & 0x03FF_FFFF < 0x0400_0000) by(bit_vector);
++    }
++    k & 0x03FF_FFFF
++}
++
++/// The x subpixel offset, bits 26..28: always < 4.
++#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == ((k >> 26u32) as u8) & 3, r < 4))]
++#[cfg_attr(verus_keep_ghost, verifier::when_used_as_spec(sox_of_spec))]
++pub fn sox_of(k: u32) -> u8 {
++    #[cfg_attr(verus_keep_ghost, verifier::truncate)]
++    let x = (k >> 26) as u8;
++    #[cfg(verus_keep_ghost)]
++    proof! {
++        assert(x & 3 < 4) by(bit_vector);
++    }
++    x & 3
++}
++
++/// The y subpixel offset, bits 28..30: always < 4.
++#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == ((k >> 28u32) as u8) & 3, r < 4))]
++#[cfg_attr(verus_keep_ghost, verifier::when_used_as_spec(soy_of_spec))]
++pub fn soy_of(k: u32) -> u8 {
++    #[cfg_attr(verus_keep_ghost, verifier::truncate)]
++    let y = (k >> 28) as u8;
++    #[cfg(verus_keep_ghost)]
++    proof! {
++        assert(y & 3 < 4) by(bit_vector);
++    }
++    y & 3
++}
++
++/// The subpixel direction, bits 30..32: always < 4.
++#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == ((k >> 30u32) as u8) & 3, r < 4))]
++#[cfg_attr(verus_keep_ghost, verifier::when_used_as_spec(dir_of_spec))]
++pub fn dir_of(k: u32) -> u8 {
++    #[cfg_attr(verus_keep_ghost, verifier::truncate)]
++    let d = (k >> 30) as u8;
++    #[cfg(verus_keep_ghost)]
++    proof! {
++        assert(d & 3 < 4) by(bit_vector);
++    }
++    d & 3
++}
++
++#[cfg(verus_keep_ghost)]
++verus! {
++
++pub open spec fn index_of_spec(k: u32) -> u32 { k & 0x03FF_FFFF }
++pub open spec fn sox_of_spec(k: u32) -> u8 { ((k >> 26u32) as u8) & 3 }
++pub open spec fn soy_of_spec(k: u32) -> u8 { ((k >> 28u32) as u8) & 3 }
++pub open spec fn dir_of_spec(k: u32) -> u8 { ((k >> 30u32) as u8) & 3 }
++
++} // verus!
+diff --git a/src/lib.rs b/src/lib.rs
+index e83a95b..7f855ff 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -12,6 +12,7 @@
+ #![allow(unknown_lints, mismatched_lifetime_syntaxes)]
+ 
+ mod gamma_lut;
++mod glyph_key_bits;
+ mod rasterizer;
+ mod telemetry;
+ mod types;
+diff --git a/src/rasterizer.rs b/src/rasterizer.rs
+index f165278..8881b67 100644
+--- a/src/rasterizer.rs
++++ b/src/rasterizer.rs
+@@ -11,6 +11,7 @@ use api::channel::crossbeam::{unbounded, Receiver, Sender};
+ use api::units::*;
+ use api::ImageFormat;
+ use crate::platform::font::FontContext;
++use crate::glyph_key_bits;
+ use crate::profiler::GlyphRasterizeProfiler;
+ use crate::types::{FastHashMap, FastHashSet};
+ use crate::telemetry::Telemetry;
+@@ -1134,23 +1135,26 @@ impl GlyphKey {
+         let soy = SubpixelOffset::quantize(dy);
+         assert_eq!(0, index & 0xFC000000);
+ 
+-        GlyphKey(index | (sox as u32) << 26 | (soy as u32) << 28 | (subpx_dir as u32) << 30)
++        // The bit work is in glyph_key_bits, proved by Verus (round trip and injectivity).
++        GlyphKey(glyph_key_bits::pack(index, sox as u8, soy as u8, subpx_dir as u8))
+     }
+ 
+     pub fn index(&self) -> GlyphIndex {
+-        self.0 & 0x03FFFFFF
++        glyph_key_bits::index_of(self.0)
+     }
+ 
+     pub fn subpixel_offset(&self) -> (SubpixelOffset, SubpixelOffset) {
+-        let x = (self.0 >> 26) as u8 & 3;
+-        let y = (self.0 >> 28) as u8 & 3;
++        // Both proved < 4, i.e. valid SubpixelOffset discriminants.
++        let x = glyph_key_bits::sox_of(self.0);
++        let y = glyph_key_bits::soy_of(self.0);
+         unsafe {
+             (mem::transmute(x), mem::transmute(y))
+         }
+     }
+ 
+     pub fn subpixel_dir(&self) -> SubpixelDirection {
+-        let dir = (self.0 >> 30) as u8 & 3;
++        // Proved < 4; only keys from `new` exist, whose direction is a SubpixelDirection (< 3).
++        let dir = glyph_key_bits::dir_of(self.0);
+         unsafe {
+             mem::transmute(dir as u32)
+         }
+diff --git a/verification/glyph_key.rs b/verification/glyph_key.rs
+new file mode 100644
+index 0000000..903bd0d
+--- /dev/null
++++ b/verification/glyph_key.rs
+@@ -0,0 +1,8 @@
++// Verus proof of the SHIPPED code, not a model (project rule D-011): this file only names the source file, and Verus
++// checks `src/glyph_key_bits.rs` itself, with the attributes in it. What is proved is in each function's `ensures`
++// and in `pack_round_trip` / `pack_injective`. Nothing is trusted.
++#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]
++#[path = "../src/glyph_key_bits.rs"]
++pub mod glyph_key_bits;
++
++fn main() {}
+diff --git a/verification/mutants.sh b/verification/mutants.sh
+new file mode 100755
+index 0000000..3c29692
+--- /dev/null
++++ b/verification/mutants.sh
+@@ -0,0 +1,49 @@
++#!/usr/bin/env bash
++# Shows that verification/glyph_key.rs can fail: each try plants one bug in a copy of the shipped
++# src/glyph_key_bits.rs, and Verus has to refuse it. Run from the repo root; every Verus invocation goes through
++# verify-gate.
++set -uo pipefail
++verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++gate=${VERIFY_GATE:-$HOME/.local/bin/verify-gate}
++work=$(mktemp -d "${TMPDIR:-/tmp}/glyphkey-mutants.XXXXXX")
++trap 'rm -rf "${work:?}"' EXIT
++fail=0
++try() {
++    local src=$1 harness=$2 from=$3 to=$4
++    rm -rf "$work/src" "$work/verification"
++    mkdir -p "$work/$(dirname "$src")" "$work/verification"
++    cp "$src" "$work/$src"
++    cp "verification/$harness" "$work/verification/"
++    local target=$work/$src
++    local text; text=$(<"$target")
++    case "$text" in
++        *"$from"*) ;;
++        *) echo "NOT FOUND: $from"; fail=1; return ;;
++    esac
++    printf "%s\n" "${text/"$from"/"$to"}" > "$target"
++    if cmp -s "$target" "$src"; then echo "NOT CHANGED: $from"; fail=1; return; fi
++    if "$gate" -- "$verus" "$work/verification/$harness" > "$work/out" 2>&1; then
++        echo "NOT REFUSED: $from -> $to"; fail=1
++    else
++        echo "refused: $from -> $to ($(grep -c '^error' "$work/out") errors)"
++    fi
++}
++k() { try src/glyph_key_bits.rs glyph_key.rs "$@"; }
++
++# pack: overlapping fields, swapped fields, a dropped field.
++k '| (sox as u32) << 26 | (soy as u32) << 28 |' '| (sox as u32) << 25 | (soy as u32) << 28 |'
++k '| (soy as u32) << 28 | (dir as u32) << 30' '| (soy as u32) << 27 | (dir as u32) << 30'
++k '    index | (sox as u32) << 26 | (soy as u32) << 28 | (dir as u32) << 30' '    index | (soy as u32) << 26 | (sox as u32) << 28 | (dir as u32) << 30'
++k '| (dir as u32) << 30
++}' '
++}'
++# unpacking: wrong mask or shift.
++k '    k & 0x03FF_FFFF
++}' '    k & 0x07FF_FFFF
++}'
++k 'let x = (k >> 26) as u8;' 'let x = (k >> 27) as u8;'
++k '    y & 3
++}' '    y & 7
++}'
++k 'let d = (k >> 30) as u8;' 'let d = (k >> 29) as u8;'
++exit $fail
+diff --git a/verification/verify.sh b/verification/verify.sh
+new file mode 100755
+index 0000000..0768da9
+--- /dev/null
++++ b/verification/verify.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Verus on the shipped files (rule D-011), through verify-gate: verification/glyph_key.rs (src/glyph_key_bits.rs).
++# Exits non-zero when Verus reports any error.
++set -uo pipefail
++cd "$(dirname "$0")/.."
++verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++exec ~/.local/bin/verify-gate -- "$verus" verification/glyph_key.rs
+-- 
+2.53.0
+

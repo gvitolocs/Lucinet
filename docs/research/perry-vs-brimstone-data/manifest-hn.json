@@ -1,0 +1,11 @@
+[
+  {
+    "file": "ext-00-hn.js_TzuBmqOFVJnY6yE8iqw3.js",
+    "url": "https://news.ycombinator.com/hn.js?TzuBmqOFVJnY6yE8iqw3",
+    "kind": "external",
+    "is_module": false,
+    "bytes": 5217,
+    "sha256": "2e38ff883bd36dc4cc26f129f19169b0357cf32059988c926a4f73e5bfaa37f0",
+    "http_status": 200
+  }
+]

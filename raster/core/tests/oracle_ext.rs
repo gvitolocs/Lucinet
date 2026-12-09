@@ -1112,7 +1112,7 @@ fn validate_and_state() {
     }
 }
 
-// ---- scaled YUV image path (flaw a tracked flaw: vertical colour bars, aarch64 macOS) --------------------------------
+// ---- scaled YUV image path (flaw fl-ca10a8e8: vertical colour bars, aarch64 macOS) --------------------------------
 
 /// A packed R8 plane `w x h` with rows `pad` bytes past `w` (a decoder's rows are rarely a multiple of 4: they are
 /// whatever its own alignment gives them), after the 16-byte `0xA5` guard `Texels::new` prepends, so a read before a
@@ -1289,7 +1289,7 @@ fn render_scaled_yuv(sw: u32, sh: u32, dw: u32, dh: u32, rect_sampler: bool, pad
     assert_eq!(
         constant_columns, 0,
         "scaled YUV3 {sw}x{sh}->{dw}x{dh} {} stride {}: {constant_columns} of {dw} output columns are constant down \
-         their height - vertical colour bars (each column the same for every row), the a tracked flaw symptom",
+         their height - vertical colour bars (each column the same for every row), the fl-ca10a8e8 symptom",
         if rect_sampler { "rect" } else { "2D" },
         ty.stride
     );

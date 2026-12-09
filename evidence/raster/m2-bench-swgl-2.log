@@ -1,0 +1,18 @@
+lucinanet: engine up in 8 ms, rss 40192 KiB
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::Blur task 648x128 clipped 648x128 at 176,-14 scale 1.00
+wr-surface Filter::Opacity task 360x60 clipped 360x60 at 1500,20 scale 1.00
+wr-target 120x80 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 4 borders 0
+wr-target took 0.7 ms
+wr-target 648x128 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.6 ms
+wr-target 324x64 at 0,0: batches 0 vblur 0 hblur 0 scale 1 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.1 ms
+wr-target 324x64 at 0,0: batches 0 vblur 1 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.3 ms
+wr-target 2048x2032 at 0,0: batches 1 vblur 0 hblur 1 scale 0 svg 0 blits 0 prims 144 borders 0
+wr-target took 26.7 ms
+wr-batches 360x60 at 328,0 scissor None: Quad(ColorOrTexture)x2
+wr-phases cache 0.5 tiles 6 36.7 ms 2073 kpx, alpha 0.8, color 28.8 ms 4295 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: complete true in 907 ms, rss 130852 KiB

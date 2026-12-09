@@ -1,0 +1,11 @@
+# Wall-clock charged to every instrumented DOM API over the whole boot (gh-probe8.js).
+# ~230 ms total across 43,000+ calls, against a 7.9-12.3 s stall: the time is not in the DOM.
+# introOp flips 0 -> 1 between the t=9000 and t=13000 rows.
+ghs 3009 WALL t3000 querySelector:n=2902ms=18 querySelectorAll:n=78ms=14 addEventListener:n=930ms=1 setAttribute:n=31ms=0 attachShadow:n=13ms=0 createElement:n=18ms=0 appendChild:n=12ms=0
+ghs 3010 WALL t3000 dataAction=2 reactPartials=5 defines=71 allEls=2084 introOp=0
+ghs 10818 WALL t6000 getBoundingClientRect:n=61ms=42 querySelectorAll:n=458ms=32 querySelector:n=3050ms=22 appendChild:n=1400ms=15 setAttribute:n=2667ms=13 createElement:n=1142ms=13 addEventListener:n=1152ms=1 attachShadow:n=26ms=0
+ghs 10860 WALL t6000 dataAction=2 reactPartials=5 defines=71 allEls=2221 introOp=0
+ghs 10860 WALL t9000 getBoundingClientRect:n=61ms=42 querySelectorAll:n=461ms=32 querySelector:n=3051ms=22 appendChild:n=1400ms=15 setAttribute:n=2667ms=13 createElement:n=1142ms=13 addEventListener:n=1152ms=1 attachShadow:n=26ms=0
+ghs 10894 WALL t9000 dataAction=2 reactPartials=5 defines=71 allEls=2221 introOp=0
+ghs 13003 WALL t13000 querySelector:n=35419ms=71 getBoundingClientRect:n=69ms=42 querySelectorAll:n=548ms=37 offsetHeight:n=15ms=34 appendChild:n=1420ms=18 setAttribute:n=2713ms=13 createElement:n=1147ms=13 addEventListener:n=1212ms=1 attachShadow:n=26ms=0
+ghs 13005 WALL t13000 dataAction=2 reactPartials=5 defines=71 allEls=2017 introOp=1

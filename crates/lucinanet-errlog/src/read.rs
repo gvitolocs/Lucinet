@@ -142,7 +142,7 @@ pub fn read_sessions(dir: &Path, last: usize) -> Vec<SessionErrors> {
 /// fields come from the first, which is the one that was written when the error was new. Folded
 /// events come back in the order their keys first appeared, oldest first, which is what makes a
 /// session read the way it happened.
-fn collapse(events: &[Event]) -> Vec<Event> {
+pub(crate) fn collapse(events: &[Event]) -> Vec<Event> {
     let mut order: Vec<Key> = Vec::with_capacity(events.len());
     let mut by_key: BTreeMap<Key, Event> = BTreeMap::new();
     for event in events {

@@ -14,7 +14,7 @@
 //! clock a `<video>` follows.
 //!
 //! The device is opened when something plays and let go 2 s after the last sound, so the Video app or the music player can have it.
-//! Where there is no device (the build host, QEMU, the device taken by another program) a stand-in plays at real time to nowhere, so the clock
+//! Where there is no device (nezopt, QEMU, the device taken by another program) a stand-in plays at real time to nowhere, so the clock
 //! and everything that follows it behave the same; `LUCINANET_MEDIA_WAV=<path>` also writes what is mixed to a WAV file, for tests.
 //! `LUCINANET_MEDIA_SINK=none` takes that stand-in from the start, without asking any device for a stream, which is how a headless run
 //! of a page with sound keeps the room quiet.
@@ -219,7 +219,7 @@ impl Stream {
             // A resume releases the latch whether or not the flag changed. `playing` is written from two places (the player's
             // thread and the sound thread, each with its own copy), so a resume can arrive with `held` still set from a pause
             // and the flag already true: the mixer would go on draining the ring while `position_us` answered the pause-time
-            // frame for ever (case F4).
+            // frame for ever (NAV-05 face F4).
             let latched = if playing { st.held.take() } else { None };
             if let Some(h) = latched {
                 // Frames mixed but not heard before the pause are lost with the device's queue only if it drained; count from what
@@ -250,6 +250,11 @@ impl Stream {
     /// The page's volume, 0 to 1, with mute applied by the caller.
     pub fn set_gain(&self, gain: f32) {
         self.with(|st, _| st.gain = gain.clamp(0.0, 1.0));
+    }
+
+    /// The gain the mixer scales this stream by, as last set.
+    pub fn gain(&self) -> f32 {
+        self.with(|st, _| st.gain)
     }
 
     /// Drops what waits, and counts from `start_pts` with the next sample pushed (a seek, or a new start).
@@ -508,14 +513,20 @@ pub struct Nowhere {
     last: Option<Instant>,
     played: u64,
     written: u64,
+    /// The time source; `None` is the real clock. Only a test sets one, so it can say how much time has passed.
+    clock: Option<Box<dyn Fn() -> Instant + Send>>,
 }
 
 impl Nowhere {
     /// The device's own queue is about this long.
     const QUEUE: u64 = 9_600;
 
+    fn now(&self) -> Instant {
+        self.clock.as_ref().map_or_else(Instant::now, |c| c())
+    }
+
     fn advance(&mut self) {
-        let now = Instant::now();
+        let now = self.now();
         if let Some(t) = self.last {
             let frames = (now.duration_since(t).as_micros() as u64 * RATE as u64) / 1_000_000;
             if frames > 0 {
@@ -538,7 +549,7 @@ impl Sink for Nowhere {
         Ok(())
     }
     fn close(&mut self) {
-        *self = Nowhere::default();
+        *self = Nowhere { clock: self.clock.take(), ..Nowhere::default() };
     }
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.advance();
@@ -549,7 +560,7 @@ impl Sink for Nowhere {
         let n = bytes.len().min(room) & !3;
         self.written += n as u64 / 4;
         if self.last.is_none() && n > 0 {
-            self.last = Some(Instant::now());
+            self.last = Some(self.now());
         }
         Ok(n)
     }
@@ -658,7 +669,7 @@ mod tests {
     fn wait_until(mut f: impl FnMut() -> bool) {
         let t = Instant::now();
         while !f() {
-            assert!(t.elapsed() < Duration::from_secs(5), "timed out");
+            assert!(t.elapsed() < Duration::from_secs(10), "timed out");
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -711,7 +722,7 @@ mod tests {
         assert_eq!(a.position_us(), Some(10_000));
     }
 
-    /// case F4: the position latch outliving the pause it was set for. `playing` has two writers — the player's thread
+    /// NAV-05 face F4: the position latch outliving the pause it was set for. `playing` has two writers — the player's thread
     /// writes it directly, the sound thread writes it from its own copy of the truth — so a resume can arrive with the flag
     /// already true and `held` still set. The mixer then goes on draining the ring while `position_us` answers the pause-time
     /// frame, and the page's clock stands still for as long as it is asked. A resume releases the latch, flag changed or not.
@@ -737,23 +748,36 @@ mod tests {
         assert!(a.position_us().is_some_and(|us| Some(us) > frozen), "the clock moves again after the resume");
     }
 
+    /// The stand-in sink plays at the real-time rate, never past what was written, and stops when empty. The test owns the
+    /// clock: time passes only when it says so, so the machine's load cannot change what is asserted (a hosted macOS runner
+    /// took 157 ms over a 50 ms sleep and 7 541 frames had rightly played).
     #[test]
     fn nowhere_plays_at_real_time_and_stops_when_empty() {
-        let mut n = Nowhere::default();
+        let t0 = Instant::now();
+        let ms = Arc::new(Mutex::new(0u64));
+        let c = ms.clone();
+        let pass = |d: u64| *ms.lock().unwrap() += d;
+        let mut n = Nowhere { clock: Some(Box::new(move || t0 + Duration::from_millis(*c.lock().unwrap()))), ..Nowhere::default() };
         assert_eq!(n.write(&[0u8; 4 * 9_600]).unwrap(), 4 * 9_600);
-        assert!(n.write(&[0u8; 4]).is_err());
-        std::thread::sleep(Duration::from_millis(50));
-        let p = n.played_frames();
-        assert!((2_000..4_000).contains(&p), "{p}");
+        assert!(n.write(&[0u8; 4]).is_err(), "the queue is full");
+        pass(50);
+        assert_eq!(n.played_frames(), 2_400, "50 ms at 48 kHz");
+        pass(50);
+        assert_eq!(n.played_frames(), 4_800, "and 50 ms more");
+        // A write into the room that played frames made: exactly that many fit.
+        assert_eq!(n.write(&[0u8; 4 * 9_600]).unwrap(), 4 * 4_800);
         // Run dry, wait, then write: the wait is not counted.
-        std::thread::sleep(Duration::from_millis(250));
-        assert_eq!(n.played_frames(), 9_600);
-        std::thread::sleep(Duration::from_millis(100));
+        pass(1_000);
+        assert_eq!(n.played_frames(), 14_400, "stops at what was written");
+        pass(100);
         n.write(&[0u8; 4 * 480]).unwrap();
-        assert_eq!(n.played_frames(), 9_600);
-        std::thread::sleep(Duration::from_millis(5));
-        let p = n.played_frames();
-        assert!((9_600..10_080).contains(&p), "{p}");
+        assert_eq!(n.played_frames(), 14_400, "the dry wait adds nothing");
+        pass(5);
+        assert_eq!(n.played_frames(), 14_400 + 240, "5 ms of the 10 ms written");
+        pass(5);
+        assert_eq!(n.played_frames(), 14_880);
+        pass(5);
+        assert_eq!(n.played_frames(), 14_880, "and no further");
     }
 
     #[test]

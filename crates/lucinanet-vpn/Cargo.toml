@@ -1,0 +1,18 @@
+[package]
+name = "lucinanet-vpn"
+version = "0.1.0"
+description = "the Lubmi Mysterium residential tunnel: a loopback HTTP CONNECT proxy, the ssh forward behind it, and no orphan left when the browser closes"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Keeping the crate to one socket, one `ssh` child and a port to read back is the point of it; `serde_json`
+# is here because the tailnet's own shape is only knowable from what `tailscale status --json` writes, which
+# is an object of objects. The same version every sibling crate in this workspace already uses.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "lucinavpn-gw"
+path = "src/bin/lucinavpn_gw.rs"

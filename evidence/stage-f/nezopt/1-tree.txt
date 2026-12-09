@@ -1,0 +1,28 @@
+lucinanet  [version 09d01a4d7069, 28 nodes]
+  root_web_area 0000000000000003
+    heading 0000000000000008 "Grocery search" level 1  actions: scroll_into_view
+      text_run 000000000000000e = "Grocery search"
+    search 000000000000000a
+      label 0000000000000010 "What to look for"  actions: click, scroll_into_view
+        text_run 0000000000000020 = "What to look for"
+      search_input 0000000000000012 "What to look for" = "" hint "e.g. eggs"  actions: click, focus, blur, set_value, scroll_into_view
+      label 0000000000000014 "Shop"  actions: click, scroll_into_view
+        text_run 0000000000000021 = "Shop"
+      combo_box 0000000000000016 "Shop" = "Netto" collapsed  actions: click, focus, blur, set_value, scroll_into_view
+        menu_list_option 0000000000000022 "Netto" selected  actions: click, scroll_into_view
+          text_run 0000000000000025 = "Netto"
+        menu_list_option 0000000000000023 "Rema 1000"  actions: click, scroll_into_view
+          text_run 0000000000000026 = "Rema 1000"
+        menu_list_option 0000000000000024 "Lidl"  actions: click, scroll_into_view
+          text_run 0000000000000027 = "Lidl"
+      label 0000000000000018 "Organic only"  actions: click, scroll_into_view
+        check_box 0000000000000028 "Organic only" unchecked  actions: click, focus, blur, scroll_into_view
+        text_run 0000000000000029 = " Organic only"
+      label 000000000000001a "Password (should stay hidden)"  actions: click, scroll_into_view
+        text_run 000000000000002b = "Password (should stay hidden)"
+      password_input 000000000000001c "Password (should stay hidden)" (password)  actions: click, focus, blur, scroll_into_view
+      button 000000000000001e "Search"  actions: click, focus, blur, scroll_into_view
+        text_run 000000000000002c = "Search"
+    paragraph 000000000000000c
+      link 000000000000002d "Servo" -> https://servo.org/  actions: click, focus, blur, scroll_into_view
+        text_run 000000000000002e = "Servo"

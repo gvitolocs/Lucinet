@@ -30,7 +30,7 @@ macro_rules! trace {
 }
 
 /// `LUCINANET_MEDIA_RECOVERY=0`: off. On by default — with the clock standing still and audio buffered past the position, the
-/// watchdog re-opens the sound feed once. Every run that uses it says so in the log, so it cannot hide a cause.
+/// watchdog re-opens the sound feed once (NAV-05). Every run that uses it says so in the log, so it cannot hide a cause.
 pub(crate) fn recovery() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LUCINANET_MEDIA_RECOVERY").map(|v| v != "0").unwrap_or(true))
@@ -56,6 +56,7 @@ pub mod mse_dump;
 #[cfg(feature = "mse")]
 pub mod mse_play;
 pub mod player;
+pub mod rate;
 pub mod ring;
 pub mod rules;
 pub mod sound;

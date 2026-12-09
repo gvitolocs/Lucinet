@@ -1,3 +1,0 @@
-# Each test in mozjs/tests makes its own JSEngine, and only one may exist at a time in a process.
-[env]
-RUST_TEST_THREADS = "1"

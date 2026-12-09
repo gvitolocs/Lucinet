@@ -1,0 +1,5 @@
+prefix=286 lines rc=0 time=5.67 2.83 176180 bytes=10245
+prefix=825 lines rc=0 time=6.56 4.05 186384 bytes=26023
+prefix=2365 lines rc=0 time=19.71 12.59 218500 bytes=70179
+prefix=4300 lines rc=124 time= bytes=127672
+prefix=8987 lines rc=143 time= bytes=323026

@@ -1,0 +1,79 @@
+From e7fbbcdc9fd427e882049a54c45a229dcd3e4197 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 10:22:27 +0000
+Subject: [PATCH] fonts: Opt in to unsafe code per module and item, not for all
+ of platform (LucinaNet)
+
+`#[expect(unsafe_code)]` on `pub mod platform` exempted the whole platform
+tree, so new unsafe code there, like the font file maps, compiled without
+any local opt-in (unsafe audit, finding L1).
+
+The expectation now sits on upstream's CoreText, DirectWrite and
+OpenHarmony modules, as before, and on font_file_bytes, the only unsafe
+code of ours in the FreeType platform.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/fonts/lib.rs                   | 1 -
+ components/fonts/platform/freetype/mod.rs | 3 +++
+ components/fonts/platform/mod.rs          | 4 ++++
+ 3 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/components/fonts/lib.rs b/components/fonts/lib.rs
+index ca1c4cc51..1f57edcfb 100644
+--- a/components/fonts/lib.rs
++++ b/components/fonts/lib.rs
+@@ -9,7 +9,6 @@ mod font_context;
+ pub mod font_feature_values;
+ mod font_store;
+ mod glyph;
+-#[expect(unsafe_code)]
+ pub mod platform; // Public because integration tests need this
+ mod shapers;
+ mod system_font_service;
+diff --git a/components/fonts/platform/freetype/mod.rs b/components/fonts/platform/freetype/mod.rs
+index c62e1b8f5..0c908f9ad 100644
+--- a/components/fonts/platform/freetype/mod.rs
++++ b/components/fonts/platform/freetype/mod.rs
+@@ -19,6 +19,8 @@ mod android {
+ pub use self::android::font_list;
+ 
+ #[cfg(any(target_env = "ohos", ohos_mock))]
++// Upstream's OpenHarmony font list, whose mmap is reviewed upstream.
++#[expect(unsafe_code)]
+ mod ohos {
+     mod font_cache;
+     pub mod font_list;
+@@ -45,6 +47,7 @@ impl std::ops::Deref for FontFileBytes {
+ }
+ 
+ /// Open a local font file read-only and map it, or read it if this process may write to it.
++#[expect(unsafe_code)]
+ pub(crate) fn font_file_bytes(path: &std::path::Path) -> std::io::Result<FontFileBytes> {
+     use std::io::Read;
+     use std::os::unix::ffi::OsStrExt;
+diff --git a/components/fonts/platform/mod.rs b/components/fonts/platform/mod.rs
+index f4520c09c..d50110c5a 100644
+--- a/components/fonts/platform/mod.rs
++++ b/components/fonts/platform/mod.rs
+@@ -32,6 +32,8 @@ pub use crate::platform::windows::{font, font_list};
+ pub mod freetype;
+ 
+ #[cfg(target_os = "macos")]
++// Upstream's CoreText code, whose unsafe FFI calls are reviewed upstream.
++#[expect(unsafe_code)]
+ mod macos {
+     pub mod core_text_font_cache;
+     pub mod font;
+@@ -39,6 +41,8 @@ mod macos {
+ }
+ 
+ #[cfg(target_os = "windows")]
++// Upstream's DirectWrite code, whose unsafe FFI calls are reviewed upstream.
++#[expect(unsafe_code)]
+ mod windows {
+     pub mod font;
+     pub mod font_list;
+-- 
+2.53.0
+

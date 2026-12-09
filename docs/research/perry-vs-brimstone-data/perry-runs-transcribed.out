@@ -1,0 +1,51 @@
+# Perry runs whose output went to the terminal only (copied verbatim from the session, 2026-11-05, nezopt).
+
+## Small benchmarks: Perry compile (wall user rss_kb) and 3 runs (TIME ms from the program, WALL s, RSS KB)
+base64 compile rc=0 5.05 2.52 183776
+  RESULT base64 17745138 TIME base64 4339 WALL 4.34 RSS 61488
+  RESULT base64 17745138 TIME base64 4632 WALL 4.64 RSS 61484
+  RESULT base64 17745138 TIME base64 5413 WALL 5.42 RSS 61576
+json compile rc=0 6.18 2.36 182868
+  RESULT json 39820856080 TIME json 1552 WALL 1.57 RSS 115088
+  RESULT json 39820856080 TIME json 1606 WALL 1.64 RSS 115684
+  RESULT json 39820856080 TIME json 1950 WALL 1.97 RSS 117544
+md5 compile rc=0 6.10 2.54 183756
+  RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 2246 WALL 2.25 RSS 51916
+  RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 1721 WALL 1.73 RSS 52188
+  RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 1825 WALL 1.84 RSS 51756
+regexp-dna compile rc=0 5.15 2.17 182608
+  RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1785 WALL 1.79 RSS 30196
+  RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1908 WALL 1.91 RSS 30248
+  RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 2215 WALL 2.22 RSS 34396
+
+## React on Brimstone with the TextEncoder polyfill (react-ssr-bs.js)
+RESULT react-ssr 21629600 TIME react-ssr 15561 WALL 15.73 RSS 1002272
+RESULT react-ssr 21629600 TIME react-ssr 13608 WALL 13.84 RSS 1002308
+RESULT react-ssr 21629600 TIME react-ssr 13963 WALL 14.15 RSS 1002536
+
+## V8 suite prefixes compiled by Perry (default options)
+pre825.bin  (Richards):            RESULT Richards 260 / SCORE 260 / WALL 2.06 RSS 18684
+pre2365.bin (Richards, DeltaBlue): RESULT Richards 232 / DeltaBlue 465 / SCORE 329 / WALL 4.09 RSS 31360
+## Same prefix, same moment: Perry forced -O3 (PERRY_LL_OPT_LEVEL=3 PERRY_LL_SIZE_OPT=0), two runs; Brimstone; Node
+perry -O3 run1: Richards 208 DeltaBlue 326 SCORE 260
+perry -O3 run2: Richards 176 DeltaBlue 452 SCORE 282
+bs:             Richards 951 DeltaBlue 945 SCORE 948
+node:           SCORE 31965
+node --jitless: SCORE 976
+## Fallback ledger, PERRY_FALLBACK_DIAG=1 on pre825.js: 759 records
+perry_probe_get 161, js_object_get_field_value 130, js_put_value_set 125, perry_probe_set 121, js_closure_call1 30,
+js_method_lookup 29, js_method_call_split 29, js_method_call_slow 28; refusal e.g. "receiver has no prefix-stable binding proof"
+
+## Full V8 suite (v8.js, 457 KB): perry compile killed after ELAPSED 08:19:28, CPU 09:46:01, RSS 1052460 KB, VmPeak 3243956 KB
+
+## interp.js: dynamic (new Function on run-time source) vs static, ms
+perry:        dyn loop 135 3306ms | static loop 135 30ms ; dyn objects 1372ms ; static objects 23ms
+node:         dyn loop 135 25ms   | static loop 135 16ms ; dyn objects 77ms   ; static objects 44ms
+node-jitless: dyn loop 135 81ms   | static loop 135 84ms ; dyn objects 91ms   ; static objects 104ms
+bs:           dyn loop 135 124ms  | static loop 135 106ms; dyn objects 63ms   ; static objects 117ms
+
+## lodash-parts.js (one iteration per operation): node vs perry
+node : groupBy 50097 | sortBy 321 49000 50000 | uniqBy 4850  | chunk 51 997 | cloneDeep 2000 81 2 true
+perry: groupBy 50097 | sortBy 321 49000 50000 | uniqBy 50000 | chunk 51 997 | cloneDeep 2000 81 2 true
+
+## HN relinked with a libssl.so symlink (LIBRARY_PATH): 10.17 s wall, 5.64 s user, 14.0 MB binary; runs to "ReferenceError: document is not defined"

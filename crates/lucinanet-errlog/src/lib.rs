@@ -24,6 +24,9 @@
 //! - [`read`] the reader: sessions newest first, corrupt lines skipped and counted, per-host groups.
 //! - [`page`] the HTML and the text rendering of what the reader returns, with the controls that
 //!   empty it and the page that asks before it does.
+//! - [`daily`] the day's own numbers — slow loads, jank frames, memory samples — in `daily-YYYY-MM-DD.jsonl`,
+//!   with the incognito gate, the rate limit and the fortnight of retention.
+//! - [`digest`] `--daily-digest`: those two files read back as one ranked report.
 //!
 //! Pure and deterministic throughout: the clock, the session number, the tab and the directory arrive
 //! as arguments; nothing here reads an environment variable, a global, or a thread's name. The wiring
@@ -46,6 +49,8 @@
 
 #![forbid(unsafe_code)]
 
+mod daily;
+mod digest;
 mod log;
 mod model;
 mod page;
@@ -55,6 +60,11 @@ mod redact;
 #[cfg(test)]
 mod tests;
 
+pub use daily::{
+    DailyEvent, DailyLog, DAILY_KEEP_DAYS, DAILY_PREFIX, DAILY_SUFFIX, JANK_FRAME_US, JANK_GAP_MS, MEM_SAMPLE_MS, SLOW_LOAD_MS, daily_date,
+    daily_date_of, daily_files, daily_name,
+};
+pub use digest::{DIGEST_TOP, daily_digest};
 pub use log::{GENERATIONS, Log, FILE_NAME, MAX_BYTES, MAX_LINES, Target, clear_files};
 pub use model::{DETAIL_MAX_CHARS, Event, FILE_MAX_CHARS, Kind};
 pub use page::{ClearLink, Lines, Page, render_clear_ask, render_html, render_html_with, render_text, stamp, target_words};

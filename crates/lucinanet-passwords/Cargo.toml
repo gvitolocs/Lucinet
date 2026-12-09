@@ -1,0 +1,12 @@
+[package]
+name = "lucinanet-passwords"
+version = "0.1.0"
+description = "Saved logins: Google Password Manager CSV import/export, an Infisical-backed secret store that never prints a password, and the autofill scripts"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"

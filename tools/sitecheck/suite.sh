@@ -10,11 +10,8 @@ set -u -o pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-# Set WORK_DIR to a scratch directory holding the engine binary and the run output.
-WORK_DIR=${WORK_DIR:-$(mktemp -d)}
-
-bin=$WORK_DIR/lucinanet/health/bin/lucinanet-servo-after2
-out=$WORK_DIR/lucinanet/health/sitesuite
+bin=/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2
+out=/home/nez/scratch/lucinanet/health/sitesuite
 size=1280x800
 only=
 firefox=${FIREFOX:-firefox}

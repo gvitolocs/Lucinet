@@ -18,7 +18,7 @@
 //! printed here too, with the counts the laptop tests read.
 
 use std::collections::VecDeque;
-use std::io::BufReader;
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -41,11 +41,18 @@ use servo_media_player::mse::{AppendMode, AppendResult, MseError, MseTrack, Sour
 
 use crate::frames::Frames;
 use crate::hold;
+use crate::mixer::Stream;
 use crate::sound::Sound;
 use crate::source::{Ask, Source};
 
 /// GstPlay's position update interval.
 const POSITION_EVERY: Duration = Duration::from_millis(100);
+
+/// What the mixer scales a player's stream by: silence when muted, the page's volume when not. Clamped, because script can
+/// ask for anything.
+fn gain_of(muted: bool, volume: f64) -> f32 {
+    if muted { 0.0 } else { volume.clamp(0.0, 1.0) as f32 }
+}
 
 enum Cmd {
     Play,
@@ -71,6 +78,12 @@ struct Control {
 struct Shared {
     control: Mutex<Control>,
     wake: Wake,
+    /// The mixer stream the sound lives on, `None` while there is no sound. `set_volume`/`set_mute` write the gain to it
+    /// themselves rather than only queueing `Cmd::Gain`: the presenter thread that reads that command is often deep in a
+    /// decode or an MSE wait, and a volume the page asked for then would not be heard until it woke. `Presenter` registers
+    /// the stream with the sound it opens — the first one, and the one a recovery makes — and lets it go in its `Drop`,
+    /// before the stream goes back to the mixer, so the handle never names a slot another element has taken.
+    stream: Mutex<Option<Arc<Stream>>>,
     /// Video frames shown and dropped, for `getVideoPlaybackQuality()` (Servo patch 0057).
     shown: std::sync::atomic::AtomicU64,
     dropped: std::sync::atomic::AtomicU64,
@@ -82,6 +95,30 @@ struct Shared {
 }
 
 impl Shared {
+    fn new() -> Arc<Shared> {
+        Arc::new(Shared {
+            shown: Default::default(),
+            dropped: Default::default(),
+            control: Mutex::new(Control {
+                commands: VecDeque::new(),
+                paused: true,
+                can_resume: false,
+                muted: false,
+                volume: 1.0,
+                rate: 1.0,
+                metadata: None,
+                closed: false,
+                mse_attached: false,
+            }),
+            stream: Mutex::new(None),
+            wake: Wake::new(),
+            #[cfg(feature = "mse")]
+            mse: crate::mse_play::MseShared::new(),
+            #[cfg(feature = "mse")]
+            mse_dump: crate::mse_dump::recorder(),
+        })
+    }
+
     fn lock(&self) -> MutexGuard<'_, Control> {
         self.control.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -89,6 +126,62 @@ impl Shared {
     fn command(&self, c: Cmd) {
         self.lock().commands.push_back(c);
         self.wake.tell();
+    }
+
+    /// The gain the page's volume and mute give the mixer, from the mirror this holds.
+    fn gain(&self) -> f32 {
+        let c = self.lock();
+        gain_of(c.muted, c.volume)
+    }
+
+    /// The stream the sound lives on, if it has one.
+    fn stream(&self) -> Option<Arc<Stream>> {
+        self.stream.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Which stream the sound lives on now, `None` when there is none. A stream that becomes live takes the page's gain with
+    /// it, since the mixer starts every stream at its own default of full.
+    fn attach(&self, stream: Option<Arc<Stream>>) {
+        let gain = self.gain();
+        *self.stream.lock().unwrap_or_else(|e| e.into_inner()) = stream.clone();
+        if let Some(s) = &stream {
+            s.set_gain(gain);
+        }
+    }
+
+    fn set_mute(&self, muted: bool) -> Result<(), PlayerError> {
+        let mut c = self.lock();
+        if c.muted == muted {
+            return Ok(());
+        }
+        c.muted = muted;
+        let gain = gain_of(c.muted, c.volume);
+        drop(c);
+        // At once for the sound that lives, and again through the queue: the presenter reads the mirror when it wakes, and
+        // it is the one that says the sound's stream, which may not be the one this wrote.
+        if let Some(s) = self.stream() {
+            s.set_gain(gain);
+        }
+        self.command(Cmd::Gain);
+        Ok(())
+    }
+
+    fn set_volume(&self, volume: f64) -> Result<(), PlayerError> {
+        // Clamped before the comparison, not after it: `Control.volume` only ever holds a clamped value, so comparing the
+        // one script asked for would read every out-of-range value as a change — and, worse, a change that is not one.
+        let volume = volume.clamp(0.0, 1.0);
+        let mut c = self.lock();
+        if c.volume == volume {
+            return Ok(());
+        }
+        c.volume = volume;
+        let gain = gain_of(c.muted, c.volume);
+        drop(c);
+        if let Some(s) = self.stream() {
+            s.set_gain(gain);
+        }
+        self.command(Cmd::Gain);
+        Ok(())
     }
 }
 
@@ -116,26 +209,7 @@ impl LucinaPlayer {
         renderer: Option<Arc<Mutex<dyn VideoFrameRenderer>>>,
         options: Options,
     ) -> LucinaPlayer {
-        let shared = Arc::new(Shared {
-            shown: Default::default(),
-            dropped: Default::default(),
-            control: Mutex::new(Control {
-                commands: VecDeque::new(),
-                paused: true,
-                can_resume: false,
-                muted: false,
-                volume: 1.0,
-                rate: 1.0,
-                metadata: None,
-                closed: false,
-                mse_attached: false,
-            }),
-            wake: Wake::new(),
-            #[cfg(feature = "mse")]
-            mse: crate::mse_play::MseShared::new(),
-            #[cfg(feature = "mse")]
-            mse_dump: crate::mse_dump::recorder(),
-        });
+        let shared = Shared::new();
         let source = Source::new(asker(observer.clone()));
         let (s, src, events) = (shared.clone(), source.clone(), observer.clone());
         if let Err(e) = std::thread::Builder::new()
@@ -235,10 +309,11 @@ impl Drop for LucinaPlayer {
         self.shared.wake.tell();
         self.source.close();
         hold::set(self.id, false);
+        crate::rate::forget(self.id);
     }
 }
 
-/// which command reached the player, and from where. A pause is what stops the sound and with it the clock, so a frozen
+/// NAV-05: which command reached the player, and from where. A pause is what stops the sound and with it the clock, so a frozen
 /// position has to say who asked for it: the thread, the player's own mirror at that moment, and the frames above this one.
 /// Only with `LUCINANET_MEDIA_TRACE`; a handful of lines per run.
 fn command_trace(what: &str, paused: bool, can_resume: bool) {
@@ -280,7 +355,7 @@ impl Player for LucinaPlayer {
     fn play(&self) -> Result<(), PlayerError> {
         let mut c = self.shared.lock();
         command_trace("play", c.paused, c.can_resume);
-        // the command reaches the presenter even when the mirror says we are already playing. The mirror is not the
+        // NAV-05: the command reaches the presenter even when the mirror says we are already playing. The mirror is not the
         // sound: a seek stops the feed and a `Clock::stop` leaves the clock's own mirror unpaused, so a play that returned here
         // as a no-op left the mixer not-playing with its position latched, the clock answering the pause-time frame for ever.
         c.paused = false;
@@ -317,6 +392,7 @@ impl Player for LucinaPlayer {
         self.shared.wake.tell();
         self.source.close();
         hold::set(self.id, false);
+        crate::rate::forget(self.id);
         Ok(())
     }
 
@@ -347,14 +423,7 @@ impl Player for LucinaPlayer {
     }
 
     fn set_mute(&self, muted: bool) -> Result<(), PlayerError> {
-        let mut c = self.shared.lock();
-        if c.muted == muted {
-            return Ok(());
-        }
-        c.muted = muted;
-        drop(c);
-        self.shared.command(Cmd::Gain);
-        Ok(())
+        self.shared.set_mute(muted)
     }
 
     fn muted(&self) -> bool {
@@ -362,14 +431,7 @@ impl Player for LucinaPlayer {
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), PlayerError> {
-        let mut c = self.shared.lock();
-        if c.volume == volume {
-            return Ok(());
-        }
-        c.volume = volume.clamp(0.0, 1.0);
-        drop(c);
-        self.shared.command(Cmd::Gain);
-        Ok(())
+        self.shared.set_volume(volume)
     }
 
     fn volume(&self) -> f64 {
@@ -676,6 +738,17 @@ impl Audio {
         }
     }
 
+    /// The mixer stream the sound lives on, `None` with no sound. This is what a page's volume is written to while the
+    /// presenter thread is elsewhere, so it is said again whenever the sound is: a re-open makes another stream.
+    fn stream(&self) -> Option<Arc<Stream>> {
+        match self {
+            Audio::Sound(s) => Some(s.stream()),
+            #[cfg(feature = "mse")]
+            Audio::Mse(s) => Some(s.stream()),
+            Audio::Silent => None,
+        }
+    }
+
     /// All of it heard; true with no sound.
     fn drained(&self) -> bool {
         match self {
@@ -722,11 +795,15 @@ impl Audio {
         }
     }
 
-    /// Recovery: close the sound feed and open another over the same MediaSource, then play from `pts_us`. While there
+    /// Recovery (NAV-05): close the sound feed and open another over the same MediaSource, then play from `pts_us`. While there
     /// is no feed the sound reports no position and the clock runs on the system clock, which is Firefox's rule for a missing
     /// sink; the new feed re-resolves the audio track, so a reader whose (buffer, track id) snapshot went stale is put back on
     /// the data. False when no feed could be opened, which leaves the sound silent and the clock on the system clock.
-    fn re_open(&mut self, pts_us: i64, paused: bool) -> bool {
+    ///
+    /// The new feed lives on a new mixer stream, and the mixer starts every stream at full, so the gain belongs to the state
+    /// that is given back with the pause and the position: a live stream whose clock stood still once per show would
+    /// otherwise come back louder every time it recovered.
+    fn re_open(&mut self, pts_us: i64, paused: bool, gain: f32) -> bool {
         let mut done = false;
         #[cfg(feature = "mse")]
         {
@@ -742,13 +819,14 @@ impl Audio {
                     // The state the player is in, said to the new feed before the start: a fresh producer starts paused, and a
                     // start with the wrong copy of that is the stall again.
                     self.set_paused(paused);
+                    self.set_gain(gain);
                     self.start(pts_us);
                     true
                 },
                 None => false,
             };
         }
-        let _ = (pts_us, paused);
+        let _ = (pts_us, paused, gain);
         done
     }
 
@@ -932,11 +1010,18 @@ impl Presenter {
         p.report();
     }
 
-    fn apply_gain(&mut self) {
+    /// The gain the page's volume and mute give the sound, from the player's own mirror of them.
+    fn gain(&self) -> f32 {
         let c = self.shared.lock();
-        let gain = if c.muted { 0.0 } else { c.volume as f32 };
-        drop(c);
+        gain_of(c.muted, c.volume)
+    }
+
+    fn apply_gain(&mut self) {
+        let gain = self.gain();
         self.clock.audio.set_gain(gain);
+        // The handle a page's volume writes to is this sound's stream, which the player only knows here — and which a
+        // recovery replaces, so it is said again every time the gain is.
+        self.shared.attach(self.clock.audio.stream());
     }
 
     fn closed(&self) -> bool {
@@ -950,6 +1035,12 @@ impl Presenter {
         drop(c);
         let has_sound = !matches!(self.clock.audio, Audio::Silent);
         hold::set(self.id, self.has_video && has_sound && audible && playing && !finished);
+        // A video that is not showing pictures has no frame rate to hold the pacer to (CPU #4), and this is the place
+        // that knows whether it is: saying so here rather than waiting out the entry's staleness keeps a paused
+        // video from pacing the page at its rate.
+        if !playing || finished {
+            crate::rate::forget(self.id);
+        }
     }
 
     /// The first picture is up (or there is none): `StateChanged(Paused)`, as GStreamer's preroll.
@@ -957,7 +1048,7 @@ impl Presenter {
         let mut prerolled = false;
         let mut finished = false;
         let mut seeking: Option<i64> = None;
-        // frozen-play, the pause that arrives with a seek. Its sender is `HTMLMediaElement::update_media_state`, which calls
+        // NAV-05, the pause that arrives with a seek. Its sender is `HTMLMediaElement::update_media_state`, which calls
         // `player.pause()` whenever it finds the pipeline playing — including when the page's own `play()` is what it is answering
         // — and on the `currentTime = t` then `play()` pattern every MSE page uses, that lands while the seek is still in flight.
         // The element is potentially playing and will not call `play()` again, because from its side nothing paused. Remember that
@@ -968,7 +1059,7 @@ impl Presenter {
         let mut last_pts: Option<i64> = None;
         let mut frame_us: i64 = 40_000;
         let mut paused = true;
-        // frozen-play watchdog. The clock, driven by the audio position, can freeze on a `Some` value that never advances when the sound
+        // NAV-05 watchdog. The clock, driven by the audio position, can freeze on a `Some` value that never advances when the sound
         // feed stops while audio is still buffered: the mixer stream left not-playing (F-b), the producer parked on stale ids (P1),
         // or a cursor that never reads the frames in front of it (F-a). Nothing else in that chain times out, so watch for the
         // clock standing still here, where both the clock and the audio buffer are visible.
@@ -999,7 +1090,7 @@ impl Presenter {
                             // Script seeks back first when it wants a replay; a play at the end changes nothing.
                         }
                         self.clock.set_paused(false, now);
-                        // say it to the sound too, whatever the clock made of it. `Clock::set_paused` returns without
+                        // NAV-05: say it to the sound too, whatever the clock made of it. `Clock::set_paused` returns without
                         // touching the audio when the request matches its own mirror, and a seek stops the sound without
                         // pausing the clock — so a resume that arrives with the clock already unpaused would never reach the
                         // mixer, leaving the stream not-playing with its position latched and the ring full. One source of the
@@ -1100,9 +1191,12 @@ impl Presenter {
                                         "lucinanet-media: recovery: re-opening the audio feed at {:.3} s",
                                         v as f64 / 1_000_000.0
                                     );
-                                    if !self.clock.audio.re_open(v, paused) {
+                                    if !self.clock.audio.re_open(v, paused, self.gain()) {
                                         log::warn!("lucinanet-media: recovery: no audio feed could be opened; the picture is left to the system clock");
                                     }
+                                    // Either way the sound is not the stream the page's volume was written to a moment ago:
+                                    // the recovery made another, or there is none. `apply_gain` is what tells the new one.
+                                    self.apply_gain();
                                 }
                             } else if reopened && !waiting_reported {
                                 waiting_reported = true;
@@ -1175,7 +1269,7 @@ impl Presenter {
                 if let Some(pic) = pic {
                     self.show(&pic);
                 }
-                // give back the playing state the seek was asked for. The pause that arrived with the seek held us for its
+                // NAV-05: give back the playing state the seek was asked for. The pause that arrived with the seek held us for its
                 // duration and owes nothing more, and the element — which never paused, and was told nothing of that pause — will
                 // not call `play()`. Nothing is announced here for the same reason. The resume reaches the clock and the sound
                 // before `start_at`, so that the `Cmd::Paused(false)` gets to the producer ahead of its `Cmd::Start`: the start
@@ -1188,7 +1282,7 @@ impl Presenter {
                     // Not the `Control.paused` mirror, on purpose, and the reason is the fork bug rather than carelessness: while
                     // `update_media_state` pauses a player it finds playing, a mirror that still says *paused* makes that same
                     // call re-`play()` us, which is the one path that revives a feed the element stopped by accident. Once the
-                    // fork line lands the mirror should be written here too; until then `Player::paused()` can report
+                    // fork line lands (LN-C058) the mirror should be written here too; until then `Player::paused()` can report
                     // the pause that this seek already undid, and the run report says so.
                 }
                 self.clock.start_at(target, Instant::now());
@@ -1263,6 +1357,11 @@ impl Presenter {
                     if let Some(d) = last_pts.map(|l: i64| pts - l).filter(|d| (1_000..1_000_000).contains(d)) {
                         frame_us = d;
                     }
+                    // CPU #4: say how often this stream's pictures come, so the frame pacer does not paint the window
+                    // sixty times a second for a stream that arrives thirty. It is said with every picture because an
+                    // interval that stops being said goes stale on its own: a pause, an end or a stall gives the
+                    // pacer back without anything here having to notice it.
+                    crate::rate::publish(self.id, frame_us.max(0) as u64);
                     last_pts = Some(pts);
                     if !self.clock.is_started() {
                         self.clock.start_at(pts, t);
@@ -1364,28 +1463,97 @@ impl Presenter {
     }
 }
 
+impl Drop for Presenter {
+    fn drop(&mut self) {
+        // Before the sound it owns goes: the handle must not name a stream the mixer has handed back, since the next
+        // element's stream takes the very same slot and would then inherit this player's volume.
+        self.shared.attach(None);
+    }
+}
+
+/// Whether the byte source stopped being the media's origin while it was being read: the player went away, or script attached a
+/// MediaSource, whose `mse_attach` closes the byte source on purpose and whose media `Presenter::run` then reads from the track
+/// buffers instead. Neither failure says anything about the format, and both demuxers report one as if it did — symphonia turns a
+/// stream that stops under its probe into `probe reached EOF` and `no suitable format reader found`, so every MSE page (Twitch,
+/// xnxx) wrote that triplet on its `<video>` while playing fine (LOG-ISSUES #34).
+fn probe_abandoned(source: &Source, shared: &Shared) -> bool {
+    source.closed() || {
+        let c = shared.lock();
+        c.closed || c.mse_attached
+    }
+}
+
+/// Whether this stream has a first byte, leaving the reader at the start either way.
+///
+/// A stream that ends before its first byte is not a finding about the format either, but saying so was not enough: symphonia reads
+/// such a stream to its end, writes `probe reached EOF at 0 bytes` through its own logger and then answers with the refusal a truly
+/// empty file gets. That line is what the Mac logs carry 30+ times a video session — every MSE page, whose byte source the attach
+/// closes and never fills — and [`probe_abandoned`] cannot quiet a line this crate does not write, so a stream with nothing in it is
+/// turned away before the probe starts. A stream that has bytes coming waits here, as it waited inside symphonia.
+fn has_first_byte<R: Read + Seek>(reader: &mut R) -> io::Result<bool> {
+    let mut one = [0u8; 1];
+    match reader.read(&mut one)? {
+        0 => Ok(false),
+        _ => {
+            reader.seek(SeekFrom::Start(0))?;
+            Ok(true)
+        },
+    }
+}
+
+/// What the sound probe answers when it found no sound: nothing, or `None` when the source stopped being the media's origin.
+fn no_sound(source: &Source, shared: &Shared, why: impl std::fmt::Display) -> Option<Option<SoundDecoder>> {
+    if probe_abandoned(source, shared) {
+        None
+    } else {
+        log::info!("lucinanet-media: no sound: {why}");
+        Some(None)
+    }
+}
+
 /// Reads what the resource is. Pictures through `lucina_video`'s demuxers, sound through symphonia's, each its own reader.
 #[allow(clippy::type_complexity)]
 fn open(source: &Source, shared: &Shared) -> Option<(Option<Box<dyn lucina_video::Demuxer>>, Option<SoundDecoder>, Metadata)> {
-    let video = match lucina_video::demux::open(BufReader::with_capacity(64 << 10, source.reader())) {
-        Ok(d) => Some(d),
-        Err(e) => {
-            if shared.lock().closed {
-                return None;
+    // Pictures and sound are two independent readers over the same bytes — exactly how playback runs them (the decode
+    // worker and the sound thread together). Probing one after the other put the whole second probe on the first
+    // picture's critical path: on a 10 MB moov-at-end MP4 over a slow link the sound's own range requests to the index
+    // added 393 ms before the first frame could decode (LOG-ISSUES #35). Run them together, so the first frame waits
+    // for the later of the two, not their sum. `None` means the source stopped being the media's origin while it was
+    // read (a close, or a MediaSource attach); `Some(None)` means merely that the file has no such track.
+    let (video, sound) = std::thread::scope(|scope| {
+        let video = scope.spawn(|| match lucina_video::demux::open(BufReader::with_capacity(64 << 10, source.reader())) {
+            Ok(d) => Some(Some(d)),
+            Err(e) => {
+                if probe_abandoned(source, shared) {
+                    None
+                } else {
+                    log::info!("lucinanet-media: no pictures: {e}");
+                    Some(None)
+                }
+            },
+        });
+        let sound = scope.spawn(|| {
+            // Symphonia is asked only about a stream that has a byte to give it, which an MSE page's byte source never does
+            // (LOG-ISSUES #34: its probe writes the `probe reached EOF at 0 bytes` that `probe_abandoned` cannot quiet).
+            let mut reader = source.reader();
+            match has_first_byte(&mut reader) {
+                Ok(true) => match SoundDecoder::from_reader(BufReader::with_capacity(64 << 10, reader)) {
+                    Ok(d) => Some(Some(d)),
+                    Err(e) => no_sound(source, shared, e),
+                },
+                Ok(false) => no_sound(source, shared, "the resource has no bytes"),
+                Err(e) => no_sound(source, shared, e),
             }
-            log::info!("lucinanet-media: no pictures: {e}");
-            None
-        },
+        });
+        (video.join(), sound.join())
+    });
+    let video = match video.expect("the picture probe thread panicked") {
+        Some(v) => v,
+        None => return None,
     };
-    let sound = match SoundDecoder::from_reader(BufReader::with_capacity(64 << 10, source.reader())) {
-        Ok(d) => Some(d),
-        Err(e) => {
-            if shared.lock().closed {
-                return None;
-            }
-            log::info!("lucinanet-media: no sound: {e}");
-            None
-        },
+    let sound = match sound.expect("the sound probe thread panicked") {
+        Some(s) => s,
+        None => return None,
     };
     if video.is_none() && sound.is_none() {
         return None;
@@ -1504,4 +1672,280 @@ fn ogg_duration_us(r: &mut crate::source::SourceReader, rate: u32) -> Option<i64
         return None;
     }
     Some((granule.saturating_sub(pre_skip) as i128 * 1_000_000 / rate as i128) as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+    use crate::mixer::{Mixer, Nowhere};
+
+    /// A mixer of the test's own, playing to the stand-in: no device, and none of the streams another test opened.
+    fn mixer() -> Mixer {
+        Mixer::start(Box::new(|| Box::new(Nowhere::default())))
+    }
+
+    /// How many gain commands sit unread in the presenter's queue.
+    fn queued(shared: &Shared) -> usize {
+        shared.lock().commands.iter().filter(|c| matches!(c, Cmd::Gain)).count()
+    }
+
+    #[cfg(feature = "mse")]
+    use crate::mse::{SourceBufferCore, TrackBuffer};
+    #[cfg(feature = "mse")]
+    use crate::mse_play::{MseShared, MseSound};
+    #[cfg(feature = "mse")]
+    use lucina_video::mse::{AudioCodec, Format, TrackKind};
+
+    /// A MediaSource holding one live 2-channel Opus track, the shape `MseSound::open` resolves. An `OpusHead` (RFC 7845
+    /// section 5.1) is all the packet decoder reads of it: version 1, two channels, no pre-skip, mapping family 0.
+    #[cfg(feature = "mse")]
+    fn opus_source() -> Arc<MseShared> {
+        let mut head = vec![0u8; 19];
+        head[..8].copy_from_slice(b"OpusHead");
+        head[8] = 1;
+        head[9] = 2;
+        let mut core = SourceBufferCore::new(Format::IsoBmff, false);
+        core.tracks.insert(1, TrackBuffer::new(TrackKind::Audio { codec: AudioCodec::Opus, config: head, rate: 48_000, channels: 2 }));
+        let mse = MseShared::new();
+        mse.lock().buffers.push(Some(core));
+        mse
+    }
+
+    /// The page's volume is heard at once. It used to be a command for the presenter thread and nothing else, and that thread
+    /// is inside a decode or an MSE wait when script asks, so a volume change on a live stream waited for the wait.
+    #[test]
+    fn a_volume_change_reaches_the_sound_before_the_player_thread_reads_it() {
+        let mixer = mixer();
+        let stream = Arc::new(mixer.stream());
+        let shared = Shared::new();
+        shared.attach(Some(stream.clone()));
+        assert_eq!(stream.gain(), 1.0, "a player starts at full volume");
+        shared.set_volume(0.25).unwrap();
+        assert_eq!(stream.gain(), 0.25, "written to the mixer's own stream, with nothing running");
+        shared.set_mute(true).unwrap();
+        assert_eq!(stream.gain(), 0.0, "and so is a mute");
+        shared.set_mute(false).unwrap();
+        assert_eq!(stream.gain(), 0.25, "unmuting gives back the volume that was under it");
+        assert_eq!(queued(&shared), 3, "every one of them is still queued, for the sound the presenter opens next");
+    }
+
+    /// A sound opened after the page set its volume — the usual order, since script sets `volume` while the stream is still
+    /// being fetched — starts at that volume rather than at the mixer's default.
+    #[test]
+    fn a_sound_opened_after_the_volume_is_set_starts_at_it() {
+        let mixer = mixer();
+        let shared = Shared::new();
+        shared.set_volume(0.4).unwrap();
+        assert_eq!(queued(&shared), 1, "with no sound yet, the change is only the mirror and the queue");
+        let stream = Arc::new(mixer.stream());
+        assert_eq!(stream.gain(), 1.0, "the mixer starts a stream at full");
+        shared.attach(Some(stream.clone()));
+        assert_eq!(stream.gain(), 0.4, "and the player says its volume to a stream the moment it takes it on");
+        shared.set_mute(true).unwrap();
+        let next = Arc::new(mixer.stream());
+        shared.attach(Some(next.clone()));
+        assert_eq!(next.gain(), 0.0, "taken on while muted, it opens silent rather than at the volume under the mute");
+    }
+
+    /// Out of range: clamped before the comparison, so a volume that clamps to the one the player holds is no change, and
+    /// the mirror only ever holds what the mixer is given.
+    #[test]
+    fn a_volume_outside_the_range_is_the_edge_and_is_not_said_twice() {
+        let mixer = mixer();
+        let stream = Arc::new(mixer.stream());
+        let shared = Shared::new();
+        shared.attach(Some(stream.clone()));
+        shared.set_volume(5.0).unwrap();
+        assert_eq!(queued(&shared), 0, "the top is what the player had, so there is nothing to say");
+        shared.set_volume(0.5).unwrap();
+        shared.set_volume(9.0).unwrap();
+        assert_eq!(shared.lock().volume, 1.0, "past the top is the top, which is a change from 0.5");
+        shared.set_volume(5.0).unwrap();
+        assert_eq!(queued(&shared), 2, "and asking past it again is not a third one");
+        assert_eq!(stream.gain(), 1.0, "the mixer heard the two changes and nothing more");
+        shared.set_volume(-3.0).unwrap();
+        assert_eq!(shared.lock().volume, 0.0, "and under the bottom is silence");
+        assert_eq!(stream.gain(), 0.0);
+        shared.set_mute(true).unwrap();
+        shared.set_volume(0.7).unwrap();
+        assert_eq!(stream.gain(), 0.0, "a muted player keeps the volume for later, unheard");
+        shared.set_mute(false).unwrap();
+        assert_eq!(stream.gain(), 0.7, "and gives it back when the mute goes");
+    }
+
+    /// NAV-05 recovery: a clock that stands still with audio buffered re-opens the sound. That is another mixer stream, and
+    /// the mixer starts every stream at full, so a live stream whose sound recovered came back louder than the page had it —
+    /// on a stream that stalls every few minutes, louder and louder out of the user's hands.
+    #[cfg(feature = "mse")]
+    #[test]
+    fn a_reopened_feed_keeps_the_volume_the_page_had() {
+        let mut audio = Audio::Mse(MseSound::open(opus_source()).expect("an Opus track opens as sound"));
+        let before = audio.stream().expect("the sound lives on a mixer stream");
+        assert!(audio.re_open(1_000_000, false, 0.4), "the feed re-opens over the same MediaSource");
+        let after = audio.stream().expect("and has a stream to feed again");
+        assert!(!Arc::ptr_eq(&before, &after), "recovery opened another stream rather than reusing the one it closed");
+        assert_eq!(after.gain(), 0.4, "and took the volume the page had, not the mixer's default of full");
+    }
+
+    #[cfg(feature = "mse")]
+    #[test]
+    fn a_reopened_feed_stays_muted() {
+        let mut audio = Audio::Mse(MseSound::open(opus_source()).expect("an Opus track opens as sound"));
+        assert!(audio.re_open(2_000_000, true, gain_of(true, 0.4)), "a muted page re-opens too");
+        let after = audio.stream().expect("and has a stream to feed again");
+        assert_eq!(after.gain(), 0.0, "as silence, not as the volume under the mute");
+    }
+
+    /// CO-R192 (LOG-ISSUES #35): the picture and sound probes must read together, not one after the other, so the first frame
+    /// waits for the slower of the two rather than their sum. The test drives the real [`open`] against a `Source` fed by a
+    /// stand-in network and counts the threads that ask for a fetch.
+    ///
+    /// The discriminator is `Ask::FetchFrom`, which the cache raises only when a reader misses on bytes no running fetch will
+    /// bring. The fixture is an H.264/AAC file longer than `flow::SLACK` whose `moov` sits at the end: the picture demuxer must
+    /// seek out of the head fetch's reach for the index, which cancels it (`State::want` clears `live`); the sound decoder then
+    /// reads audio samples the picture demuxer never fetched, so it must ask for a fetch of its own, from its own thread. A
+    /// file no longer than `SLACK` never raises `FetchFrom` at all (every read falls inside the one crawl), which is why the
+    /// smaller clips cannot carry this test. Probing in sequence runs both demuxers on the one caller thread, so every
+    /// `FetchFrom` — and every thread id recorded here — is that single thread.
+    #[test]
+    fn the_picture_and_sound_probes_read_on_two_threads() {
+        use std::collections::HashSet;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        let data = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/media/moov-at-end-over-slack.mp4")).expect("the fixture");
+        let size = data.len() as u64;
+
+        let fetchers = Arc::new(Mutex::new(HashSet::new()));
+        let epoch = Arc::new(AtomicU64::new(0));
+        let cursor = Arc::new(AtomicU64::new(0));
+
+        let (fetchers_a, gen_a, cur_a) = (fetchers.clone(), epoch.clone(), cursor.clone());
+        let asker = move |a: Ask, s: &Source| {
+            match a {
+                Ask::FetchFrom(off) => {
+                    fetchers_a.lock().unwrap().insert(std::thread::current().id());
+                    cur_a.store(off, Ordering::SeqCst);
+                    gen_a.fetch_add(1, Ordering::SeqCst);
+                    // Unlocking the fetch also asks `NeedData`, which feeds it below.
+                    s.fetch_started(off, true);
+                },
+                Ask::EnoughData => {
+                    gen_a.fetch_add(1, Ordering::SeqCst);
+                },
+                Ask::NeedData => {
+                    let (g, mut at) = (gen_a.load(Ordering::SeqCst), cur_a.load(Ordering::SeqCst));
+                    let (data, ep, s) = (data.clone(), gen_a.clone(), s.clone());
+                    std::thread::spawn(move || {
+                        // Script's range request: bytes from the fetch's offset on, until the file ends or a newer fetch
+                        // cancels this one. It crawls slower than the demuxers read, so their seeks outrun it and diverge.
+                        while at < size && ep.load(Ordering::SeqCst) == g {
+                            let end = (at + (16 << 10)).min(size);
+                            if s.push(&data[at as usize..end as usize]).is_err() {
+                                break;
+                            }
+                            at = end;
+                            std::thread::sleep(std::time::Duration::from_millis(8));
+                        }
+                        if at >= size && ep.load(Ordering::SeqCst) == g {
+                            s.end_of_stream();
+                        }
+                    });
+                },
+            }
+        };
+
+        let source = Source::new(Box::new(asker));
+        source.set_seekable(true);
+        source.set_size(size);
+        let shared = Shared::new();
+        source.start();
+        let opened = open(&source, &shared).expect("the probe completes over the stand-in network");
+        assert!(opened.0.is_some(), "the picture probe found the H.264 track");
+        assert!(opened.1.is_some(), "and the sound probe found the AAC track");
+
+        let n = fetchers.lock().unwrap().len();
+        assert!(n >= 2, "the two probes fetched on {n} thread; run together they fetch on two, so the first frame waits for \
+                        the later of them, not the sum");
+    }
+
+    /// A stream that says what it was asked to read. Symphonia fills a block of its read-ahead buffer before it looks at a
+    /// single byte, so a stream read once, for one byte, is a stream that never reached symphonia.
+    struct Counted {
+        inner: Cursor<Vec<u8>>,
+        reads: Arc<Mutex<Vec<usize>>>,
+    }
+
+    /// The stream, and what it was asked for.
+    fn counted(bytes: &[u8]) -> (Counted, Arc<Mutex<Vec<usize>>>) {
+        let reads = Arc::new(Mutex::new(Vec::new()));
+        (Counted { inner: Cursor::new(bytes.to_vec()), reads: reads.clone() }, reads)
+    }
+
+    impl Read for Counted {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.reads.lock().unwrap().push(buf.len());
+            self.inner.read(buf)
+        }
+    }
+
+    impl Seek for Counted {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
+
+    /// The noise this is about: `[ERROR symphonia_core::formats::probe] probe reached EOF at 0 bytes`, 30+ times a session on
+    /// the Mac, from players that were playing — every MediaSource page closes its byte source without ever filling it, and
+    /// symphonia writes that line itself, so no check on our side of the call can quiet it. An empty stream is therefore
+    /// turned away before the probe: a clean answer, no panic, and — one 1-byte read is all the stream sees — no symphonia.
+    #[test]
+    fn a_stream_of_no_bytes_is_never_handed_to_symphonia() {
+        let (mut stream, reads) = counted(b"");
+        assert!(!has_first_byte(&mut stream).expect("a stream that ends before its first byte is an answer, not an error"));
+        assert_eq!(*reads.lock().unwrap(), vec![1], "the gate asked for its one byte and stopped there");
+    }
+
+    /// The gate must not lose the byte it peeked, either: a demuxer handed a stream that starts at the second byte refuses
+    /// every file.
+    #[test]
+    fn a_stream_that_has_a_byte_is_handed_over_whole() {
+        let (mut stream, reads) = counted(b"OggS\x04\x00");
+        assert!(has_first_byte(&mut stream).expect("the first byte is there"));
+        assert_eq!(*reads.lock().unwrap(), vec![1], "one byte asked for, and nothing read ahead of the demuxer");
+        let mut all = Vec::new();
+        stream.read_to_end(&mut all).unwrap();
+        assert_eq!(all, b"OggS\x04\x00".to_vec(), "the reader is back at the start, whole");
+    }
+
+    /// The waiting half, which the gate must keep: nothing cached yet with a fetch under way is a stream still filling, not an
+    /// empty one. This is the first byte of a slow response arriving while the probe runs.
+    #[test]
+    fn a_stream_still_filling_waits_for_its_first_byte() {
+        let source = Source::new(Box::new(|_: Ask, _| {}));
+        let mut stream = source.reader();
+        let filler = source.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            filler.push(b"abcd").is_ok()
+        });
+        assert!(has_first_byte(&mut stream).expect("the wait ends when the byte does"), "bytes that come later are not an empty resource");
+        assert!(t.join().unwrap(), "and the push was taken, not refused");
+        let mut one = [0u8; 1];
+        stream.read_exact(&mut one).unwrap();
+        assert_eq!(&one, b"a", "the demuxer still reads from the first byte");
+    }
+
+    /// The same through the whole probe, as an MSE page leaves it: a byte source that never held a byte, and a resource whose
+    /// end arrived at 0. `open` says there is nothing to play, and neither reader is asked about a format.
+    #[test]
+    fn a_resource_of_no_bytes_probes_to_nothing() {
+        let source = Source::new(Box::new(|_: Ask, _| {}));
+        source.set_seekable(true);
+        source.start();
+        source.end_of_stream();
+        assert_eq!(source.size(), Some(0), "the resource ended before its first byte");
+        assert!(open(&source, &Shared::new()).is_none(), "a stream of no bytes is no file, said without probing");
+    }
 }

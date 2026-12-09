@@ -10,49 +10,79 @@ license.workspace = true
 # Media through crates/lucinanet-media (Servo patch 0037, set_media_backend). Off by default until it is proven on the laptop:
 # a build without it is the same as before.
 media = ["dep:lucinanet-media"]
-# The desktop window (`--desktop`), for the build host.
+# The desktop window (`--desktop`), for nezopt.
 desktop = ["lucinanet-ui/desktop"]
+# Test and measurement doors (LUCINANET_USER_JS, _USER_CSS, _PREFS, _AX, the diagnostic subcommands, `--render`): see
+# crates/lucinanet-ui/Cargo.toml. OFF by default and in every build that can reach a user.
+harness = ["lucinanet-ui/harness"]
+# Servo's `multiprocess` feature: script event loops can run in child processes (CO-C083, `src/mp.rs`). OFF by default; with it
+# on and no switch set the browser still runs one process. No sandbox yet.
+mp = ["servo/multiprocess"]
 
 [dependencies]
+# The page's clipboard (`src/clipboard.rs`): the NSPasteboard on a Mac, the X11 `CLIPBOARD` selection on
+# Linux. Same crate and same pin as the engine's own default delegate, so one copy in the tree.
+arboard = "3.7"
 dpi = "0.1"
+mozjs_sys = "153.6.0-1"
 euclid = "0.22"
 gleam = "0.15.1"
 glow = "0.17"
 image = { version = "0.25", default-features = false, features = ["png"] }
 lucinanet-ui = { path = "../lucinanet-ui" }
 lucinanet-ax = { path = "../lucinanet-ax" }
+# The clean-room uBOL blocker the engine consults per request and injects cosmetic rules from (`adblock.rs`, LN-C170).
+lucinanet-blocklist = { path = "../lucinanet-blocklist" }
 lucinanet-bookmarks = { path = "../lucinanet-bookmarks" }
 lucinanet-errlog = { path = "../lucinanet-errlog" }
+lucinanet-find = { path = "../lucinanet-find" }
 lucinanet-history = { path = "../lucinanet-history" }
 lucinanet-historydb = { path = "../lucinanet-historydb" }
 lucinanet-omnibox = { path = "../lucinanet-omnibox" }
 # The profile's prefs.json, read for one field at start: `privacy.error_log` (`errlog_glue.rs`).
 lucinanet-settings = { path = "../lucinanet-settings" }
 lucinanet-zoom = { path = "../lucinanet-zoom" }
+# The Lubmi residential tunnel the toolbar's VPN pill asks for, and the logins its Fill pill fills (LN-C018).
+lucinanet-vpn = { path = "../lucinanet-vpn" }
+lucinanet-passwords = { path = "../lucinanet-passwords" }
 lucinanet-media = { path = "../lucinanet-media", optional = true }
 
 log = "0.4"
+# The `eval` and `inspect` replies: `lucinanet_ax::Control` answers them on a channel of
+# `Result<serde_json::Value, String>`, so the engine has to build and read JSON of that kind
+# (`docs/accessibility-tree.md`).
+serde_json = "1"
 rustls = { version = "0.23", default-features = false }
 rustls-graviola = "0.4"
 webpki-root-certs = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time"] }
-# The engine: our Servo fork (LucinaEngine) under third_party/servo. Known open: inside a sandboxed opaque-origin parent,
+# The engine: our Servo fork at 5c43b15206 = cd17809f4d plus an explicit 8 MiB stack size (SCRIPT_THREAD_STACK_SIZE) for
+# every thread that runs JS - main, dedicated/shared/service worker and worklet - the head of its `lucinanet` trunk
+# (a fast-forward over cd17809f4d = 4d77e8ddf4 plus structured-clone-clonable; descends from the cssrule pin 02a1adb207a6720171,
+# the csp-origin slice and the pacing fix LN-C001, CO-V006). Pacing: a pending input event is shown at the next frame boundary,
+# not the 20 ms fallback (46fdc82b8 98ebdb19c 36aa65f98 0df763003; flaw SCROLL-01 / fl-fcebc65b). csp-origin (b76246b73 `ImmutableOrigin::ascii_url`, 34ea5572e csp.rs, 632f43aea windowproxy.rs,
+# 5f2a42079 determine_the_origin): the `frame-ancestors` check serialised each ancestor origin and parsed it back with an
+# expect(), and an *opaque* origin serialises to the string "null", which is not a URL, so a sandboxed or `data:` parent
+# over a frame with its own CSP killed the script thread - what https://www.amazon.com/ did (flaw fl-2140c342; the pages and
+# the panic line are in tests/web/csp-origin/). KNOWN OPEN and not carried by M: inside a sandboxed opaque-origin parent,
 # `script-src 'self'` still blocks the child's script, because this engine matches 'self' against the document origin where
-# CSP3 matches the resource's URL origin. tests/web/csp-origin/ holds the pages.
-servo = { path = "../../third_party/servo/components/servo", default-features = false, features = ["bundled", "js_jit", "brimstone"] }
-
-# The engine's own Public Suffix List, for the registrable domain the address field emphasises (`src/domains.rs`). Same tree
-# as `servo` above; the list itself comes with `bundled`.
-servo-net-traits = { path = "../../third_party/servo/components/shared/net" }
-
-stylo_static_prefs = { path = "../../third_party/stylo/stylo_static_prefs" }
-
+# CSP3 matches the resource's URL origin.
+# `subtlecrypto` (LN-C018): `CryptoKey` and `crypto.subtle`, which the default feature list does not ask for. Without
+# the global constructor a login page's own script dies on `ReferenceError: CryptoKey is not defined` before it draws
+# its form, which is what `chatgpt.com` did.
+servo = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-engine", default-features = false, features = ["bundled", "js_jit", "brimstone", "clipboard", "subtlecrypto"] }
+# The engine's own Public Suffix List, for the registrable domain the address field emphasises (`src/domains.rs`). Same pin
+# as `servo` above, so no second checkout; the list itself comes with `bundled`.
+# At d57ff2ee3f the engine is rebranded: its packages are `lucina-*`. The `servo` key stays as it was, so the `use servo`
+# statements in src/ do not move and `mp = ["servo/multiprocess"]` above still resolves. This one is keyed `net_traits`,
+# which is what `src/domains.rs` writes and the lib name the fork gives the package; `package` alone carries the rebrand.
+net_traits = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-net-traits" }
+stylo_static_prefs = { git = "https://github.com/servo/stylo", rev = "890aa121c6aa930c1a3c52f307fd4ba5d9410068" }
 surfman = "0.14.0"
 swgl = "0.70"
 url = "2"
 webrender = { version = "0.70.1", features = ["sw_compositor"] }
-servo-allocator = { path = "../../third_party/servo/components/allocator", features = ["use-jemalloc"] }
-
+servo-allocator = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-allocator", features = ["use-jemalloc"] }
 tikv-jemalloc-sys = { version = "0.6.1", features = ["unprefixed_malloc_on_supported_platforms"] }
 webrender_api = "0.70"
 
@@ -60,5 +90,4 @@ webrender_api = "0.70"
 # log records is also one `browser.*` line, so Lucina learns what broke without opening a file. Linux
 # only, and `LUCINANET_ERRLOG_JUNO=0` skips even the call.
 [target.'cfg(target_os = "linux")'.dependencies]
-lucina-events = { path = "../../lucinaos/crates/lucina-events" }
-
+lucina-events = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }

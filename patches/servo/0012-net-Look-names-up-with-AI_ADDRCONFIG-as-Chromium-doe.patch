@@ -1,0 +1,165 @@
+From 68a686452c805971450a6954afb943ce9b372b75 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Wed, 4 Nov 2026 12:28:14 +0000
+Subject: [PATCH] net: Look names up with AI_ADDRCONFIG, as Chromium does;
+ fonts: time the font list
+
+hyper's GaiResolver asks getaddrinfo for every family. On Juno, which has no IPv6,
+musl then sends an A and an AAAA query and the AAAA answer is often lost by the
+kernel, so the first load of every site waited musl's 2.5 s retry. With
+AI_ADDRCONFIG musl sees IPv6 cannot be reached and asks for A only. example.com
+cold on the laptop: responseEnd 2.6 s -> 0.13-0.28 s.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../fonts/platform/freetype/font_list.rs      |  4 +
+ components/net/Cargo.toml                     |  1 +
+ components/net/connector.rs                   | 80 ++++++++++++++++++-
+ 3 files changed, 83 insertions(+), 2 deletions(-)
+
+diff --git a/components/fonts/platform/freetype/font_list.rs b/components/fonts/platform/freetype/font_list.rs
+index 9e91fbc64..74f463561 100644
+--- a/components/fonts/platform/freetype/font_list.rs
++++ b/components/fonts/platform/freetype/font_list.rs
+@@ -37,11 +37,15 @@ struct Face {
+ }
+ 
+ static FACES: LazyLock<Vec<Face>> = LazyLock::new(|| {
++    let started = std::time::Instant::now();
+     let dirs = std::env::var("LUCINANET_FONT_DIRS").unwrap_or_else(|_| DEFAULT_DIRS.to_owned());
+     let mut faces = Vec::new();
+     for dir in dirs.split(':') {
+         scan_directory(Path::new(dir), &mut faces);
+     }
++    if std::env::var_os("LUCINANET_TIMING").is_some() {
++        eprintln!("phase font list: {} faces in {} ms", faces.len(), started.elapsed().as_millis());
++    }
+     log::debug!("{} font faces in {dirs}", faces.len());
+     faces
+ });
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index c79aa9c68..804b682f3 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -49,6 +49,7 @@ hyper_serde = { workspace = true }
+ imsz = { workspace = true }
+ ipc-channel = { workspace = true }
+ itertools = { workspace = true }
++libc = { workspace = true }
+ log = { workspace = true }
+ malloc_size_of = { workspace = true }
+ malloc_size_of_derive = { workspace = true }
+diff --git a/components/net/connector.rs b/components/net/connector.rs
+index 3047723bc..261459a93 100644
+--- a/components/net/connector.rs
++++ b/components/net/connector.rs
+@@ -6,6 +6,7 @@ use std::cell::RefCell;
+ use std::collections::hash_map::HashMap;
+ use std::convert::TryFrom;
+ use std::error::Error;
++use std::net::SocketAddr;
+ use std::sync::{Arc, LazyLock};
+ use std::time::Duration;
+ use std::{fmt, io};
+@@ -18,6 +19,7 @@ use hyper::body::Bytes;
+ use hyper::rt::Executor;
+ use hyper_rustls::{HttpsConnector as HyperRustlsHttpsConnector, MaybeHttpsStream};
+ use hyper_util::client::legacy::Client;
++use hyper_util::client::legacy::connect::dns::Name;
+ use hyper_util::client::legacy::connect::proxy::Tunnel;
+ use hyper_util::client::legacy::connect::{
+     Connected, Connection, HttpConnector as HyperHttpConnector,
+@@ -42,14 +44,88 @@ pub const BUF_SIZE: usize = 32768;
+ /// ALPN identifier for HTTP/2 (RFC 7540 §3.1).
+ pub const ALPN_H2: &str = "h2";
+ 
++/// Name lookups as Chromium's system resolver makes them on POSIX: `getaddrinfo` with `AI_ADDRCONFIG`,
++/// so that a host with no IPv6 asks for A records only. hyper's `GaiResolver` asks for every family:
++/// one more query and one more answer to wait for, for addresses that cannot be reached. On Juno,
++/// which has no IPv6, that second answer is sometimes lost and musl waits 2.5 s to ask again.
++#[derive(Clone)]
++pub struct AddrConfigResolver;
++
++impl Service<Name> for AddrConfigResolver {
++    type Response = std::vec::IntoIter<SocketAddr>;
++    type Error = io::Error;
++    type Future = std::pin::Pin<Box<dyn Future<Output = io::Result<Self::Response>> + Send>>;
++
++    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
++        Poll::Ready(Ok(()))
++    }
++
++    fn call(&mut self, name: Name) -> Self::Future {
++        let host = name.as_str().to_owned();
++        Box::pin(async move {
++            tokio::task::spawn_blocking(move || lookup_host(&host))
++                .await
++                .map_err(io::Error::other)?
++        })
++    }
++}
++
++#[allow(unsafe_code)]
++fn lookup_host(host: &str) -> io::Result<std::vec::IntoIter<SocketAddr>> {
++    let name = std::ffi::CString::new(host)
++        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a host name with a NUL"))?;
++    // SAFETY: an all-zero `addrinfo` is a valid set of hints.
++    let mut hints: libc::addrinfo = unsafe { std::mem::zeroed() };
++    hints.ai_flags = libc::AI_ADDRCONFIG;
++    hints.ai_socktype = libc::SOCK_STREAM;
++    let mut found = std::ptr::null_mut();
++    // SAFETY: a C string, the hints, and an out pointer whose list is freed below.
++    let result = unsafe { libc::getaddrinfo(name.as_ptr(), std::ptr::null(), &hints, &mut found) };
++    if result != 0 {
++        return Err(io::Error::other(format!(
++            "failed to look up address information: getaddrinfo error {result}"
++        )));
++    }
++    let mut addrs = Vec::new();
++    let mut next = found;
++    while !next.is_null() {
++        // SAFETY: a node of the list getaddrinfo returned, whose address matches its family.
++        unsafe {
++            let info = &*next;
++            match info.ai_family {
++                libc::AF_INET => {
++                    let sin = &*(info.ai_addr as *const libc::sockaddr_in);
++                    let ip = std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
++                    addrs.push(SocketAddr::from((ip, 0)));
++                },
++                libc::AF_INET6 => {
++                    let sin6 = &*(info.ai_addr as *const libc::sockaddr_in6);
++                    let ip = std::net::Ipv6Addr::from(sin6.sin6_addr.s6_addr);
++                    addrs.push(SocketAddr::V6(std::net::SocketAddrV6::new(
++                        ip,
++                        0,
++                        sin6.sin6_flowinfo,
++                        sin6.sin6_scope_id,
++                    )));
++                },
++                _ => {},
++            }
++            next = info.ai_next;
++        }
++    }
++    // SAFETY: the list getaddrinfo returned, freed once.
++    unsafe { libc::freeaddrinfo(found) };
++    Ok(addrs.into_iter())
++}
++
+ #[derive(Clone)]
+ pub struct ServoHttpConnector {
+-    inner: HyperHttpConnector,
++    inner: HyperHttpConnector<AddrConfigResolver>,
+ }
+ 
+ impl ServoHttpConnector {
+     fn new() -> ServoHttpConnector {
+-        let mut inner = HyperHttpConnector::new();
++        let mut inner = HyperHttpConnector::new_with_resolver(AddrConfigResolver);
+         inner.enforce_http(false);
+         inner.set_happy_eyeballs_timeout(None);
+         inner.set_connect_timeout(Some(Duration::from_secs(pref!(network_connection_timeout))));
+-- 
+2.53.0
+

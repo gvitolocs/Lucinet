@@ -4,7 +4,7 @@
 # Public landing pages only: no login, no credentials, no trading, no playback needed.
 # `prev=1` in the note marks the 33 pages of the 2026-11-13 owner sweep (docs/missing/sites-owner-30.txt),
 # kept in their old order inside their category; the word after it is their old name.
-# `script=` names a non-Latin script the page exercises; a note is free text after that.
+# `script=` names a non-Latin script the page exercises (FONT-01); a note is free text after that.
 S001	search	https://www.google.com/search?q=rust	prev=1 google-search
 S002	search	https://www.bing.com/search?q=rust
 S003	search	https://duckduckgo.com/?q=rust
@@ -44,8 +44,8 @@ S036	shopping	https://www.amazon.com/	prev=1 amazon
 S037	shopping	https://www.ebay.com/	prev=1 ebay
 S038	shopping	https://www.cardmarket.com/en/Pokemon	prev=1 cardmarket
 S039	shopping	https://www.cardtrader.com/	prev=1 cardtrader
-S040	shopping	https://example-site.com/marketplace	prev=1 example-site-marketplace
-S041	shopping	https://example-site.com/	prev=1 example-site-home
+S040	shopping	https://pokoin.com/marketplace	prev=1 pokoin-marketplace
+S041	shopping	https://pokoin.com/	prev=1 pokoin-home
 S042	shopping	https://www.aliexpress.com/
 S043	shopping	https://www.etsy.com/
 S044	shopping	https://www.rakuten.co.jp/	script=cjk (ja)

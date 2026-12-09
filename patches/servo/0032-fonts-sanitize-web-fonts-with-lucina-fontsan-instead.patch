@@ -1,0 +1,160 @@
+From e8d07154b0981b38d3d3c4de3662218d8f6326ce Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Wed, 4 Nov 2026 18:31:34 +0000
+Subject: [PATCH 32/32] fonts: sanitize web fonts with lucina-fontsan instead
+ of fontsan (OTS)
+
+WOFF/WOFF2 decode in Rust (wuff), OTS accept/reject decisions, table whitelist, limits and output layout
+reproduced; checked against OTS itself on 41 samples (no disagreement) and 2.2M fuzzed inputs. fontsan
+and its C++ OTS and zlib build leave the dependency tree.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Cargo.lock                       | 48 ++++++++++++++++----------------
+ Cargo.toml                       |  1 -
+ components/fonts/Cargo.toml      |  3 +-
+ components/fonts/font_context.rs |  4 +--
+ 4 files changed, 28 insertions(+), 28 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index e9e289a29..56a4ce99c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2846,19 +2846,6 @@ dependencies = [
+  "tinyvec",
+ ]
+ 
+-[[package]]
+-name = "fontsan"
+-version = "0.7.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cff76797a10ce7f8439f6e0a5ed06783e26e60d97e28c8c1c623a608ca67cff9"
+-dependencies = [
+- "cc",
+- "glob",
+- "libc",
+- "libz-sys",
+- "wuff-capi",
+-]
+-
+ [[package]]
+ name = "foreign-types"
+ version = "0.5.0"
+@@ -5096,6 +5083,27 @@ dependencies = [
+  "imgref",
+ ]
+ 
++[[package]]
++name = "lucina-fontface"
++version = "0.1.0"
++dependencies = [
++ "lucina-ftcompat",
++ "read-fonts 0.46.0",
++ "skrifa 0.49.0",
++]
++
++[[package]]
++name = "lucina-fontsan"
++version = "0.1.0"
++dependencies = [
++ "read-fonts 0.46.0",
++ "wuff",
++]
++
++[[package]]
++name = "lucina-ftcompat"
++version = "0.1.0"
++
+ [[package]]
+ name = "mach2"
+ version = "0.7.0"
+@@ -8628,14 +8636,14 @@ dependencies = [
+  "dwrote",
+  "euclid",
+  "font-types 0.12.7",
+- "fontsan",
+- "freetype-sys",
+  "harfrust 0.15.0",
+  "icu_locale_core",
+  "icu_properties",
+  "itertools 0.15.0",
+  "libc",
+  "log",
++ "lucina-fontface",
++ "lucina-fontsan",
+  "malloc_size_of_derive",
+  "memmap2",
+  "num-traits",
+@@ -12758,15 +12766,7 @@ checksum = "200a7b806377b65f1ff9a985874332f15357c87e5dd7855f35f06dade95b8b3d"
+ dependencies = [
+  "brotli-decompressor",
+  "bytes",
+-]
+-
+-[[package]]
+-name = "wuff-capi"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d4dbb1eebaa6782421e6aeac4ab5f9f3b9c665eb2f8650073f5235408b3898e2"
+-dependencies = [
+- "wuff",
++ "flate2",
+ ]
+ 
+ [[package]]
+diff --git a/Cargo.toml b/Cargo.toml
+index b5c520dc7..f303a9f99 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -92,7 +92,6 @@ fft-convolver = "0.4"
+ flate2 = "1.1"
+ font-types = "0.12"
+ fontconfig_sys = { package = "yeslogic-fontconfig-sys", version = "6" }
+-fontsan = { version = "0.7", default-features = false, features = ["libz-sys", "wuff"] }
+ freetype-sys = "0.23"
+ fst = "0.4"
+ futures = { version = "0.3", default-features = false }
+diff --git a/components/fonts/Cargo.toml b/components/fonts/Cargo.toml
+index 7fd862fe9..7f8156ab5 100644
+--- a/components/fonts/Cargo.toml
++++ b/components/fonts/Cargo.toml
+@@ -29,12 +29,13 @@ content-security-policy = { workspace = true }
+ euclid = { workspace = true }
+ font-types = { workspace = true }
+ fonts_traits = { workspace = true }
+-fontsan = { workspace = true }
+ # FIXME (#34517): macOS only needs this when building servo without `--features media-gstreamer`
+ harfrust = "0.15"
+ icu_locale_core = { workspace = true }
+ icu_properties = { workspace = true, features = ["compiled_data"] }
+ itertools = { workspace = true }
++# WOFF/WOFF2 decoding and OTS's checks in Rust, instead of fontsan (OTS, C++).
++lucina-fontsan = { path = "/home/nez/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-fontsan" }
+ libc = { workspace = true }
+ log = { workspace = true }
+ malloc_size_of = { workspace = true }
+diff --git a/components/fonts/font_context.rs b/components/fonts/font_context.rs
+index fa3967916..bd409f53a 100644
+--- a/components/fonts/font_context.rs
++++ b/components/fonts/font_context.rs
+@@ -960,7 +960,7 @@ impl FontContext {
+         data: &[u8],
+         descriptors: CSSFontFaceDescriptors,
+     ) -> Option<(LowercaseFontFamilyName, FontTemplate)> {
+-        let mut bytes = fontsan::process(data)
++        let mut bytes = lucina_fontsan::process(data)
+             .inspect_err(|error| {
+                 debug!(
+                     "Sanitiser rejected FontFace font: family={} with {error:?}",
+@@ -1358,7 +1358,7 @@ impl RemoteWebFontDownloader {
+             font_data.len()
+         );
+ 
+-        let font_data = match fontsan::process(&font_data) {
++        let font_data = match lucina_fontsan::process(&font_data) {
+             Ok(bytes) => FontData::from_vec(bytes),
+             Err(error) => {
+                 debug!(
+-- 
+2.53.0
+

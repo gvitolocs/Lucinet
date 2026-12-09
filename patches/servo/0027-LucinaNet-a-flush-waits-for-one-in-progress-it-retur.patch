@@ -1,0 +1,59 @@
+From 03e591917c37fc76089ca9c36af2bc16d911ab12 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 18:53:28 +0000
+Subject: [PATCH 27/30] LucinaNet: a flush waits for one in progress (it
+ returned before the data was on disk)
+
+Found by the storage lane.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/lib.rs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+index f7a8ca668..6e79e121f 100644
+--- a/components/profile_store/lib.rs
++++ b/components/profile_store/lib.rs
+@@ -143,10 +143,14 @@ struct Inner {
+     dirty: AtomicBool,
+     /// Whether this store has a file (an in-memory one has nothing to flush).
+     on_disk: bool,
++    /// Held for the whole of a flush: a second flush waits for the first to be on disk instead of
++    /// finding `dirty` already cleared and returning early.
++    flushing: Mutex<()>,
+ }
+ 
+ impl Inner {
+     fn flush(&self) -> Result<(), StoreError> {
++        let _flushing = self.flushing.lock().unwrap_or_else(|e| e.into_inner());
+         if !self.dirty.swap(false, Ordering::AcqRel) {
+             return Ok(());
+         }
+@@ -192,6 +196,7 @@ impl Store {
+                 db,
+                 dirty: AtomicBool::new(false),
+                 on_disk: true,
++                flushing: Mutex::new(()),
+             }),
+             path: Some(path.to_owned()),
+         })
+@@ -208,6 +213,7 @@ impl Store {
+                 db,
+                 dirty: AtomicBool::new(false),
+                 on_disk: true,
++                flushing: Mutex::new(()),
+             }),
+             path: None,
+         })
+@@ -223,6 +229,7 @@ impl Store {
+                 db,
+                 dirty: AtomicBool::new(false),
+                 on_disk: false,
++                flushing: Mutex::new(()),
+             }),
+             path: None,
+         })
+-- 
+2.53.0
+

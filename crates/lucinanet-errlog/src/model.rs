@@ -68,7 +68,7 @@ impl Kind {
             Kind::ScriptException => "script error",
             Kind::MissingApi => "missing API",
             Kind::ResourceFailed => "failed request",
-            Kind::EnginePanic => "LucinaNet fault",
+            Kind::EnginePanic => "LucinaEngine fault",
             Kind::PageNeverLoaded => "page never loaded",
             Kind::Truncated => "cut off",
         }

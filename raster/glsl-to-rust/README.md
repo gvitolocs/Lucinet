@@ -162,7 +162,7 @@ sampler2D_impl, slot) -> sampler2D` (`lookup_isampler` for `isampler2D`). Sample
 All 77 programs build in raster/core (`crate::shaders`, `gl::load_shader`) with clippy `-D warnings`, against the
 `crate::ext` merged from raster-x (the `ext` feature gate of phase 2a is gone). Replayed through `raster/compare.sh`
 (one gltrace built with `SWGL_STRICT_FP=1`, `--backend cxx` against `--backend rust`, one thread), every frame of
-the example, bench, hn, github, bbc, wiki and example-site traces is identical. Per-draw hashes can still differ after a
+the example, bench, hn, github, bbc, wiki and pokoin traces is identical. Per-draw hashes can still differ after a
 delayed clear on a freshly allocated target: the readback does not resolve the clear, and the C++ buffer then holds
 whatever `realloc` returned where the Rust one is zeroed (rows nothing has drawn yet; never on screen).
 

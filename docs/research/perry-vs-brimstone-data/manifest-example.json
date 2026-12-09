@@ -1,0 +1,11 @@
+[
+  {
+    "file": "ext-00-s.js",
+    "url": "https://example.com/s.js",
+    "kind": "external",
+    "is_module": false,
+    "bytes": 1963,
+    "sha256": "535ef2c3425a9d1214bcd1a8d5430d904444135e48a4f113ba1e6f6e29925b0a",
+    "http_status": 200
+  }
+]

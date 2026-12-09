@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// MODEL, not the shipped code: how a video's pictures are handed to WebRender without a copy
+// MODEL, not the shipped code (D-011): how a video's pictures are handed to WebRender without a copy
 // (crates/lucinanet-media/src/surfaces.rs `pin`/`unpin`/`Surface::publish`, crates/lucinanet-servo/src/media_images.rs). The shipped
 // code is Arcs in a mutex-held registry and swgl textures pointed at their bytes; this mirrors its steps for one external image id.
 //

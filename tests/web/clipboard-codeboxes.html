@@ -1,0 +1,61 @@
+<!doctype html>
+<!--
+  CO-R238, the shape of Apple's two-factor step (LOG-ISSUES.md, bug 2): six one-character boxes, the first focused,
+  and a paste that has to spread its digits over them. A page like this takes no input at all when the engine gives
+  the field no paste event or gives it one with nothing in it, which is exactly what the owner saw on the Mac.
+  `tests/web/clipboard.sh`.
+
+  Logs a length and a match flag, never the code.
+-->
+<meta charset=utf-8>
+<title>clipboard codeboxes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 16px sans-serif; color: #111; }
+  #boxes { display: flex; gap: 10px; padding: 40px; }
+  #boxes input { width: 34px; height: 44px; font: 24px monospace; text-align: center; }
+  #seen { padding: 0 40px; }
+</style>
+<div id="boxes">
+  <input maxlength="1" inputmode="numeric">
+  <input maxlength="1" inputmode="numeric">
+  <input maxlength="1" inputmode="numeric">
+  <input maxlength="1" inputmode="numeric">
+  <input maxlength="1" inputmode="numeric">
+  <input maxlength="1" inputmode="numeric">
+</div>
+<pre id="seen">waiting</pre>
+<script>
+  // The code the driver plants on the pasteboard, handed here through the URL fragment (`#code=…`) so that
+  // `is_code` compares against the very text the test set, and the default is only for opening the file by hand.
+  const given = {};
+  for (const pair of location.hash.replace(/^#/, "").split("&")) {
+    const at = pair.indexOf("=");
+    if (at > 0) given[pair.slice(0, at)] = decodeURIComponent(pair.slice(at + 1));
+  }
+  const CODE = given.code || "481926";
+
+  const log = (line) => console.log("CLIP " + line);
+  const boxes = Array.from(document.querySelectorAll("#boxes input"));
+  const seen = document.getElementById("seen");
+  const filled = () => boxes.map((b) => b.value).join("");
+
+  // Apple's own behaviour: the paste is taken apart by hand and `preventDefault` keeps the field from also
+  // inserting the whole string into the box that had the caret.
+  boxes.forEach((box, at) => {
+    box.addEventListener("paste", (e) => {
+      const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+      e.preventDefault();
+      for (let k = 0; k < text.length && at + k < boxes.length; k += 1) boxes[at + k].value = text[k];
+      seen.textContent = "filled " + filled().length;
+      document.title = "filled " + filled().length;
+      log("paste trusted=" + (e.isTrusted ? 1 : 0) + " len=" + text.length +
+          " filled=" + filled().length + " is_code=" + (filled() === CODE ? 1 : 0));
+    });
+  });
+
+  log("start object=" + typeof navigator.clipboard);
+  window.addEventListener("load", () => {
+    boxes[0].focus();
+    log("focused is_first=" + (document.activeElement === boxes[0] ? 1 : 0));
+  });
+</script>

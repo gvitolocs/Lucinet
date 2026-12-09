@@ -53,6 +53,9 @@ pub const V: u16 = 47;
 pub const B: u16 = 48;
 pub const N: u16 = 49;
 pub const M: u16 = 50;
+/// The `,` key, which the macOS table needs: `key_stop_mac` names the comma character
+/// (`browserSets.ftl`'s `nav-stop-shortcut`), so Cmd+. stops a load.
+pub const COMMA: u16 = 51;
 pub const SPACE: u16 = 57;
 pub const F1: u16 = 59;
 pub const F2: u16 = 60;
@@ -136,6 +139,7 @@ pub(crate) fn name(key: u16) -> &'static str {
         B => "B",
         N => "N",
         M => "M",
+        COMMA => ",",
         SPACE => "Space",
         F1 => "F1",
         F2 => "F2",
@@ -182,9 +186,10 @@ mod tests {
     fn every_name_is_known_and_distinct() {
         // Codes the tables use, so a binding never labels itself "<unknown>".
         let used = [
-            T, W, E, R, K, J, L, D, F, G, H, O, P, S, U, Y, B, N, I, A, C, M, Q, V, X, Z, N1, N2, N3, N4, N5, N6, N7,
-            N8, N9, N0, MINUS, EQUAL, TAB, ESC, DELETE, F3, F4, F5, F11, F12, HOME, PAGE_UP, PAGE_DOWN, LEFT, RIGHT,
-            BRACKETLEFT, BRACKETRIGHT, KP_PLUS, KP_MINUS, KP_0, KP_1, KP_2, KP_3, KP_4, KP_5, KP_6, KP_7, KP_8, KP_9,
+            T, W, E, R, K, J, L, D, F, G, H, O, P, S, U, Y, B, N, I, A, C, M, Q, V, X, Z, COMMA, N1, N2, N3, N4, N5,
+            N6, N7, N8, N9, N0, MINUS, EQUAL, TAB, ESC, DELETE, F3, F4, F5, F11, F12, HOME, PAGE_UP, PAGE_DOWN, LEFT,
+            RIGHT, BRACKETLEFT, BRACKETRIGHT, KP_PLUS, KP_MINUS, KP_0, KP_1, KP_2, KP_3, KP_4, KP_5, KP_6, KP_7, KP_8,
+            KP_9,
         ];
         for key in used {
             assert_ne!(name(key), "<unknown>", "code {key}");
@@ -201,7 +206,7 @@ mod tests {
     }
 
     /// Every constant against the number `linux/input-event-codes.h` gives its `KEY_*` (checked against the header
-    /// on the build host, /usr/include/linux/input-event-codes.h, 2026-11-11). The values are written out here on purpose:
+    /// on nezopt, /usr/include/linux/input-event-codes.h, 2026-11-11). The values are written out here on purpose:
     /// reading the header at test time would make the test depend on the machine.
     #[test]
     fn every_code_is_the_kernels() {
@@ -250,6 +255,7 @@ mod tests {
             ("KEY_B", B, 48),
             ("KEY_N", N, 49),
             ("KEY_M", M, 50),
+            ("KEY_COMMA", COMMA, 51),
             ("KEY_SPACE", SPACE, 57),
             ("KEY_F1", F1, 59),
             ("KEY_F2", F2, 60),

@@ -54,7 +54,7 @@ if [ "$version" != "$pinned" ]; then
         echo "verus-pin: WARNING this is an experiment. What it proves is nothing about the pinned Verus." >&2
     else
         echo "verus-pin: REFUSED: $verus is version '$version', but $pin_file pins '$pinned'." >&2
-        echo "verus-pin: install the pinned release (fonts/tools/install-verus.sh <dir>) or point VERUS at it." >&2
+        echo "verus-pin: install the pinned release (LucinaOS tools/ci/install-verus.sh) or point VERUS at it." >&2
         echo "verus-pin: VERUS_ALLOW_ANY=1 runs it anyway, for experiments only." >&2
         exit 3
     fi

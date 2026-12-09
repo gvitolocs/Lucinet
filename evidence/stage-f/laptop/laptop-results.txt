@@ -1,0 +1,6 @@
+Laptop, gen 31, LucinaNet binary sha256 3c54d39c4850685d (main 32b1fe8 + this change, Servo lucinanet + 0035 + 0036).
+Wikipedia "Rust (programming language)", LUCINANET_IDLE_TEST=10, --render 1280x700, interleaved runs (laptop-idle3.sh):
+off-next3 (accessibility_enabled=false): 90 frames, Script#1 2995 ticks; again 88 frames, 3363
+gate, nobody reading:                     104 frames, 2959;               again 77 frames, 3139
+gate, with a reader (read after load):    first read 2689 ms (8192 nodes), 89 frames, 3496; again 4060 ms, 84 frames, 3528
+Earlier the same day, next3 with the tree always on (what Juno did): 75 frames, 7096 ticks.

@@ -3,8 +3,7 @@
 //!
 //! `score` reads `<out-dir>/<id>/` and writes `<out-dir>/results.tsv` (rules: see the library docs).
 //! `diff` prints what changed between two results files; with one file it compares against
-//! `<history>/latest/results.tsv` (history: `--history`, `$SWEEP_HISTORY`, or `$WORK_DIR/lucinanet/sweep-results`,
-//! `WORK_DIR` being a scratch directory and the temp dir its default).
+//! `<history>/latest/results.tsv` (history: `--history`, `$SWEEP_HISTORY`, or `~/scratch/lucinanet/sweep-results`).
 //! Exit status of `diff`: 1 when any page went loaded -> broken, 0 otherwise; 2 is an error.
 
 use std::fs;
@@ -63,7 +62,7 @@ fn main() {
         "diff" => {
             let history = option(&mut args, "--history")
                 .or_else(|| std::env::var("SWEEP_HISTORY").ok())
-                .unwrap_or_else(|| format!("{}/lucinanet/sweep-results", std::env::var("WORK_DIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string())));
+                .unwrap_or_else(|| format!("{}/scratch/lucinanet/sweep-results", std::env::var("HOME").unwrap_or_default()));
             let (old_path, new_path) = match args.len() {
                 1 => (Path::new(&history).join("latest").join("results.tsv"), PathBuf::from(&args[0])),
                 2 => (PathBuf::from(&args[0]), PathBuf::from(&args[1])),

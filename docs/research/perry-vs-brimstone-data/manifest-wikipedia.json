@@ -1,0 +1,56 @@
+[
+  {
+    "file": "inline-00.js",
+    "url": null,
+    "kind": "inline",
+    "is_module": false,
+    "bytes": 6288,
+    "sha256": "7cca1090baddfd66849cbc56778816ae6b95a956bc922594d51a7130dbddc95a",
+    "http_status": null
+  },
+  {
+    "file": "inline-01.js",
+    "url": null,
+    "kind": "inline",
+    "is_module": false,
+    "bytes": 255,
+    "sha256": "09bcb60c063071f0b1eaa7e3a70b7f04d8a1b3e5662caba19dd8b09654bb35dd",
+    "http_status": null
+  },
+  {
+    "file": "ext-02-load.php_lang_en_modules_startup_only_scripts_raw_1_skin_vec.js",
+    "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=startup&only=scripts&raw=1&skin=vector-2022",
+    "kind": "external",
+    "is_module": false,
+    "bytes": 71105,
+    "sha256": "39f641646e27f18a570a51c90288a63849ba956b8521532d7526e81c1051d9cf",
+    "http_status": 200
+  },
+  {
+    "file": "inline-03.js",
+    "url": null,
+    "kind": "inline",
+    "is_module": false,
+    "bytes": 6628,
+    "sha256": "6cb543e05d198dedfeaf1808b966a75acda3bd3693330669558865b465c29344",
+    "http_status": null
+  },
+  {
+    "file": "ext-rl-startup.js",
+    "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=startup&only=scripts&raw=1&skin=vector-2022",
+    "kind": "resourceloader",
+    "is_module": false,
+    "bytes": 71105,
+    "sha256": "39f641646e27f18a570a51c90288a63849ba956b8521532d7526e81c1051d9cf",
+    "http_status": 200
+  },
+  {
+    "file": "ext-rl-jquery-base.js",
+    "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=jquery%2Cmediawiki.base&skin=vector-2022",
+    "kind": "resourceloader",
+    "is_module": false,
+    "bytes": 53,
+    "sha256": "cfa626d2e85e6c98c7a7f2e1de7a19322e682796a2e83ad3a530e820f21123d2",
+    "http_status": 200
+  }
+]

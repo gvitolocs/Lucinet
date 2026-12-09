@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Build 46. Every one of these is a thing a person reads: the Finder's name, the menu bar's,
+     the About panel's copyright line and the permission prompts iOS draws. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>LucinaNet</string>
+	<key>CFBundleDisplayName</key>
+	<string>LucinaNet</string>
+	<key>CFBundleExecutable</key>
+	<string>lucinanet-bin</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.gvitolocs.lucinanet</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright 2026, rendered by Servo.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LucinaNet would like to use the camera.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LucinaNet would like to use your location.</string>
+</dict>
+</plist>

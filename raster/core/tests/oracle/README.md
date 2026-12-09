@@ -14,7 +14,7 @@ random bit patterns, and random values in the ranges shaders use ([0, 1], [-10, 
 `i32::MIN`/`MAX`, 0, ±1, byte and short limits and random bits. Conversions whose C++ result is undefined outside
 a range (float to `u8`) are tested inside it only.
 
-Command: `CC=clang CXX=clang++ cargo test --release` in `raster/core` (x86_64). For AArch64 see the end of this file.
+Run: `CC=clang CXX=clang++ cargo test --release` in `raster/core` (x86_64). For AArch64 see the end of this file.
 
 ## The bar: swgl with strict floats
 
@@ -22,7 +22,7 @@ The oracle is swgl compiled without fast-math and without FMA contraction (raste
 on x86_64 and AArch64 alike. The C++ then rounds every operation separately in glsl.h's source order, and so does
 the Rust: it never fuses a multiply into an add and never reorders a sum, on any target. The shipped swgl keeps
 `-ffast-math`; it is allowed to differ from the strict build, and does by up to 0.04% of the pixels of a whole
-frame (measured on example-site; identical on the paint page and Wikipedia). A difference between the Rust and the
+frame (measured on Pokoin; identical on the paint page and Wikipedia). A difference between the Rust and the
 strict build is a porting bug.
 
 ## Functions covered (156 checks, one per shim wrapper)
@@ -77,7 +77,7 @@ saturate like Rust's `as`. The approximations use the intrinsic glsl.h calls on 
 ## AArch64
 
 The oracle test builds for `aarch64-unknown-linux-musl`, with the shim cross-compiled by clang
-(`--target=aarch64-alpine-linux-musl`) against the Alpine sysroot in `<work-dir>/lucinanet/sysroot`, linked
+(`--target=aarch64-alpine-linux-musl`) against the Alpine sysroot in `/home/nez/scratch/lucinanet/sysroot`, linked
 statically with lld as `scripts/build-juno.sh` does:
 
 ```
@@ -85,7 +85,7 @@ W=<dir with cc/cxx wrappers: clang(++) --target=aarch64-alpine-linux-musl --sysr
 export CC_aarch64_unknown_linux_musl=$W/cc CXX_aarch64_unknown_linux_musl=$W/cxx AR_aarch64_unknown_linux_musl=<rust llvm-ar>
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=$W/cxx
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=no \
-  -C link-arg=-static -C link-arg=-lstdc++ -L $WORK_DIR/lucinanet/wrap/lib"
+  -C link-arg=-static -C link-arg=-lstdc++ -L /home/nez/scratch/lucinanet/wrap/lib"
 cargo test --release --no-run --target aarch64-unknown-linux-musl
 ```
 

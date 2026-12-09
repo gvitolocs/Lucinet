@@ -10,12 +10,12 @@
 # different list:  LUCINANET_FONT_DIRS=/usr/share/fonts:/snap/.../share/fonts scripts/glyph-check.sh <bin>
 #
 # Usage: scripts/glyph-check.sh <binary> [out-dir] [--verbose]
-#        default out-dir $WORK_DIR/lucinanet-glyph-check (set WORK_DIR to a scratch directory)
+#        default out-dir ~/scratch/lucinanet-glyph-check
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${1:?usage: scripts/glyph-check.sh <binary> [out-dir] [--verbose]}
 shift
-out=${WORK_DIR:-$(mktemp -d)}/lucinanet-glyph-check
+out=$HOME/scratch/lucinanet-glyph-check
 if [ -n "${1:-}" ] && [ "${1:0:1}" != "-" ]; then
   out=$1
   shift

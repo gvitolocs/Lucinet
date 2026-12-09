@@ -7,7 +7,7 @@ registrable domain is proved on - each with a crop of exactly its row (`-band.pn
 the row measured as it was drawn.
 
 The pictures are written by `crates/lucinanet-ui/src/shot.rs`, by the same `png` writer the existing `--render` shot path
-uses, from the same `Browser`. To redraw them: `scripts/onebar-shots.sh [directory]` (default `$WORK_DIR/lucinanet-one-bar/shots`),
+uses, from the same `Browser`. To redraw them: `scripts/onebar-shots.sh [directory]` (default `~/scratch/lucinanet-one-bar/shots`),
 then copy the set here. The test that writes them, `shot::acceptance::the_one_bar_pictures`, is `#[ignore]`d so a normal
 `cargo test -p lucinanet-ui` stays picture-free; it asserts while it writes, so a row that stops matching the design fails
 the script instead of quietly producing a plausible-looking PNG.

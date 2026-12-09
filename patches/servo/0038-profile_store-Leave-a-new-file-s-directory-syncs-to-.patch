@@ -1,0 +1,248 @@
+From 69d28afd6b1f42fdb4a8e4f460cb031de9c9251b Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 09:06:55 +0000
+Subject: [PATCH] profile_store: Leave a new file's directory syncs to the
+ flusher (LucinaNet)
+
+Store::open synced every directory up to the root inline when it created a
+file. The HTTP disk cache opens its store on the way to the first response,
+and each sync is a journal commit on Juno's /data, so a new profile held
+example.com's first byte for ~0.8 s (start to complete 0.3 s -> 1.1 s).
+
+The syncs now go to the background flusher, like the commits it makes
+durable: within FLUSH_DELAY, or at once by flush, write_durable and drop.
+A failed sync stays pending and is retried.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/lib.rs | 152 ++++++++++++++++++++++++--------
+ 1 file changed, 117 insertions(+), 35 deletions(-)
+
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+index e3348d48d..3224cd1f6 100644
+--- a/components/profile_store/lib.rs
++++ b/components/profile_store/lib.rs
+@@ -146,11 +146,25 @@ struct Inner {
+     /// Held for the whole of a flush: a second flush waits for the first to be on disk instead of
+     /// finding `dirty` already cleared and returning early.
+     flushing: Mutex<()>,
++    /// A file this store created whose name, and the names above it, are not durable yet: see
++    /// [`Store::open`]. Taken by the first flush that syncs them, put back if that fails.
++    new_name: Mutex<Option<PathBuf>>,
+ }
+ 
+ impl Inner {
++    fn new(db: Database, on_disk: bool, new_name: Option<PathBuf>) -> Inner {
++        Inner {
++            db,
++            dirty: AtomicBool::new(false),
++            on_disk,
++            flushing: Mutex::new(()),
++            new_name: Mutex::new(new_name),
++        }
++    }
++
+     fn flush(&self) -> Result<(), StoreError> {
+         let _flushing = self.flushing.lock().unwrap_or_else(|e| e.into_inner());
++        self.sync_new_name()?;
+         if !self.dirty.swap(false, Ordering::AcqRel) {
+             return Ok(());
+         }
+@@ -165,6 +179,30 @@ impl Inner {
+         }
+         result
+     }
++
++    /// Makes a new file's name durable, if it is not yet: every directory up to the root, deepest
++    /// first. Some were made just now, others by Servo or LucinaNet a moment before
++    /// (clientstorage/, webstorage/<origin>/, the profile itself), none of them synced. Only the
++    /// file's own directory must succeed; one higher up that cannot be opened is skipped.
++    fn sync_new_name(&self) -> Result<(), StoreError> {
++        let mut new_name = self.new_name.lock().unwrap_or_else(|e| e.into_inner());
++        let Some(path) = new_name.as_deref() else {
++            return Ok(());
++        };
++        let mut dir = path.parent();
++        let mut first = true;
++        while let Some(d) = dir {
++            match sync_dir(d) {
++                Ok(()) => {},
++                Err(error) if first => return Err(error),
++                Err(_) => {},
++            }
++            first = false;
++            dir = d.parent();
++        }
++        *new_name = None;
++        Ok(())
++    }
+ }
+ 
+ /// One redb file, or one in memory.
+@@ -191,35 +229,26 @@ impl Store {
+     /// each directory up to the root: POSIX promises a new name only then. Linux's ext4 happens to commit the name with
+     /// the file's own fsync; Juno's ext4 does not, and on QEMU power cuts every store created on
+     /// `/data` came back missing (LucinaOS `qemu-juno-disk.sh`, part `store`, 2026-11-04).
++    ///
++    /// Those syncs are the flusher's, like the commits it makes durable: within [`FLUSH_DELAY`],
++    /// or at once by [`Store::flush`] and [`Store::write_durable`]. Each is a journal commit on
++    /// Juno's `/data`, and the HTTP disk cache opens its store on the way to the first response,
++    /// so syncing them here held a new profile's first page (example.com 0.3 s to 1.1 s, 2026-11-05).
+     pub fn open(path: &Path) -> Result<Store, StoreError> {
+         if let Some(parent) = path.parent() {
+             std::fs::create_dir_all(parent)?;
+         }
+         let existed = path.exists();
+-        let db = Database::builder().set_cache_size(CACHE_BYTES).create(path)?;
++        let db = Database::builder()
++            .set_cache_size(CACHE_BYTES)
++            .create(path)?;
++        let new_name = (!existed).then(|| path.to_owned());
++        let inner = Arc::new(Inner::new(db, true, new_name));
+         if !existed {
+-            // Every directory up to the root, deepest first: some were made just now, others by Servo or LucinaNet
+-            // a moment before (clientstorage/, webstorage/<origin>/, the profile itself), none of them synced.
+-            // Only the file's own directory must succeed; one higher up that cannot be opened is skipped.
+-            let mut dir = path.parent();
+-            let mut first = true;
+-            while let Some(d) = dir {
+-                match sync_dir(d) {
+-                    Ok(()) => {},
+-                    Err(error) if first => return Err(error),
+-                    Err(_) => {},
+-                }
+-                first = false;
+-                dir = d.parent();
+-            }
++            flusher().wake(Arc::downgrade(&inner));
+         }
+         Ok(Store {
+-            inner: Arc::new(Inner {
+-                db,
+-                dirty: AtomicBool::new(false),
+-                on_disk: true,
+-                flushing: Mutex::new(()),
+-            }),
++            inner,
+             path: Some(path.to_owned()),
+         })
+     }
+@@ -231,12 +260,7 @@ impl Store {
+             .set_cache_size(CACHE_BYTES)
+             .create_with_backend(backend)?;
+         Ok(Store {
+-            inner: Arc::new(Inner {
+-                db,
+-                dirty: AtomicBool::new(false),
+-                on_disk: true,
+-                flushing: Mutex::new(()),
+-            }),
++            inner: Arc::new(Inner::new(db, true, None)),
+             path: None,
+         })
+     }
+@@ -247,12 +271,7 @@ impl Store {
+             .set_cache_size(CACHE_BYTES)
+             .create_with_backend(redb::backends::InMemoryBackend::new())?;
+         Ok(Store {
+-            inner: Arc::new(Inner {
+-                db,
+-                dirty: AtomicBool::new(false),
+-                on_disk: false,
+-                flushing: Mutex::new(()),
+-            }),
++            inner: Arc::new(Inner::new(db, false, None)),
+             path: None,
+         })
+     }
+@@ -300,6 +319,8 @@ impl Store {
+         txn.commit()?;
+         // A durable commit makes every earlier one durable too.
+         self.inner.dirty.store(false, Ordering::Release);
++        // And the file is found again only once its name is durable.
++        self.inner.sync_new_name()?;
+         Ok(value)
+     }
+ 
+@@ -372,7 +393,9 @@ impl Flusher {
+             std::thread::sleep(FLUSH_DELAY / 2);
+             let stores = std::mem::take(&mut *self.queue.lock().unwrap_or_else(|e| e.into_inner()));
+             for store in stores {
+-                let Some(store) = store.upgrade() else { continue };
++                let Some(store) = store.upgrade() else {
++                    continue;
++                };
+                 if let Err(error) = store.flush() {
+                     warn!("profile store: flush failed: {error}");
+                 }
+@@ -383,7 +406,66 @@ impl Flusher {
+ 
+ /// Makes the names in `dir` durable. An empty path is the current directory.
+ fn sync_dir(dir: &Path) -> Result<(), StoreError> {
+-    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
++    let dir = if dir.as_os_str().is_empty() {
++        Path::new(".")
++    } else {
++        dir
++    };
+     std::fs::File::open(dir)?.sync_all()?;
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn pending(store: &Store) -> bool {
++        store.inner.new_name.lock().unwrap().is_some()
++    }
++
++    #[test]
++    fn a_new_file_leaves_its_name_to_the_flusher() {
++        let dir = tempfile::tempdir().unwrap();
++        let path = dir.path().join("a/b/store.redb");
++        let store = Store::open(&path).unwrap();
++        assert!(pending(&store), "open synced the directories itself");
++        store.flush().unwrap();
++        assert!(!pending(&store));
++        drop(store);
++        // An existing file has nothing to sync.
++        let store = Store::open(&path).unwrap();
++        assert!(!pending(&store));
++    }
++
++    #[test]
++    fn a_durable_write_makes_the_name_durable_too() {
++        let dir = tempfile::tempdir().unwrap();
++        let store = Store::open(&dir.path().join("store.redb")).unwrap();
++        store.write_durable(|_| Ok(())).unwrap();
++        assert!(!pending(&store));
++    }
++
++    #[test]
++    fn the_flusher_syncs_a_new_name_without_a_write() {
++        let dir = tempfile::tempdir().unwrap();
++        let store = Store::open(&dir.path().join("store.redb")).unwrap();
++        let deadline = std::time::Instant::now() + FLUSH_DELAY * 3;
++        while pending(&store) {
++            assert!(
++                std::time::Instant::now() < deadline,
++                "no flush within 3 × FLUSH_DELAY"
++            );
++            std::thread::sleep(Duration::from_millis(20));
++        }
++    }
++
++    #[test]
++    fn a_missing_directory_fails_the_flush_and_stays_pending() {
++        let dir = tempfile::tempdir().unwrap();
++        let path = dir.path().join("sub/store.redb");
++        let store = Store::open(&path).unwrap();
++        *store.inner.new_name.lock().unwrap() = Some(dir.path().join("gone/store.redb"));
++        assert!(store.flush().is_err());
++        assert!(pending(&store));
++    }
++}
+-- 
+2.53.0
+

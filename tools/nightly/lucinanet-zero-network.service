@@ -1,0 +1,25 @@
+[Unit]
+Description=LucinaNet nightly: zero-network start test on pinned main (build + run)
+Documentation=file://%h/Projects/Lucina/LucinaNet/tests/zero-network/README.md
+Documentation=file://%h/Projects/Lucina/LucinaNet/tools/nightly/run-zero-network-nightly.sh
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TMPDIR=%h/scratch/tmp
+Environment=LUCINANET_NIGHTLY_REPO=%h/Projects/Lucina/LucinaNet
+ExecStart=%h/Projects/Lucina/LucinaNet/tools/nightly/run-zero-network-nightly.sh
+# A nightly, not an interactive job: a small CPU share, background IO, and a cap that cannot follow a
+# broken test off the reservation. The 90 min covers a ~10 min cold desktop build, the seeder build and
+# the ~2.5 min test, with room for bq queueing behind an occupied long class.
+CPUQuota=200%
+Nice=10
+CPUWeight=10
+IOWeight=10
+MemoryMax=8G
+TimeoutStartSec=90min
+# No sandboxing here, on purpose. PrivateTmp would hide /tmp/.X11-unix from run.sh's free-display probe
+# and its Xvfb socket; ProtectPtrace/PtraceAttach= would break "strace -f" on the engine child, which is
+# the observer; ProtectHome= would remove the cargo registry and scratch the build needs. Nothing here
+# needs network: run.sh allows loopback and AF_UNIX/AF_NETLINK, and the build runs offline in Docker.
+# No OnFailure= alert unit: a failed night already blocks release-check.sh, and the coordinator wires alerts.

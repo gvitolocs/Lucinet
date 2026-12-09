@@ -1,0 +1,30 @@
+# tests/name/servo-allowlist.txt — names that say "servo" and are not read by a person.
+#
+# One "<ERE> :: reason" per line. A pattern is tried against the string's content. Only a
+# pattern that spells [|] - the form "<path>[|]<content>" - is tried against the path too,
+# which is how an exception is pinned to one file. Pin the ones you can: an unanchored
+# crate name matches the PATH of every file under it, and would excuse any label written
+# there. Every entry needs a reason: the point of this file is the record, not the silence.
+#
+# What belongs here is an identifier the machine reads — a crate, a module, a path, a
+# feature key, a log line. What does NOT belong here is a sentence shown in the app.
+# See tests/name/README.md.
+
+# --- the crate, the repository and the paths built from them ---
+# Renaming a crate is its own change with its own plan (ios/LucinaNet/DESIGN.md:46 keeps
+# the old names "until a migration plan exists"); none of these strings reach the screen.
+lucinanet-servo :: crate and directory name, never drawn
+LucinaNet-servo :: the fork's repository name, used in build and pin checks
+github\.com/servo :: an upstream URL in a test fixture
+third_party/servo :: the fork's path inside an assembled tree
+
+# --- the engine's own name in one machine field ---
+# The AccessKit snapshot's Source::toolkit token: compared by lucina-ax beside `web: true`
+# (docs/accessibility-tree.md:55), an identifier in the class of a log target, and not
+# drawn. CO decides whether the token renames too; it is reported, not silently kept.
+^crates/lucinanet-ax/src/lib\.rs[|]servo$ :: the AX snapshot's Source::toolkit token
+
+# --- lines a developer reads in a terminal, in the same class as a log target ---
+^crates/lucinanet-ui/src/lib\.rs[|].*[Ss]ervo fork :: cargo test text about which rev the fork is pinned at
+^crates/lucinanet-ui/src/lib\.rs[|].*servo_fork :: cargo test names, echoed when a test skips
+^crates/lucinanet-servo/src/engine\.rs[|]servo built$ :: the phase() timing label on stderr, env-gated

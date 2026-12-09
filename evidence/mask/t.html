@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:20px;background:#fff;font:16px sans-serif}
+.i{width:48px;height:48px;display:inline-block;margin:8px;
+ mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 1 5.6 2.5 13 10l-7.4 7.5L7 19l9-9z'/%3E%3C/svg%3E");
+ mask-repeat:no-repeat;mask-position:center;mask-size:100%}
+.dark{background:#223;padding:8px;display:inline-block}
+.small{mask-size:16px 16px}
+.rep{mask-repeat:repeat;mask-size:16px 16px;width:96px}
+.none{mask-image:none}
+.alpha{background:rgba(255,0,0,.5)}
+.webkit{mask-image:none;-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='9'/%3E%3C/svg%3E")}
+.png{mask-size:48px 48px;mask-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGNkYGD4z8DAwMDEwMDAAAAJDQEC8zZyYwAAAABJRU5ErkJggg==);image-rendering:pixelated}
+</style>
+<div class=i style=background:#000></div><div class=i style=background:#36c></div><div class=dark><div class=i style=background:#fff></div></div>
+<div class="i small" style=background:#080></div><div class="i rep" style=background:#c0c></div><div class="i none" style=background:#fa0></div><div class="i alpha"></div><div class="i webkit" style=background:#0aa></div><div class="i png" style=background:#d00></div>
+<p>supports: <span id=s></span><script>s.textContent=CSS.supports('mask-image','none')</script>

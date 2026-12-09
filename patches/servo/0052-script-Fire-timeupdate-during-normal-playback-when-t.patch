@@ -1,0 +1,85 @@
+From 8244e253c517ce6b133e97009964eccbb4a2a16b Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 09:50:25 +0000
+Subject: [PATCH 3/4] script: Fire timeupdate during normal playback when there
+ are no text tracks
+
+time_marches_on returned before step 6 when the element had no TextTrackList yet (it is made
+when a page first reads textTracks) or no cues, so a page that never touched textTracks got
+one timeupdate for a whole playback. Step 6 now runs on those paths too.
+
+Found by LucinaNet media test pages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../html/embedded_content/htmlmediaelement.rs | 34 ++++++++++++-------
+ 1 file changed, 22 insertions(+), 12 deletions(-)
+
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index 5831fd1af..b2dbe1df4 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -619,6 +619,22 @@ impl HTMLMediaElement {
+     }
+ 
+     /// <https://html.spec.whatwg.org/multipage/#time-marches-on>
++    /// <https://html.spec.whatwg.org/multipage/#time-marches-on> step 6: if the time was reached
++    /// through the usual monotonic increase of the current playback position during normal
++    /// playback, and if the user agent has not fired a timeupdate event at the element in the past
++    /// 15 to 250ms and is not still running event handlers for such an event, then the user agent
++    /// must queue a media element task given the media element to fire an event named timeupdate
++    /// at the element.
++    fn timeupdate_during_playback(&self, playback_was_moved_monotonic_increase: bool) {
++        if playback_was_moved_monotonic_increase
++            && Instant::now() > self.next_timeupdate_event.get()
++        {
++            self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
++            self.next_timeupdate_event
++                .set(Instant::now() + Duration::from_millis(250));
++        }
++    }
++
+     fn time_marches_on(&self, cx: &mut JSContext, playback_was_moved: PlaybackPositionWasMoved) {
+         let playback_was_moved_monotonic_increase =
+             playback_was_moved == PlaybackPositionWasMoved::NormalPlayback;
+@@ -630,12 +646,16 @@ impl HTMLMediaElement {
+         // Step 2. Let other cues be a list of cues, initialized to contain
+         // all the cues of hidden and showing text tracks of the media element
+         // that are not present in current cues.
++        // Without a text track list (it is made when a page first asks for `textTracks`) or cues,
++        // steps 1-5 and 7 on have nothing to work on, but step 6 still fires timeupdate.
+         let Some(text_tracks_list) = self.text_tracks_list.get() else {
++            self.timeupdate_during_playback(playback_was_moved_monotonic_increase);
+             return;
+         };
+         let Some((current_cues, other_cues)) =
+             self.current_and_other_cues(cx.no_gc(), &text_tracks_list)
+         else {
++            self.timeupdate_during_playback(playback_was_moved_monotonic_increase);
+             return;
+         };
+         // Step 3. Let last time be the current playback position at the time
+@@ -681,18 +701,8 @@ impl HTMLMediaElement {
+                 vec![]
+             };
+ 
+-        // Step 6. If the time was reached through the usual monotonic increase of the current
+-        // playback position during normal playback, and if the user agent has not fired a
+-        // timeupdate event at the element in the past 15 to 250ms and is not still running event
+-        // handlers for such an event, then the user agent must queue a media element task given the
+-        // media element to fire an event named timeupdate at the element.
+-        if playback_was_moved_monotonic_increase
+-            && Instant::now() > self.next_timeupdate_event.get()
+-        {
+-            self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
+-            self.next_timeupdate_event
+-                .set(Instant::now() + Duration::from_millis(250));
+-        }
++        // Step 6.
++        self.timeupdate_during_playback(playback_was_moved_monotonic_increase);
+ 
+         // Step 7. If all of the cues in current cues have their text track cue active flag set,
+         // none of the cues in other cues have their text track cue active flag set,
+-- 
+2.53.0
+

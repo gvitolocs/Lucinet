@@ -1,0 +1,42 @@
+From eec588925974682645d45d63189e68f643122690 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 11:08:06 +0000
+Subject: [PATCH 4/4] script: A video frame of the same size is a new frame,
+ not a new display list
+
+MediaFrameRenderer puts a frame of unchanged size into the image the display list already
+shows (same key, UpdateImage). The element then damaged its node, which made layout build a
+new display list for every video frame (24 to 60 a second); on nezopt a display list costs
+about 8.6 ms (LucinaNet patch 0013's measurement). It now asks Paint for a frame instead. A
+change of size still takes the layout path (resize).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dom/html/embedded_content/htmlmediaelement.rs     | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index b2dbe1df4..6dbfc057a 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -3009,9 +3009,14 @@ impl HTMLMediaElement {
+             ) {
+                 self.queue_media_element_task_to_fire_event(atom!("resize"));
+             } else {
+-                // If the natural dimensions have not been changed, the node should be marked as
+-                // damaged to force a repaint with the new frame contents.
+-                self.upcast::<Node>().dirty(no_gc, NodeDamage::Other);
++                // LucinaNet: the natural dimensions have not changed, so the frame went into the image
++                // the display list already shows (`MediaFrameRenderer` updates it under the same key).
++                // A new frame from Paint is all it needs: damaging the node rebuilt the display list
++                // for every video frame, 24 to 60 a second.
++                let window = self.owner_window();
++                window
++                    .paint_api()
++                    .generate_frame(vec![window.webview_id().into()]);
+             }
+         }
+     }
+-- 
+2.53.0
+

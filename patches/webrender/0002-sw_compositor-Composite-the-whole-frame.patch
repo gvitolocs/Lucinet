@@ -1,0 +1,36 @@
+From 81da1b1e67526082dce8c19fe8cb37f07152898b Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 20:07:20 +0000
+Subject: [PATCH] sw_compositor: Composite the whole frame
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/compositor/sw_compositor.rs | 12 ++----------
+ 1 file changed, 2 insertions(+), 10 deletions(-)
+
+diff --git a/src/compositor/sw_compositor.rs b/src/compositor/sw_compositor.rs
+index 60a82f4..457bae8 100644
+--- a/src/compositor/sw_compositor.rs
++++ b/src/compositor/sw_compositor.rs
+@@ -1937,16 +1937,8 @@ impl Compositor for SwCompositor {
+ 
+         self.compositor.start_compositing(device, clear_color, dirty_rects, &opaque_rects);
+ 
+-        if let Some(dirty_rect) = dirty_rects
+-            .iter()
+-            .fold(DeviceIntRect::zero(), |acc, dirty_rect| acc.union(dirty_rect))
+-            .to_non_empty()
+-        {
+-            // Factor dirty rect into surface clip rects
+-            for &mut (_, _, ref mut clip_rect, _) in &mut self.frame_surfaces {
+-                *clip_rect = clip_rect.intersection(&dirty_rect).unwrap_or_default();
+-            }
+-        }
++        // LucinaNet: every surface composites in full. Servo clears the framebuffer before each
++        // frame, so what lay outside the dirty rectangle would be left blank.
+ 
+         self.occlude_surfaces();
+ 
+-- 
+2.53.0
+

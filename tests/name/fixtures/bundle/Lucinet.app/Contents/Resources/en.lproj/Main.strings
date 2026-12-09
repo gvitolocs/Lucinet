@@ -1,0 +1,4 @@
+/* Only values are read: a key is an identifier, and a comment is not shown to anyone. */
+"about.title" = "About Lucinet";
+"menu.about" = "About Lucinet\tLucinet 0.1";
+"prompt.allow" = "Allow Lucinet to use your location?";

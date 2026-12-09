@@ -1,0 +1,91 @@
+From 2dabbf464176932e4d0fa7ac0118a0d4187c30b9 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Sat, 7 Nov 2026 11:12:39 +0000
+Subject: [PATCH] script: MSE duration from the initialization segment, and
+ past it when media goes beyond
+
+The player parses an append synchronously, so when the initialization segment received algorithm
+ran its step 1 the segment's coded frames were buffered already, and the duration change
+algorithm refused the segment's duration as lower than the buffered media: the duration stayed
+NaN (WPT media-source config-change and changeType tests). Step 1 now sets it as the
+specification orders it, before the frames (0 from a fragmented MP4 counts as none, so +Infinity),
+and coded frame processing's last step extends the duration to the highest end time when media
+goes past it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/script/dom/media/mediasource.rs  | 21 ++++++++++++++++++++-
+ components/script/dom/media/sourcebuffer.rs |  9 ++++++++-
+ 2 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/components/script/dom/media/mediasource.rs b/components/script/dom/media/mediasource.rs
+index de7dd34fe..4d860123a 100644
+--- a/components/script/dom/media/mediasource.rs
++++ b/components/script/dom/media/mediasource.rs
+@@ -24,8 +24,8 @@ use crate::dom::bindings::codegen::Bindings::MediaSourceBinding::{
+     EndOfStreamError, MediaSourceMethods, ReadyState,
+ };
+ use crate::dom::bindings::error::{Error, ErrorResult, Fallible};
+-use crate::dom::bindings::num::Finite;
+ use crate::dom::bindings::inheritance::Castable;
++use crate::dom::bindings::num::Finite;
+ use crate::dom::bindings::refcounted::Trusted;
+ use crate::dom::bindings::reflector::DomGlobal;
+ use crate::dom::bindings::root::{Dom, DomRoot, MutNullableDom};
+@@ -231,6 +231,25 @@ impl MediaSource {
+             .fold(0., f64::max)
+     }
+ 
++    /// The initialization segment received algorithm's step 1. In the specification it runs before
++    /// the segment's coded frames exist; here the player has parsed them already, so this does not
++    /// compare the new duration with the buffered media as the duration change algorithm would.
++    pub(crate) fn set_duration_from_initialization_segment(&self, new_duration: f64) {
++        self.duration.set(new_duration);
++        self.with_player(|player| player.mse_set_duration(new_duration));
++    }
++
++    /// Coded frame processing, its last step: if the media segment contains data beyond the current
++    /// duration, run the duration change algorithm with new duration set to the maximum of the
++    /// current duration and the group end timestamp (the highest end time buffered).
++    pub(crate) fn extend_duration_to_buffered_media(&self) {
++        let duration = self.duration.get();
++        let highest_end_time = self.highest_end_time();
++        if !duration.is_nan() && highest_end_time > duration {
++            let _ = self.duration_change(highest_end_time);
++        }
++    }
++
+     /// <https://www.w3.org/TR/media-source-2/#duration-change-algorithm>
+     pub(crate) fn duration_change(&self, new_duration: f64) -> ErrorResult {
+         // Step 1. If the current value of duration is equal to new duration, then return.
+diff --git a/components/script/dom/media/sourcebuffer.rs b/components/script/dom/media/sourcebuffer.rs
+index f40dec4b6..a75a85864 100644
+--- a/components/script/dom/media/sourcebuffer.rs
++++ b/components/script/dom/media/sourcebuffer.rs
+@@ -231,6 +231,8 @@ impl SourceBuffer {
+                         return;
+                     }
+                 }
++                // Coded frames past the duration extend it (coded frame processing, last step).
++                parent.extend_duration_to_buffered_media();
+                 if aborted {
+                     return;
+                 }
+@@ -264,8 +266,13 @@ impl SourceBuffer {
+         // segment contains a duration: Run the duration change algorithm with new duration set to
+         // the duration in the initialization segment. Otherwise: Run the duration change algorithm
+         // with new duration set to positive Infinity.
++        // A fragmented MP4 says 0 when it does not know: that is no duration.
+         if parent.Duration().is_nan() {
+-            let _ = parent.duration_change(init_duration.unwrap_or(f64::INFINITY));
++            parent.set_duration_from_initialization_segment(
++                init_duration
++                    .filter(|duration| *duration > 0.)
++                    .unwrap_or(f64::INFINITY),
++            );
+         }
+ 
+         // Step 2. If the initialization segment has no audio, video, or text tracks, then run the
+-- 
+2.53.0
+

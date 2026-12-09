@@ -546,7 +546,7 @@ mod tests {
     #[test]
     fn other_schemes_are_kept() {
         for (url, text) in [
-            ("file:///home/user/notes.md", "file:///home/user/notes.md"),
+            ("file:///home/nez/notes.md", "file:///home/nez/notes.md"),
             (
                 "ftp://ftp.example.com/pub/readme.txt",
                 "ftp://ftp.example.com/pub/readme.txt",
@@ -575,7 +575,7 @@ mod tests {
             unfocused_display("blob:https://example.com/5c6a", Some("example.com"), 60).domain,
             None
         );
-        let narrow = unfocused_display("file:///home/user/notes.md", None, 12);
+        let narrow = unfocused_display("file:///home/nez/notes.md", None, 12);
         assert_eq!(narrow.text, "file:///hom\u{2026}");
     }
 

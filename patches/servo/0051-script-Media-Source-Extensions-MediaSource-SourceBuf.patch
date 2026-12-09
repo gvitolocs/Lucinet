@@ -1,0 +1,2052 @@
+From 0eca2e861ae9869729b853b787c5ada795787ec2 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 12:13:31 +0000
+Subject: [PATCH 2/4] script: Media Source Extensions (MediaSource,
+ SourceBuffer, SourceBufferList)
+
+The W3C Media Source Extensions DOM on Window: MediaSource (readyState, duration and the
+duration change algorithm, sourceBuffers, activeSourceBuffers, addSourceBuffer,
+removeSourceBuffer, endOfStream, live seekable range, isTypeSupported), SourceBuffer (mode,
+updating, buffered, timestampOffset, append window, appendBuffer with prepare append, abort,
+remove, changeType, and their events), SourceBufferList, URL.createObjectURL(MediaSource) and
+attaching to and detaching from a media element. The byte stream parsers and track buffers are
+the media backend's, through the Player mse_* methods; with a backend that refuses them
+(GStreamer, OHOS, dummy) attaching fails cleanly and isTypeSupported answers false.
+
+Written by LucinaNet's deep lane (Claude CLI, Opus 5.5) from the spec, compile fixes and review
+by the lucinanet-media session. Plays in LucinaNet (tests/media/mse.html: two SourceBuffers as
+YouTube appends, seek, endOfStream; one muxed buffer).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../html/embedded_content/htmlmediaelement.rs | 162 +++-
+ components/script/dom/media/mediasource.rs    | 584 ++++++++++++++
+ components/script/dom/media/mod.rs            |   3 +
+ components/script/dom/media/sourcebuffer.rs   | 723 ++++++++++++++++++
+ .../script/dom/media/sourcebufferlist.rs      |  98 +++
+ components/script/dom/url/url.rs              |  35 +-
+ components/script/dom/window/window.rs        |  39 +-
+ .../script_bindings/codegen/Bindings.conf     |   8 +
+ .../webidls/MediaSource.webidl                |  45 ++
+ .../webidls/SourceBuffer.webidl               |  36 +
+ .../webidls/SourceBufferList.webidl           |  17 +
+ components/script_bindings/webidls/URL.webidl |   3 +-
+ 12 files changed, 1737 insertions(+), 16 deletions(-)
+ create mode 100644 components/script/dom/media/mediasource.rs
+ create mode 100644 components/script/dom/media/sourcebuffer.rs
+ create mode 100644 components/script/dom/media/sourcebufferlist.rs
+ create mode 100644 components/script_bindings/webidls/MediaSource.webidl
+ create mode 100644 components/script_bindings/webidls/SourceBuffer.webidl
+ create mode 100644 components/script_bindings/webidls/SourceBufferList.webidl
+
+diff --git a/components/script/dom/html/embedded_content/htmlmediaelement.rs b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+index 3008c3829..5831fd1af 100644
+--- a/components/script/dom/html/embedded_content/htmlmediaelement.rs
++++ b/components/script/dom/html/embedded_content/htmlmediaelement.rs
+@@ -33,6 +33,7 @@ use script_bindings::weakref::WeakRef;
+ use servo_base::generic_channel::{self};
+ use servo_config::pref;
+ use servo_media::player::audio::AudioRenderer;
++use servo_media::player::mse::MseError;
+ use servo_media::player::video::{VideoFrame, VideoFrameRenderer};
+ use servo_media::player::{PlaybackState, Player, PlayerError, PlayerEvent, SeekLock, StreamType};
+ use servo_media::{ClientContextId, ServoMedia, SupportsMediaType};
+@@ -49,6 +50,7 @@ use crate::dom::bindings::codegen::Bindings::HTMLMediaElementBinding::{
+ };
+ use crate::dom::bindings::codegen::Bindings::MediaErrorBinding::MediaErrorConstants::*;
+ use crate::dom::bindings::codegen::Bindings::MediaErrorBinding::MediaErrorMethods;
++use crate::dom::bindings::codegen::Bindings::MediaSourceBinding;
+ use crate::dom::bindings::codegen::Bindings::NavigatorBinding::Navigator_Binding::NavigatorMethods;
+ use crate::dom::bindings::codegen::Bindings::NodeBinding::Node_Binding::NodeMethods;
+ use crate::dom::bindings::codegen::Bindings::TextTrackBinding::{
+@@ -58,7 +60,7 @@ use crate::dom::bindings::codegen::Bindings::TextTrackCueBinding::TextTrackCueMe
+ use crate::dom::bindings::codegen::Bindings::URLBinding::URLMethods;
+ use crate::dom::bindings::codegen::Bindings::WindowBinding::Window_Binding::WindowMethods;
+ use crate::dom::bindings::codegen::UnionTypes::{
+-    MediaStreamOrBlob, VideoTrackOrAudioTrackOrTextTrack,
++    BlobOrMediaSource, MediaStreamOrBlob, VideoTrackOrAudioTrackOrTextTrack,
+ };
+ use crate::dom::bindings::error::{Error, ErrorResult, Fallible};
+ use crate::dom::bindings::inheritance::Castable;
+@@ -86,6 +88,7 @@ use crate::dom::html::htmlvideoelement::HTMLVideoElement;
+ use crate::dom::mediaerror::MediaError;
+ use crate::dom::mediafragmentparser::MediaFragmentParser;
+ use crate::dom::medialist::MediaList;
++use crate::dom::mediasource::MediaSource;
+ use crate::dom::mediastream::MediaStream;
+ use crate::dom::node::virtualmethods::VirtualMethods;
+ use crate::dom::node::{Node, NodeDamage, NodeTraits, UnbindContext};
+@@ -287,6 +290,10 @@ pub(crate) struct HTMLMediaElement {
+     /// <https://html.spec.whatwg.org/multipage/#list-of-newly-introduced-cues>
+     newly_introduced_cues: DomRefCell<Vec<Dom<TextTrackCue>>>,
+     shadow_tree: DomRefCell<Option<ShadowTree>>,
++    /// <https://www.w3.org/TR/media-source-2/#mediasource-attach>
++    ///
++    /// The MediaSource attached to this element through its object URL, if any.
++    media_source: MutNullableDom<MediaSource>,
+ }
+ 
+ /// <https://html.spec.whatwg.org/multipage/#dom-media-networkstate>
+@@ -456,6 +463,7 @@ impl HTMLMediaElement {
+             position_when_time_marches_on_ran: Default::default(),
+             newly_introduced_cues: Default::default(),
+             shadow_tree: Default::default(),
++            media_source: Default::default(),
+         }
+     }
+ 
+@@ -1553,6 +1561,17 @@ impl HTMLMediaElement {
+     }
+ 
+     fn fetch_request(&self, cx: &JSContext, offset: Option<u64>, seek_lock: Option<SeekLock>) {
++        // <https://www.w3.org/TR/media-source-2/#mediasource-attach>
++        // "References to HTTP in the resource fetch algorithm and the media data processing steps
++        // list shall not apply because the HTMLMediaElement does not fetch media data via HTTP when
++        // a MediaSource is attached." The player seeks in its own track buffers.
++        if self.media_source.get().is_some() {
++            if let Some(seek_lock) = seek_lock {
++                seek_lock.unlock(/* successful seek */ true);
++            }
++            return;
++        }
++
+         if self.resource_url.borrow().is_none() && self.blob_url.borrow().is_none() {
+             error!("Missing request url");
+             if let Some(seek_lock) = seek_lock {
+@@ -1641,6 +1660,13 @@ impl HTMLMediaElement {
+ 
+     /// <https://html.spec.whatwg.org/multipage/#concept-media-load-resource>
+     fn resource_fetch_algorithm(&self, cx: &JSContext, resource: Resource) {
++        // A MediaSource still attached from a failed candidate (the next source child is tried
++        // without the load algorithm) is detached before this element loads something else.
++        // <https://www.w3.org/TR/media-source-2/#mediasource-detach>
++        if let Some(media_source) = self.media_source.take() {
++            media_source.detach();
++        }
++
+         if let Err(e) = self.create_media_player(&resource) {
+             error!("Create media player error {:?}", e);
+             self.resource_selection_algorithm_failure_steps(cx);
+@@ -1655,6 +1681,13 @@ impl HTMLMediaElement {
+         // FIXME(nox): Remove all media-resource-specific text tracks.
+ 
+         // Step 5. Run the appropriate steps from the following list:
++        if let Resource::Url(ref url) = resource
++            && let Some(media_source) = self.media_source_for_url(url)
++        {
++            self.attach_media_source(cx, &media_source);
++            return;
++        }
++
+         match resource {
+             Resource::Url(url) => {
+                 // Step 5.remote.1. Optionally, run the following substeps. This is the expected
+@@ -1707,7 +1740,10 @@ impl HTMLMediaElement {
+                 if let Some(ref src_object) = *self.src_object.borrow() {
+                     match src_object {
+                         SrcObject::Blob(blob) => {
+-                            let blob_url = URL::CreateObjectURL(&self.global(), blob);
++                            let blob_url = URL::CreateObjectURL(
++                                &self.global(),
++                                BlobOrMediaSource::Blob(DomRoot::from_ref(blob)),
++                            );
+                             *self.blob_url.borrow_mut() =
+                                 Some(ServoUrl::parse(&blob_url.str()).expect("infallible"));
+                             self.fetch_request(cx, None, None);
+@@ -1735,6 +1771,76 @@ impl HTMLMediaElement {
+         }
+     }
+ 
++    /// The MediaSource `url` is an object URL of, in this element's window.
++    fn media_source_for_url(&self, url: &ServoUrl) -> Option<DomRoot<MediaSource>> {
++        let window = self.owner_window();
++        window.media_source_for_url(url).or_else(|| {
++            // A fragment does not change which object a blob URL stands for.
++            let mut without_fragment = url.clone();
++            without_fragment.set_fragment(None);
++            window.media_source_for_url(&without_fragment)
++        })
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#mediasource-attach>
++    ///
++    /// "If the resource fetch algorithm was invoked with a media provider object that is a
++    /// MediaSource object or a URL record whose object is a MediaSource object, then let mode be
++    /// local, skip the first step in the resource fetch algorithm (which may otherwise set
++    /// networkState to NETWORK_IDLE), and add the steps and clarifications below to the "Otherwise
++    /// (mode is local)" section of the resource fetch algorithm."
++    fn attach_media_source(&self, cx: &JSContext, media_source: &MediaSource) {
++        // => "If readyState is NOT set to "closed"": Run the "If the media data cannot be fetched
++        // at all, due to network errors, causing the user agent to give up trying to fetch the
++        // resource" steps of the resource fetch algorithm's media data processing steps list.
++        if media_source.ready_state() != MediaSourceBinding::ReadyState::Closed {
++            self.media_data_processing_failure_steps(cx);
++            return;
++        }
++
++        // => "Otherwise": the player takes its media from the MediaSource; one without Media Source
++        // Extensions refuses, and the element runs the dedicated media source failure steps.
++        let attached = self
++            .player
++            .borrow()
++            .as_ref()
++            .ok_or(MseError::NoMse)
++            .and_then(|player| {
++                player
++                    .lock()
++                    .map_err(|_| MseError::NoMse)
++                    .and_then(|player| player.mse_attach())
++            });
++        if let Err(error) = attached {
++            warn!("Could not attach the MediaSource: {error:?}");
++            self.media_data_processing_failure_steps(cx);
++            return;
++        }
++        self.media_source.set(Some(media_source));
++
++        // Step 1. Set the media element's delaying-the-load-event-flag to false.
++        let this = Trusted::new(self);
++        let generation_id = self.generation_id.get();
++        self.owner_global()
++            .task_manager()
++            .media_element_task_source()
++            .queue(task!(media_source_stop_delaying_load_event: move |cx| {
++                let this = this.root();
++                if generation_id != this.generation_id.get() {
++                    return;
++                }
++                this.delay_load_event(cx, false);
++            }));
++
++        // Step 2. Set the readyState attribute to "open".
++        // Step 3. Queue a task to fire an event named sourceopen at the MediaSource.
++        media_source.attach(self);
++
++        // Step 4. Continue the resource fetch algorithm by running the remaining "Otherwise (mode
++        // is local)" steps. The media data comes from appendBuffer(); the networkState stays
++        // NETWORK_LOADING, and nothing is fetched over HTTP.
++    }
++
+     /// Queues a task to run the [dedicated media source failure steps][steps].
+     ///
+     /// [steps]: https://html.spec.whatwg.org/multipage/#dedicated-media-source-failure-steps
+@@ -1793,7 +1899,7 @@ impl HTMLMediaElement {
+             }));
+     }
+ 
+-    fn in_error_state(&self) -> bool {
++    pub(crate) fn in_error_state(&self) -> bool {
+         self.error.get().is_some()
+     }
+ 
+@@ -1884,8 +1990,12 @@ impl HTMLMediaElement {
+                 current_fetch_context.cancel(CancelReason::Abort);
+             }
+ 
+-            // TODO Step 7.3. If the media element's assigned media provider object is a MediaSource
++            // Step 7.3. If the media element's assigned media provider object is a MediaSource
+             // object, then detach it.
++            // <https://www.w3.org/TR/media-source-2/#mediasource-detach>
++            if let Some(media_source) = self.media_source.take() {
++                media_source.detach();
++            }
+ 
+             // Step 7.4. Forget the media element's media-resource-specific tracks.
+             self.AudioTracks(cx).clear();
+@@ -2249,6 +2359,50 @@ impl HTMLMediaElement {
+         self.upcast::<Node>().dirty(no_gc, NodeDamage::Other);
+     }
+ 
++    /// The player for the current media resource, if any.
++    pub(crate) fn player(&self) -> Option<Arc<Mutex<dyn Player>>> {
++        self.player.borrow().clone()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#end-of-stream-algorithm>
++    /// => "If error is set to "network"" / "If error is set to "decode""
++    ///
++    /// Queued, so that endOfStream() returns before the element's error event fires, as in
++    /// Chromium.
++    pub(crate) fn media_source_end_of_stream_error(&self, decode: bool) {
++        let this = Trusted::new(self);
++        let generation_id = self.generation_id.get();
++        self.owner_global()
++            .task_manager()
++            .media_element_task_source()
++            .queue(task!(media_source_end_of_stream_error: move |cx| {
++                let this = this.root();
++                if generation_id != this.generation_id.get() {
++                    return;
++                }
++
++                if this.ready_state.get() == ReadyState::HaveNothing {
++                    // => "If the HTMLMediaElement.readyState attribute equals HAVE_NOTHING": run
++                    // the "If the media data cannot be fetched at all, due to network errors,
++                    // causing the user agent to give up trying to fetch the resource" ("network")
++                    // or the "If the media data can be fetched but is found by inspection to be in
++                    // an unsupported format, or can otherwise not be rendered at all"
++                    // ("decode") steps of the resource fetch algorithm's media data processing
++                    // steps list.
++                    this.media_data_processing_failure_steps(cx);
++                } else {
++                    // => "If the HTMLMediaElement.readyState attribute is greater than
++                    // HAVE_NOTHING": run the "If the connection is interrupted after some media
++                    // data has been received, causing the user agent to give up trying to fetch the
++                    // resource" ("network") or the "If the media data is corrupted"
++                    // ("decode") steps of the resource fetch algorithm's media data processing
++                    // steps list.
++                    let error = if decode { MEDIA_ERR_DECODE } else { MEDIA_ERR_NETWORK };
++                    this.media_data_processing_fatal_steps(cx, error);
++                }
++            }));
++    }
++
+     fn player_id(&self) -> Option<usize> {
+         self.player
+             .borrow()
+diff --git a/components/script/dom/media/mediasource.rs b/components/script/dom/media/mediasource.rs
+new file mode 100644
+index 000000000..de7dd34fe
+--- /dev/null
++++ b/components/script/dom/media/mediasource.rs
+@@ -0,0 +1,584 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! <https://www.w3.org/TR/media-source-2/#mediasource>
++//!
++//! The DOM side of Media Source Extensions: the specification's state, checks, events and task
++//! queueing. The byte stream parsers and the track buffers are the player's
++//! (`servo_media::player::mse`), reached through the media element this MediaSource is attached to.
++
++use std::cell::Cell;
++use std::sync::{Arc, Mutex};
++
++use dom_struct::dom_struct;
++use js::context::JSContext;
++use js::rust::HandleObject;
++use script_bindings::reflector::reflect_dom_object_with_proto;
++use servo_media::player::Player;
++use servo_media::player::mse::MseError;
++use servo_media::{ServoMedia, SupportsMediaType};
++use stylo_atoms::Atom;
++
++use crate::dom::bindings::codegen::Bindings::MediaSourceBinding::{
++    EndOfStreamError, MediaSourceMethods, ReadyState,
++};
++use crate::dom::bindings::error::{Error, ErrorResult, Fallible};
++use crate::dom::bindings::num::Finite;
++use crate::dom::bindings::inheritance::Castable;
++use crate::dom::bindings::refcounted::Trusted;
++use crate::dom::bindings::reflector::DomGlobal;
++use crate::dom::bindings::root::{Dom, DomRoot, MutNullableDom};
++use crate::dom::bindings::str::DOMString;
++use crate::dom::eventtarget::EventTarget;
++use crate::dom::html::htmlmediaelement::HTMLMediaElement;
++use crate::dom::media::sourcebuffer::SourceBuffer;
++use crate::dom::media::sourcebufferlist::SourceBufferList;
++use crate::dom::window::Window;
++
++/// Chromium accepts one audio and one video SourceBuffer plus one more; a fourth is a
++/// QuotaExceededError.
++const MAX_SOURCE_BUFFERS: usize = 3;
++
++/// Queues a task to fire a simple event named `name` at `target`. MSE leaves the task source open;
++/// the media element task source keeps these events ordered with the element's own.
++pub(crate) fn queue_mse_event(target: &EventTarget, name: &'static str) {
++    let target_ = Trusted::new(target);
++    target
++        .global()
++        .task_manager()
++        .media_element_task_source()
++        .queue(task!(mse_event: move |cx| {
++            target_.root().fire_event(cx, Atom::from(name));
++        }));
++}
++
++/// The container types this implementation's byte stream formats cover: ISO BMFF and WebM.
++fn is_mse_container(mime: &str) -> bool {
++    let essence = mime
++        .split(';')
++        .next()
++        .unwrap_or("")
++        .trim()
++        .to_ascii_lowercase();
++    matches!(
++        essence.as_str(),
++        "video/mp4" | "audio/mp4" | "video/webm" | "audio/webm"
++    )
++}
++
++/// <https://www.w3.org/TR/media-source-2/#dom-mediasource-istypesupported>
++pub(crate) fn is_type_supported(mime: &str) -> bool {
++    // Step 1. If type is an empty string, then return false.
++    // Step 2. If type does not contain a valid MIME type string, then return false.
++    // Step 3-4. If type contains a media type or media subtype that the MediaSource does not
++    // support, or a codec the MediaSource does not support, then return false.
++    // Step 5. Return true.
++    !mime.trim().is_empty()
++        && is_mse_container(mime)
++        && ServoMedia::get().can_play_type(mime) != SupportsMediaType::No
++}
++
++#[dom_struct]
++pub(crate) struct MediaSource {
++    eventtarget: EventTarget,
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-readystate>
++    ready_state: Cell<ReadyState>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-duration>
++    duration: Cell<f64>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-sourcebuffers>
++    source_buffers: Dom<SourceBufferList>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-activesourcebuffers>
++    active_source_buffers: Dom<SourceBufferList>,
++    /// The media element this MediaSource is attached to, while it is.
++    media_element: MutNullableDom<HTMLMediaElement>,
++    /// <https://www.w3.org/TR/media-source-2/#dfn-live-seekable-range>
++    ///
++    /// Kept, but the media element's `seekable` does not use it yet.
++    /// Start and end of the live seekable range; NaN when there is none.
++    live_seekable_start: Cell<f64>,
++    live_seekable_end: Cell<f64>,
++}
++
++impl MediaSource {
++    fn new_inherited(
++        source_buffers: &SourceBufferList,
++        active_source_buffers: &SourceBufferList,
++    ) -> MediaSource {
++        MediaSource {
++            eventtarget: EventTarget::new_inherited(),
++            ready_state: Cell::new(ReadyState::Closed),
++            duration: Cell::new(f64::NAN),
++            source_buffers: Dom::from_ref(source_buffers),
++            active_source_buffers: Dom::from_ref(active_source_buffers),
++            media_element: Default::default(),
++            live_seekable_start: Cell::new(f64::NAN),
++            live_seekable_end: Cell::new(f64::NAN),
++        }
++    }
++
++    fn new_with_proto(
++        cx: &mut JSContext,
++        window: &Window,
++        proto: Option<HandleObject>,
++    ) -> DomRoot<MediaSource> {
++        let source_buffers = SourceBufferList::new(cx, window);
++        let active_source_buffers = SourceBufferList::new(cx, window);
++        reflect_dom_object_with_proto(
++            cx,
++            Box::new(MediaSource::new_inherited(
++                &source_buffers,
++                &active_source_buffers,
++            )),
++            window,
++            proto,
++        )
++    }
++
++    pub(crate) fn ready_state(&self) -> ReadyState {
++        self.ready_state.get()
++    }
++
++    pub(crate) fn media_element(&self) -> Option<DomRoot<HTMLMediaElement>> {
++        self.media_element.get()
++    }
++
++    /// The player of the attached media element.
++    fn player(&self) -> Option<Arc<Mutex<dyn Player>>> {
++        self.media_element.get()?.player()
++    }
++
++    /// Runs `f` on the attached media element's player; `None` when there is none.
++    pub(crate) fn with_player<R>(&self, f: impl FnOnce(&dyn Player) -> R) -> Option<R> {
++        let player = self.player()?;
++        let guard = player.lock().ok()?;
++        Some(f(&*guard))
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#mediasource-attach>
++    ///
++    /// The steps for a MediaSource whose readyState is "closed", once the element's player took it
++    /// (`Player::mse_attach`); the element runs step 1 and the rest of the resource fetch
++    /// algorithm.
++    pub(crate) fn attach(&self, element: &HTMLMediaElement) {
++        self.media_element.set(Some(element));
++
++        // Step 2. Set the readyState attribute to "open".
++        self.ready_state.set(ReadyState::Open);
++
++        // Step 3. Queue a task to fire an event named sourceopen at the MediaSource.
++        queue_mse_event(self.upcast(), "sourceopen");
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#mediasource-detach>
++    pub(crate) fn detach(&self) {
++        // Step 1. Set the readyState attribute to "closed".
++        self.ready_state.set(ReadyState::Closed);
++
++        // Step 2. Update duration to NaN.
++        self.duration.set(f64::NAN);
++
++        // Step 3. Remove all the SourceBuffer objects from activeSourceBuffers.
++        self.active_source_buffers.clear();
++
++        // Step 4. Queue a task to fire an event named removesourcebuffer at activeSourceBuffers.
++        queue_mse_event(self.active_source_buffers.upcast(), "removesourcebuffer");
++
++        // Step 5. Remove all the SourceBuffer objects from sourceBuffers.
++        let buffers = self.source_buffers.buffers();
++        self.source_buffers.clear();
++        for buffer in &buffers {
++            let id = buffer.id();
++            self.with_player(|player| player.mse_remove_source_buffer(id));
++            buffer.removed_from_parent();
++        }
++
++        // Step 6. Queue a task to fire an event named removesourcebuffer at sourceBuffers.
++        queue_mse_event(self.source_buffers.upcast(), "removesourcebuffer");
++
++        // Step 7. Queue a task to fire an event named sourceclose at the MediaSource.
++        queue_mse_event(self.upcast(), "sourceclose");
++
++        self.media_element.set(None);
++    }
++
++    /// The prepare append algorithm, the remove(), mode and timestampOffset setters and
++    /// changeType() all run these steps: "If the readyState attribute of the parent media source is
++    /// in the "ended" state then run the following steps: Set the readyState attribute of the
++    /// parent media source to "open". Queue a task to fire an event named sourceopen at the parent
++    /// media source."
++    pub(crate) fn reopen_if_ended(&self) {
++        if self.ready_state.get() != ReadyState::Ended {
++            return;
++        }
++        self.ready_state.set(ReadyState::Open);
++        self.with_player(|player| player.mse_reopen());
++        queue_mse_event(self.upcast(), "sourceopen");
++    }
++
++    /// The largest end time of the track buffer ranges of every SourceBuffer in sourceBuffers; also
++    /// stands for the "highest presentation timestamp of any buffered coded frames", which the
++    /// backend does not report apart.
++    fn highest_end_time(&self) -> f64 {
++        self.source_buffers
++            .buffers()
++            .iter()
++            .filter_map(|buffer| {
++                let id = buffer.id();
++                self.with_player(|player| player.mse_buffered(id))
++            })
++            .flat_map(|ranges| ranges.into_iter().map(|range| range.end))
++            .fold(0., f64::max)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#duration-change-algorithm>
++    pub(crate) fn duration_change(&self, new_duration: f64) -> ErrorResult {
++        // Step 1. If the current value of duration is equal to new duration, then return.
++        let duration = self.duration.get();
++        if duration == new_duration || (duration.is_nan() && new_duration.is_nan()) {
++            return Ok(());
++        }
++
++        // Step 2. If new duration is less than the highest presentation timestamp of any buffered
++        // coded frames for all SourceBuffer objects in sourceBuffers, then throw an
++        // InvalidStateError exception and abort these steps.
++        let highest_end_time = self.highest_end_time();
++        if new_duration < highest_end_time {
++            return Err(Error::InvalidState(Some(
++                "The new duration is lower than the buffered media".into(),
++            )));
++        }
++
++        // Step 3. Let highest end time be the largest track buffer ranges end time across all the
++        // track buffers in all SourceBuffer objects in sourceBuffers.
++        // Step 4. If new duration is less than highest end time, then update new duration to equal
++        // highest end time.
++        // (Step 2 already refused such a value, as the two times are the same here.)
++
++        // Step 5. Update duration to new duration.
++        self.duration.set(new_duration);
++
++        // Step 6. Update the media.duration to new duration and run the HTMLMediaElement duration
++        // change algorithm. The player sends DurationChanged to the element, which runs it.
++        self.with_player(|player| player.mse_set_duration(new_duration));
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#end-of-stream-algorithm>
++    pub(crate) fn end_of_stream(&self, error: Option<EndOfStreamError>) {
++        // Step 1. Change the readyState attribute value to "ended".
++        self.ready_state.set(ReadyState::Ended);
++
++        // Step 2. Queue a task to fire an event named sourceended at the MediaSource.
++        queue_mse_event(self.upcast(), "sourceended");
++
++        match error {
++            // Step 3. If error is not set:
++            None => {
++                // Step 3.1. Run the duration change algorithm with new duration set to the largest
++                // track buffer ranges end time across all the track buffers in all SourceBuffer
++                // objects in sourceBuffers. That value is never below the buffered media, so this
++                // cannot throw.
++                let _ = self.duration_change(self.highest_end_time());
++
++                // Step 3.2. Notify the media element that it now has all of the media data.
++                self.with_player(|player| player.mse_end_of_stream());
++            },
++            // If error is set to "network" / "decode": the media element's error steps for its
++            // readyState.
++            Some(error) => {
++                if let Some(element) = self.media_element.get() {
++                    element.media_source_end_of_stream_error(error == EndOfStreamError::Decode);
++                }
++            },
++        }
++    }
++
++    /// The initialization segment received algorithm, steps 5 and 7: the buffer joins
++    /// activeSourceBuffers.
++    pub(crate) fn activate_source_buffer(&self, buffer: &SourceBuffer) {
++        if self.active_source_buffers.contains(buffer) {
++            return;
++        }
++        // activeSourceBuffers keeps the order of sourceBuffers.
++        let ordered: Vec<_> = self
++            .source_buffers
++            .buffers()
++            .into_iter()
++            .filter(|b| &**b == buffer || self.active_source_buffers.contains(b))
++            .collect();
++        self.active_source_buffers.clear();
++        for b in &ordered {
++            self.active_source_buffers.push(b);
++        }
++        // Queue a task to fire an event named addsourcebuffer at activeSourceBuffers.
++        queue_mse_event(self.active_source_buffers.upcast(), "addsourcebuffer");
++    }
++
++    fn any_source_buffer_updating(&self) -> bool {
++        self.source_buffers.buffers().iter().any(|b| b.updating())
++    }
++}
++
++impl MediaSourceMethods<crate::DomTypeHolder> for MediaSource {
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-constructor>
++    fn Constructor(
++        cx: &mut JSContext,
++        window: &Window,
++        proto: Option<HandleObject>,
++    ) -> DomRoot<MediaSource> {
++        MediaSource::new_with_proto(cx, window, proto)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-sourcebuffers>
++    fn SourceBuffers(&self) -> DomRoot<SourceBufferList> {
++        DomRoot::from_ref(&*self.source_buffers)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-activesourcebuffers>
++    fn ActiveSourceBuffers(&self) -> DomRoot<SourceBufferList> {
++        DomRoot::from_ref(&*self.active_source_buffers)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-readystate>
++    fn ReadyState(&self) -> ReadyState {
++        self.ready_state.get()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-duration>
++    fn Duration(&self) -> f64 {
++        // If the readyState attribute is "closed" then it MUST return NaN.
++        if self.ready_state.get() == ReadyState::Closed {
++            return f64::NAN;
++        }
++        self.duration.get()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-duration>
++    fn SetDuration(&self, value: f64) -> ErrorResult {
++        // Step 1. If the value being set is negative or NaN then throw a TypeError exception and
++        // abort these steps.
++        if value.is_nan() || value < 0. {
++            return Err(Error::Type(
++                c"The duration must be a non-negative number".to_owned(),
++            ));
++        }
++
++        // Step 2. If the readyState attribute is not "open" then throw an InvalidStateError
++        // exception and abort these steps.
++        if self.ready_state.get() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        // Step 3. If the updating attribute equals true on any SourceBuffer in sourceBuffers, then
++        // throw an InvalidStateError exception and abort these steps.
++        if self.any_source_buffer_updating() {
++            return Err(Error::InvalidState(Some(
++                "A SourceBuffer is updating".into(),
++            )));
++        }
++
++        // Step 4. Run the duration change algorithm with new duration set to the value being
++        // assigned to this attribute.
++        self.duration_change(value)
++    }
++
++    // <https://www.w3.org/TR/media-source-2/#dom-mediasource-onsourceopen>
++    event_handler!(sourceopen, GetOnsourceopen, SetOnsourceopen);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-mediasource-onsourceended>
++    event_handler!(sourceended, GetOnsourceended, SetOnsourceended);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-mediasource-onsourceclose>
++    event_handler!(sourceclose, GetOnsourceclose, SetOnsourceclose);
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-canconstructindedicatedworker>
++    fn CanConstructInDedicatedWorker(_window: &Window) -> bool {
++        false
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-addsourcebuffer>
++    fn AddSourceBuffer(
++        &self,
++        cx: &mut JSContext,
++        type_: DOMString,
++    ) -> Fallible<DomRoot<SourceBuffer>> {
++        let mime = type_.str().to_string();
++
++        // Step 1. If type is an empty string then throw a TypeError exception and abort these
++        // steps.
++        if mime.is_empty() {
++            return Err(Error::Type(c"The type is empty".to_owned()));
++        }
++
++        // Step 2. If type contains a MIME type that is not supported or contains a MIME type that
++        // is not supported with the types specified for the other SourceBuffer objects in
++        // sourceBuffers, then throw a NotSupportedError exception and abort these steps.
++        if !is_type_supported(&mime) {
++            return Err(Error::NotSupported(Some(format!(
++                "{mime} is not supported"
++            ))));
++        }
++
++        // Step 3. If the user agent can't handle any more SourceBuffer objects or if creating a
++        // SourceBuffer based on type would result in an unsupported SourceBuffer configuration,
++        // then throw a QuotaExceededError exception and abort these steps.
++        if self.source_buffers.len() >= MAX_SOURCE_BUFFERS {
++            return Err(Error::QuotaExceeded {
++                quota: None,
++                requested: None,
++            });
++        }
++
++        // Step 4. If the readyState attribute is not in the "open" state then throw an
++        // InvalidStateError exception and abort these steps.
++        if self.ready_state.get() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        let id = match self.with_player(|player| player.mse_add_source_buffer(&mime)) {
++            Some(Ok(id)) => id,
++            Some(Err(MseError::QuotaExceeded)) => {
++                return Err(Error::QuotaExceeded {
++                    quota: None,
++                    requested: None,
++                });
++            },
++            Some(Err(_)) => {
++                return Err(Error::NotSupported(Some(format!(
++                    "{mime} is not supported"
++                ))));
++            },
++            None => {
++                return Err(Error::InvalidState(Some(
++                    "The MediaSource is not attached".into(),
++                )));
++            },
++        };
++
++        // Step 5. Create a new SourceBuffer object and associated resources.
++        // Step 6. Set the generate timestamps flag on the new object to the value in the "Generate
++        // Timestamps Flag" column of the byte stream format registry entry that is associated with
++        // type. (False for ISO BMFF and WebM.)
++        // Step 7. If the generate timestamps flag equals true: Set the mode attribute on the new
++        // object to "sequence". Otherwise: Set the mode attribute on the new object to "segments".
++        let source_buffer = SourceBuffer::new(cx, self.global().as_window(), self, id, false);
++
++        // Step 8. Add the new object to sourceBuffers and queue a task to fire an event named
++        // addsourcebuffer at sourceBuffers.
++        self.source_buffers.push(&source_buffer);
++        queue_mse_event(self.source_buffers.upcast(), "addsourcebuffer");
++
++        // Step 9. Return the new object.
++        Ok(source_buffer)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-removesourcebuffer>
++    fn RemoveSourceBuffer(&self, source_buffer: &SourceBuffer) -> ErrorResult {
++        // Step 1. If sourceBuffer specifies an object that is not in sourceBuffers then throw a
++        // NotFoundError exception and abort these steps.
++        if !self.source_buffers.contains(source_buffer) {
++            return Err(Error::NotFound(None));
++        }
++
++        // Step 2. If the sourceBuffer.updating attribute equals true, then run the following steps:
++        // Step 2.1. Abort the buffer append algorithm if it is running.
++        // Step 2.2. Set the sourceBuffer.updating attribute to false.
++        // Step 2.3. Queue a task to fire an event named abort at sourceBuffer.
++        // Step 2.4. Queue a task to fire an event named updateend at sourceBuffer.
++        source_buffer.abort_pending_update();
++
++        // Steps 3-5. (The audio, video and text track lists of a SourceBuffer are not there yet.)
++
++        // Step 6. If sourceBuffer is in activeSourceBuffers, then remove sourceBuffer from
++        // activeSourceBuffers and queue a task to fire an event named removesourcebuffer at the
++        // SourceBufferList returned by activeSourceBuffers.
++        if self.active_source_buffers.remove(source_buffer) {
++            queue_mse_event(self.active_source_buffers.upcast(), "removesourcebuffer");
++        }
++
++        // Step 7. Remove sourceBuffer from sourceBuffers and queue a task to fire an event named
++        // removesourcebuffer at the SourceBufferList returned by sourceBuffers.
++        self.source_buffers.remove(source_buffer);
++        queue_mse_event(self.source_buffers.upcast(), "removesourcebuffer");
++
++        // Step 8. Destroy all resources for sourceBuffer.
++        let id = source_buffer.id();
++        self.with_player(|player| player.mse_remove_source_buffer(id));
++        source_buffer.removed_from_parent();
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-endofstream>
++    fn EndOfStream(&self, error: Option<EndOfStreamError>) -> ErrorResult {
++        // Step 1. If the readyState attribute is not in the "open" state then throw an
++        // InvalidStateError exception and abort these steps.
++        if self.ready_state.get() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        // Step 2. If the updating attribute equals true on any SourceBuffer in sourceBuffers, then
++        // throw an InvalidStateError exception and abort these steps.
++        if self.any_source_buffer_updating() {
++            return Err(Error::InvalidState(Some(
++                "A SourceBuffer is updating".into(),
++            )));
++        }
++
++        // Step 3. Run the end of stream algorithm with the error parameter set to error.
++        self.end_of_stream(error);
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-setliveseekablerange>
++    fn SetLiveSeekableRange(&self, start: Finite<f64>, end: Finite<f64>) -> ErrorResult {
++        let (start, end) = (*start, *end);
++        // Step 1. If the readyState attribute is not "open" then throw an InvalidStateError
++        // exception and abort these steps.
++        if self.ready_state.get() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        // Step 2. If start is negative or greater than end, then throw a TypeError exception and
++        // abort these steps.
++        if start < 0. || start > end {
++            return Err(Error::Type(c"Invalid live seekable range".to_owned()));
++        }
++
++        // Step 3. Set live seekable range to be a new normalized TimeRanges object containing a
++        // single range whose start position is start and end position is end.
++        self.live_seekable_start.set(start);
++        self.live_seekable_end.set(end);
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-clearliveseekablerange>
++    fn ClearLiveSeekableRange(&self) -> ErrorResult {
++        // Step 1. If the readyState attribute is not "open" then throw an InvalidStateError
++        // exception and abort these steps.
++        if self.ready_state.get() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        // Step 2. If live seekable range contains a range, then set live seekable range to be a new
++        // empty TimeRanges object.
++        self.live_seekable_start.set(f64::NAN);
++        self.live_seekable_end.set(f64::NAN);
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-mediasource-istypesupported>
++    fn IsTypeSupported(_window: &Window, type_: DOMString) -> bool {
++        is_type_supported(&type_.str())
++    }
++}
+diff --git a/components/script/dom/media/mod.rs b/components/script/dom/media/mod.rs
+index 2fde3a6df..8281a712e 100644
+--- a/components/script/dom/media/mod.rs
++++ b/components/script/dom/media/mod.rs
+@@ -11,7 +11,10 @@ pub(crate) mod mediametadata;
+ pub(crate) mod mediaquerylist;
+ pub(crate) mod mediaquerylistevent;
+ pub(crate) mod mediasession;
++pub(crate) mod mediasource;
+ pub(crate) mod mediastream;
+ pub(crate) mod mediastreamtrack;
++pub(crate) mod sourcebuffer;
++pub(crate) mod sourcebufferlist;
+ pub(crate) mod videotrack;
+ pub(crate) mod videotracklist;
+diff --git a/components/script/dom/media/sourcebuffer.rs b/components/script/dom/media/sourcebuffer.rs
+new file mode 100644
+index 000000000..f40dec4b6
+--- /dev/null
++++ b/components/script/dom/media/sourcebuffer.rs
+@@ -0,0 +1,723 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! <https://www.w3.org/TR/media-source-2/#sourcebuffer>
++//!
++//! The player parses appended bytes synchronously (`Player::mse_append`), so the coded frame
++//! eviction of the prepare append algorithm can still throw. Every observable step after it
++//! (updatestart, the initialization segment received algorithm, update, updateend, the append error
++//! algorithm) is queued in the order the specification gives them.
++
++use std::cell::Cell;
++
++use dom_struct::dom_struct;
++use js::context::JSContext;
++use script_bindings::buffer_source::get_buffer_source_copy;
++use script_bindings::reflector::reflect_dom_object;
++use servo_media::player::mse::{
++    AppendMode as MseAppendMode, AppendResult, MseError, SourceBufferId,
++};
++
++use crate::dom::bindings::codegen::Bindings::HTMLMediaElementBinding::HTMLMediaElementMethods;
++use crate::dom::bindings::codegen::Bindings::MediaSourceBinding::{
++    EndOfStreamError, MediaSourceMethods, ReadyState,
++};
++use crate::dom::bindings::codegen::Bindings::SourceBufferBinding::{
++    AppendMode, SourceBufferMethods,
++};
++use crate::dom::bindings::codegen::UnionTypes::ArrayBufferViewOrArrayBuffer;
++use crate::dom::bindings::error::{Error, ErrorResult, Fallible};
++use crate::dom::bindings::inheritance::Castable;
++use crate::dom::bindings::num::Finite;
++use crate::dom::bindings::refcounted::Trusted;
++use crate::dom::bindings::reflector::DomGlobal;
++use crate::dom::bindings::root::{DomRoot, MutNullableDom};
++use crate::dom::bindings::str::DOMString;
++use crate::dom::eventtarget::EventTarget;
++use crate::dom::media::mediasource::{MediaSource, is_type_supported, queue_mse_event};
++use crate::dom::timeranges::{TimeRanges, TimeRangesContainer};
++use crate::dom::window::Window;
++
++#[dom_struct]
++pub(crate) struct SourceBuffer {
++    eventtarget: EventTarget,
++    /// The parent media source; `None` once this buffer was removed from it.
++    parent: MutNullableDom<MediaSource>,
++    /// The player's number for this buffer.
++    id: SourceBufferId,
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-mode>
++    mode: Cell<AppendMode>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-updating>
++    updating: Cell<bool>,
++    /// The range removal algorithm is running.
++    removing: Cell<bool>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-timestampoffset>
++    timestamp_offset: Cell<f64>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowstart>
++    append_window_start: Cell<f64>,
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowend>
++    append_window_end: Cell<f64>,
++    /// <https://www.w3.org/TR/media-source-2/#dfn-generate-timestamps-flag>
++    generate_timestamps: Cell<bool>,
++    /// <https://www.w3.org/TR/media-source-2/#dfn-first-initialization-segment-received-flag>
++    first_init_segment_received: Cell<bool>,
++    /// <https://www.w3.org/TR/media-source-2/#dfn-pending-initialization-segment-for-changetype-flag>
++    pending_init_segment_for_change_type: Cell<bool>,
++    /// Incremented when a running buffer append or range removal is aborted, so its queued task
++    /// does not fire update and updateend.
++    update_generation: Cell<u32>,
++}
++
++impl SourceBuffer {
++    fn new_inherited(
++        parent: &MediaSource,
++        id: SourceBufferId,
++        generate_timestamps: bool,
++    ) -> SourceBuffer {
++        SourceBuffer {
++            eventtarget: EventTarget::new_inherited(),
++            parent: MutNullableDom::new(Some(parent)),
++            id,
++            mode: Cell::new(if generate_timestamps {
++                AppendMode::Sequence
++            } else {
++                AppendMode::Segments
++            }),
++            updating: Cell::new(false),
++            removing: Cell::new(false),
++            timestamp_offset: Cell::new(0.),
++            append_window_start: Cell::new(0.),
++            append_window_end: Cell::new(f64::INFINITY),
++            generate_timestamps: Cell::new(generate_timestamps),
++            first_init_segment_received: Cell::new(false),
++            pending_init_segment_for_change_type: Cell::new(false),
++            update_generation: Cell::new(0),
++        }
++    }
++
++    pub(crate) fn new(
++        cx: &mut JSContext,
++        window: &Window,
++        parent: &MediaSource,
++        id: SourceBufferId,
++        generate_timestamps: bool,
++    ) -> DomRoot<SourceBuffer> {
++        reflect_dom_object(
++            cx,
++            Box::new(SourceBuffer::new_inherited(parent, id, generate_timestamps)),
++            window,
++        )
++    }
++
++    pub(crate) fn id(&self) -> SourceBufferId {
++        self.id
++    }
++
++    pub(crate) fn updating(&self) -> bool {
++        self.updating.get()
++    }
++
++    /// This buffer was removed from its parent media source (removeSourceBuffer() or detaching).
++    pub(crate) fn removed_from_parent(&self) {
++        self.parent.set(None);
++        self.update_generation.set(self.update_generation.get() + 1);
++    }
++
++    /// The parent media source, or the InvalidStateError for "this object has been removed from the
++    /// sourceBuffers attribute of the parent media source".
++    fn parent_or_throw(&self) -> Fallible<DomRoot<MediaSource>> {
++        self.parent.get().ok_or_else(|| {
++            Error::InvalidState(Some(
++                "The SourceBuffer was removed from its MediaSource".into(),
++            ))
++        })
++    }
++
++    fn throw_if_updating(&self) -> ErrorResult {
++        if self.updating.get() {
++            return Err(Error::InvalidState(Some(
++                "The SourceBuffer is updating".into(),
++            )));
++        }
++        Ok(())
++    }
++
++    /// The removed and updating checks most setters and methods start with.
++    fn parent_if_idle(&self) -> Fallible<DomRoot<MediaSource>> {
++        let parent = self.parent_or_throw()?;
++        self.throw_if_updating()?;
++        Ok(parent)
++    }
++
++    /// removeSourceBuffer() step 2 and abort() step 4: "If the updating attribute equals true, then
++    /// run the following steps: Abort the buffer append algorithm if it is running. Set the
++    /// updating attribute to false. Queue a task to fire an event named abort at this SourceBuffer
++    /// object. Queue a task to fire an event named updateend at this SourceBuffer object."
++    pub(crate) fn abort_pending_update(&self) {
++        if !self.updating.get() {
++            return;
++        }
++        self.update_generation.set(self.update_generation.get() + 1);
++        self.updating.set(false);
++        self.removing.set(false);
++        queue_mse_event(self.upcast(), "abort");
++        queue_mse_event(self.upcast(), "updateend");
++    }
++
++    /// The end of an update: "Set the updating attribute to false. Queue a task to fire an event
++    /// named update at this SourceBuffer object. Queue a task to fire an event named updateend at
++    /// this SourceBuffer object."
++    fn finish_update(&self) {
++        self.updating.set(false);
++        queue_mse_event(self.upcast(), "update");
++        queue_mse_event(self.upcast(), "updateend");
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#sourcebuffer-prepare-append>
++    ///
++    /// Steps 1-4; steps 5-6, the coded frame eviction, are the player's and run with the append.
++    fn prepare_append(&self) -> Fallible<DomRoot<MediaSource>> {
++        // Step 1. If the SourceBuffer has been removed from the sourceBuffers attribute of the
++        // parent media source then throw an InvalidStateError exception and abort these steps.
++        let parent = self.parent_or_throw()?;
++
++        // Step 2. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        self.throw_if_updating()?;
++
++        // Step 3. Let recent element error be determined as follows: If the MediaSource was
++        // constructed in a Window, let recent element error be true if the HTMLMediaElement's error
++        // attribute is not null. If recent element error is true, then throw an InvalidStateError
++        // exception and abort these steps.
++        if parent
++            .media_element()
++            .is_some_and(|element| element.in_error_state())
++        {
++            return Err(Error::InvalidState(Some(
++                "The media element has an error".into(),
++            )));
++        }
++
++        // Step 4. If the readyState attribute of the parent media source is in the "ended" state
++        // then run the following steps: ...
++        parent.reopen_if_ended();
++        Ok(parent)
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#sourcebuffer-buffer-append>
++    ///
++    /// The steps after the player parsed the bytes.
++    fn buffer_append_done(&self, result: Result<AppendResult, MseError>, generation: u32) {
++        let Some(parent) = self.parent.get() else {
++            return;
++        };
++        let aborted = generation != self.update_generation.get();
++        match result {
++            Ok(result) => {
++                // The segment parser loop moved timestampOffset in "sequence" mode. What was parsed
++                // before an abort() stays parsed, so this and the initialization segment run even
++                // then.
++                self.timestamp_offset.set(result.timestamp_offset);
++                if let Some(tracks) = result.init_segment {
++                    if !self.initialization_segment_received(
++                        &parent,
++                        !tracks.is_empty(),
++                        result.init_duration,
++                    ) {
++                        if !aborted {
++                            self.append_error(&parent);
++                        }
++                        return;
++                    }
++                }
++                if aborted {
++                    return;
++                }
++                // Step 2.3 of the segment parser loop has run out of data; the buffer append
++                // algorithm ends:
++                // Step 6. Set the updating attribute to false.
++                // Step 7. Queue a task to fire an event named update at this SourceBuffer object.
++                // Step 8. Queue a task to fire an event named updateend at this SourceBuffer
++                // object.
++                self.finish_update();
++            },
++            Err(_) => {
++                // The segment parser loop failed and ran the append error algorithm.
++                if !aborted {
++                    self.append_error(&parent);
++                }
++            },
++        }
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#sourcebuffer-init-segment-received>
++    ///
++    /// Answers false when the append error algorithm must run.
++    fn initialization_segment_received(
++        &self,
++        parent: &MediaSource,
++        has_tracks: bool,
++        init_duration: Option<f64>,
++    ) -> bool {
++        // Step 1. Update the duration attribute if it currently equals NaN: If the initialization
++        // segment contains a duration: Run the duration change algorithm with new duration set to
++        // the duration in the initialization segment. Otherwise: Run the duration change algorithm
++        // with new duration set to positive Infinity.
++        if parent.Duration().is_nan() {
++            let _ = parent.duration_change(init_duration.unwrap_or(f64::INFINITY));
++        }
++
++        // Step 2. If the initialization segment has no audio, video, or text tracks, then run the
++        // append error algorithm and abort these steps.
++        if !has_tracks {
++            return false;
++        }
++
++        // Step 3. If the first initialization segment received flag is true, then run the following
++        // steps: the track count and codec checks are the player's, which fails the append when
++        // they do not hold.
++
++        // Step 4. Let active track flag equal false.
++        // Step 5. If the first initialization segment received flag is false, then run the
++        // following steps:
++        if !self.first_init_segment_received.get() {
++            // Steps 5.1-5.3. An enabled audio track or a selected video track sets active track
++            // flag to true. The audio, video and text track objects are not there yet; the first
++            // audio and the first video track of the first initialization segment are enabled and
++            // selected, so any track makes this buffer active.
++            // Step 5.4. If active track flag equals true, then run the following steps: Add this
++            // SourceBuffer to activeSourceBuffers. Queue a task to fire an event named
++            // addsourcebuffer at activeSourceBuffers.
++            parent.activate_source_buffer(self);
++
++            // Step 5.5. Set first initialization segment received flag to true.
++            self.first_init_segment_received.set(true);
++        }
++
++        // Step 6. Set pending initialization segment for changeType flag to false.
++        self.pending_init_segment_for_change_type.set(false);
++
++        // Step 7. If the active track flag equals true, then run the following steps: (done in step
++        // 5.4).
++        // Step 8. If the HTMLMediaElement.readyState attribute is HAVE_NOTHING, then run the
++        // following steps: the player reports the metadata, and the element moves to HAVE_METADATA
++        // from its event.
++        true
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#sourcebuffer-append-error>
++    fn append_error(&self, parent: &MediaSource) {
++        // Step 1. Run the reset parser state algorithm.
++        let id = self.id;
++        parent.with_player(|player| player.mse_reset_parser(id));
++
++        // Step 2. Set the updating attribute to false.
++        self.updating.set(false);
++
++        // Step 3. Queue a task to fire an event named error at this SourceBuffer object.
++        queue_mse_event(self.upcast(), "error");
++
++        // Step 4. Queue a task to fire an event named updateend at this SourceBuffer object.
++        queue_mse_event(self.upcast(), "updateend");
++
++        // Step 5. Run the end of stream algorithm with the error parameter set to "decode".
++        parent.end_of_stream(Some(EndOfStreamError::Decode));
++    }
++
++    /// Queues a task that runs `steps` unless the update was aborted or this buffer removed
++    /// meanwhile.
++    fn queue_update_steps(&self, steps: impl FnOnce(&SourceBuffer, u32) + Send + 'static) {
++        let this = Trusted::new(self);
++        let generation = self.update_generation.get();
++        self.global()
++            .task_manager()
++            .media_element_task_source()
++            .queue(task!(source_buffer_update: move || {
++                let this = this.root();
++                steps(&this, generation);
++            }));
++    }
++}
++
++impl SourceBufferMethods<crate::DomTypeHolder> for SourceBuffer {
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-mode>
++    fn Mode(&self) -> AppendMode {
++        self.mode.get()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-mode>
++    fn SetMode(&self, value: AppendMode) -> ErrorResult {
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source, then throw an InvalidStateError exception and abort these steps.
++        // Step 2. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 3. Let new mode equal the new value being assigned to this attribute.
++        // Step 4. If generate timestamps flag equals true and new mode equals "segments", then
++        // throw a TypeError exception and abort these steps.
++        if self.generate_timestamps.get() && value == AppendMode::Segments {
++            return Err(Error::Type(
++                c"This byte stream format generates timestamps; the mode must be \"sequence\""
++                    .to_owned(),
++            ));
++        }
++
++        // Step 5. If the readyState attribute of the parent media source is in the "ended" state
++        // then run the following steps: ...
++        parent.reopen_if_ended();
++
++        // Step 6. If the append state equals PARSING_MEDIA_SEGMENT, then throw an InvalidStateError
++        // and abort these steps. (The player parses every append to its end, so a SourceBuffer is
++        // never left in that state between tasks.)
++
++        // Step 7. If the new mode equals "sequence", then set the group start timestamp to the
++        // group end timestamp.
++        // Step 8. Update the attribute to new mode.
++        self.mode.set(value);
++        let mode = match value {
++            AppendMode::Segments => MseAppendMode::Segments,
++            AppendMode::Sequence => MseAppendMode::Sequence,
++        };
++        let id = self.id;
++        parent.with_player(|player| player.mse_set_mode(id, mode));
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-updating>
++    fn Updating(&self) -> bool {
++        self.updating.get()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-buffered>
++    fn GetBuffered(&self, cx: &mut JSContext) -> Fallible<DomRoot<TimeRanges>> {
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source then throw an InvalidStateError exception and abort these steps.
++        let parent = self.parent_or_throw()?;
++
++        // Steps 2-5. The intersection of the track buffers' ranges, which the player keeps.
++        let id = self.id;
++        let mut buffered = TimeRangesContainer::default();
++        for range in parent
++            .with_player(|player| player.mse_buffered(id))
++            .unwrap_or_default()
++        {
++            let _ = buffered.add(range.start, range.end);
++        }
++        Ok(TimeRanges::new(cx, self.global().as_window(), buffered))
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-timestampoffset>
++    fn TimestampOffset(&self) -> Finite<f64> {
++        Finite::wrap(self.timestamp_offset.get())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-timestampoffset>
++    fn SetTimestampOffset(&self, value: Finite<f64>) -> ErrorResult {
++        // Step 1. Let new timestamp offset equal the new value being assigned to this attribute.
++        let value = *value;
++
++        // Step 2. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source, then throw an InvalidStateError exception and abort these steps.
++        // Step 3. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 4. If the readyState attribute of the parent media source is in the "ended" state
++        // then run the following steps: ...
++        parent.reopen_if_ended();
++
++        // Step 5. If the append state equals PARSING_MEDIA_SEGMENT, then throw an InvalidStateError
++        // and abort these steps. (Never the case between tasks, see the mode setter.)
++
++        // Step 6. If the mode attribute equals "sequence", then set the group start timestamp to
++        // new timestamp offset. (The player does.)
++        // Step 7. Update the attribute to new timestamp offset.
++        self.timestamp_offset.set(value);
++        let id = self.id;
++        parent.with_player(|player| player.mse_set_timestamp_offset(id, value));
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowstart>
++    fn AppendWindowStart(&self) -> Finite<f64> {
++        Finite::wrap(self.append_window_start.get())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowstart>
++    fn SetAppendWindowStart(&self, value: Finite<f64>) -> ErrorResult {
++        let value = *value;
++
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source, then throw an InvalidStateError exception and abort these steps.
++        // Step 2. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 3. If the new value is less than 0 or greater than or equal to appendWindowEnd then
++        // throw a TypeError exception and abort these steps.
++        if value < 0. || value >= self.append_window_end.get() {
++            return Err(Error::Type(
++                c"appendWindowStart must be in [0, appendWindowEnd)".to_owned(),
++            ));
++        }
++
++        // Step 4. Update the attribute to the new value.
++        self.append_window_start.set(value);
++        let (id, end) = (self.id, self.append_window_end.get());
++        parent.with_player(|player| player.mse_set_append_window(id, value, end));
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowend>
++    fn AppendWindowEnd(&self) -> f64 {
++        self.append_window_end.get()
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendwindowend>
++    fn SetAppendWindowEnd(&self, value: f64) -> ErrorResult {
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source, then throw an InvalidStateError exception and abort these steps.
++        // Step 2. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 3. If the new value equals NaN, then throw a TypeError and abort these steps.
++        if value.is_nan() {
++            return Err(Error::Type(c"appendWindowEnd must not be NaN".to_owned()));
++        }
++
++        // Step 4. If the new value is less than or equal to appendWindowStart then throw a
++        // TypeError exception and abort these steps.
++        if value <= self.append_window_start.get() {
++            return Err(Error::Type(
++                c"appendWindowEnd must be greater than appendWindowStart".to_owned(),
++            ));
++        }
++
++        // Step 5. Update the attribute to the new value.
++        self.append_window_end.set(value);
++        let (id, start) = (self.id, self.append_window_start.get());
++        parent.with_player(|player| player.mse_set_append_window(id, start, value));
++        Ok(())
++    }
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-onupdatestart>
++    event_handler!(updatestart, GetOnupdatestart, SetOnupdatestart);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-onupdate>
++    event_handler!(update, GetOnupdate, SetOnupdate);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-onupdateend>
++    event_handler!(updateend, GetOnupdateend, SetOnupdateend);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-onerror>
++    event_handler!(error, GetOnerror, SetOnerror);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-onabort>
++    event_handler!(abort, GetOnabort, SetOnabort);
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-appendbuffer>
++    fn AppendBuffer(&self, data: ArrayBufferViewOrArrayBuffer) -> ErrorResult {
++        // Step 1. Run the prepare append algorithm.
++        let parent = self.prepare_append()?;
++        let current_time = parent
++            .media_element()
++            .map_or(0., |element| *element.CurrentTime());
++
++        // Step 2. Add data to the end of the [[input buffer]].
++        // Step 5 is run here, synchronously, as the prepare append algorithm's coded frame eviction
++        // (its steps 5-6) is in the same player call: "If the [[buffer full flag]] equals true,
++        // then throw a QuotaExceededError exception and abort these steps" must come before
++        // updating changes.
++        let bytes = get_buffer_source_copy((&data).into());
++        let id = self.id;
++        let result = parent
++            .with_player(|player| player.mse_append(id, bytes, current_time))
++            .unwrap_or(Err(MseError::NoMse));
++        if result == Err(MseError::QuotaExceeded) {
++            return Err(Error::QuotaExceeded {
++                quota: None,
++                requested: None,
++            });
++        }
++
++        // Step 3. Set the updating attribute to true.
++        self.updating.set(true);
++
++        // Step 4. Queue a task to fire an event named updatestart at this SourceBuffer object.
++        queue_mse_event(self.upcast(), "updatestart");
++
++        // Step 5. Asynchronously run the buffer append algorithm.
++        self.queue_update_steps(move |this, generation| {
++            this.buffer_append_done(result, generation);
++        });
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-abort>
++    fn Abort(&self) -> ErrorResult {
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source then throw an InvalidStateError exception and abort these steps.
++        let parent = self.parent_or_throw()?;
++
++        // Step 2. If the readyState attribute of the parent media source is not in the "open" state
++        // then throw an InvalidStateError exception and abort these steps.
++        if parent.ready_state() != ReadyState::Open {
++            return Err(Error::InvalidState(Some(
++                "The MediaSource is not open".into(),
++            )));
++        }
++
++        // Step 3. If the range removal algorithm is running, then throw an InvalidStateError
++        // exception and abort these steps.
++        if self.removing.get() {
++            return Err(Error::InvalidState(Some("A remove() is running".into())));
++        }
++
++        // Step 4. If the updating attribute equals true, then run the following steps: ...
++        self.abort_pending_update();
++
++        // Step 5. Run the reset parser state algorithm.
++        let id = self.id;
++        parent.with_player(|player| player.mse_reset_parser(id));
++
++        // Step 6. Set appendWindowStart to the presentation start time.
++        self.append_window_start.set(0.);
++
++        // Step 7. Set appendWindowEnd to positive Infinity.
++        self.append_window_end.set(f64::INFINITY);
++        parent.with_player(|player| player.mse_set_append_window(id, 0., f64::INFINITY));
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-changetype>
++    fn ChangeType(&self, type_: DOMString) -> ErrorResult {
++        let mime = type_.str().to_string();
++
++        // Step 1. If type is an empty string then throw a TypeError exception and abort these
++        // steps.
++        if mime.is_empty() {
++            return Err(Error::Type(c"The type is empty".to_owned()));
++        }
++
++        // Step 2. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source, then throw an InvalidStateError exception and abort these steps.
++        // Step 3. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 4. If type contains a MIME type that is not supported or contains a MIME type that
++        // is not supported with the types specified (currently or previously) of SourceBuffer
++        // objects in the sourceBuffers attribute of the parent media source, then throw a
++        // NotSupportedError exception and abort these steps.
++        if !is_type_supported(&mime) {
++            return Err(Error::NotSupported(Some(format!(
++                "{mime} is not supported"
++            ))));
++        }
++
++        // Step 5. If the readyState attribute of the parent media source is in the "ended" state
++        // then run the following steps: ...
++        parent.reopen_if_ended();
++
++        // Step 6. Run the reset parser state algorithm.
++        let id = self.id;
++        parent.with_player(|player| player.mse_reset_parser(id));
++
++        // The player takes the new type for the next initialization segment, or refuses the
++        // combination (step 4).
++        match parent.with_player(|player| player.mse_change_type(id, &mime)) {
++            Some(Ok(())) => {},
++            _ => {
++                return Err(Error::NotSupported(Some(format!(
++                    "{mime} is not supported"
++                ))));
++            },
++        }
++
++        // Step 7. Update the generate timestamps flag on this SourceBuffer object to the value in
++        // the "Generate Timestamps Flag" column of the byte stream format registry entry that is
++        // associated with type. (False for ISO BMFF and WebM, the only formats here.)
++        self.generate_timestamps.set(false);
++
++        // Step 8. If the generate timestamps flag equals true: Set the mode attribute on this
++        // SourceBuffer object to "sequence", including running the associated steps for that
++        // attribute being set. Otherwise: Keep the previous value of the mode attribute on this
++        // SourceBuffer object, without running any associated steps for that attribute being set.
++        if self.generate_timestamps.get() {
++            self.SetMode(AppendMode::Sequence)?;
++        }
++
++        // Step 9. Set pending initialization segment for changeType flag to true.
++        self.pending_init_segment_for_change_type.set(true);
++        Ok(())
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebuffer-remove>
++    fn Remove(&self, start: Finite<f64>, end: f64) -> ErrorResult {
++        let start = *start;
++
++        // Step 1. If this object has been removed from the sourceBuffers attribute of the parent
++        // media source then throw an InvalidStateError exception and abort these steps.
++        // Step 2. If the updating attribute equals true, then throw an InvalidStateError exception
++        // and abort these steps.
++        let parent = self.parent_if_idle()?;
++
++        // Step 3. If duration equals NaN, then throw a TypeError exception and abort these steps.
++        let duration = parent.Duration();
++        if duration.is_nan() {
++            return Err(Error::Type(c"The duration is NaN".to_owned()));
++        }
++
++        // Step 4. If start is negative or greater than duration, then throw a TypeError exception
++        // and abort these steps.
++        if start < 0. || start > duration {
++            return Err(Error::Type(c"start must be in [0, duration]".to_owned()));
++        }
++
++        // Step 5. If end is less than or equal to start or end equals NaN, then throw a TypeError
++        // exception and abort these steps.
++        if end.is_nan() || end <= start {
++            return Err(Error::Type(c"end must be greater than start".to_owned()));
++        }
++
++        // Step 6. If the readyState attribute of the parent media source is in the "ended" state
++        // then run the following steps: ...
++        parent.reopen_if_ended();
++
++        // Step 7. Run the range removal algorithm with start and end as the start and end of the
++        // removal range.
++        // <https://www.w3.org/TR/media-source-2/#sourcebuffer-range-removal>
++        // Step 1. Let start equal the starting presentation timestamp for the removal range.
++        // Step 2. Let end equal the end presentation timestamp for the removal range.
++        // Step 3. Set the updating attribute to true.
++        self.updating.set(true);
++        self.removing.set(true);
++
++        // Step 4. Queue a task to fire an event named updatestart at this SourceBuffer object.
++        queue_mse_event(self.upcast(), "updatestart");
++
++        // Step 5. Return control to the caller and run the rest of the steps asynchronously.
++        self.queue_update_steps(move |this, generation| {
++            if generation != this.update_generation.get() {
++                return;
++            }
++            let Some(parent) = this.parent.get() else {
++                return;
++            };
++            // Step 6. Run the coded frame removal algorithm with start and end as the start and end
++            // of the removal range.
++            let id = this.id;
++            parent.with_player(|player| player.mse_remove(id, start, end));
++            this.removing.set(false);
++
++            // Step 7. Set the updating attribute to false.
++            // Step 8. Queue a task to fire an event named update at this SourceBuffer object.
++            // Step 9. Queue a task to fire an event named updateend at this SourceBuffer object.
++            this.finish_update();
++        });
++        Ok(())
++    }
++}
+diff --git a/components/script/dom/media/sourcebufferlist.rs b/components/script/dom/media/sourcebufferlist.rs
+new file mode 100644
+index 000000000..d51736e6c
+--- /dev/null
++++ b/components/script/dom/media/sourcebufferlist.rs
+@@ -0,0 +1,98 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++use dom_struct::dom_struct;
++use js::context::JSContext;
++use script_bindings::cell::DomRefCell;
++use script_bindings::reflector::reflect_dom_object;
++
++use crate::dom::bindings::codegen::Bindings::SourceBufferListBinding::SourceBufferListMethods;
++use crate::dom::bindings::root::{Dom, DomRoot};
++use crate::dom::eventtarget::EventTarget;
++use crate::dom::media::sourcebuffer::SourceBuffer;
++use crate::dom::window::Window;
++
++/// <https://www.w3.org/TR/media-source-2/#sourcebufferlist>
++#[dom_struct]
++pub(crate) struct SourceBufferList {
++    eventtarget: EventTarget,
++    buffers: DomRefCell<Vec<Dom<SourceBuffer>>>,
++}
++
++impl SourceBufferList {
++    fn new_inherited() -> SourceBufferList {
++        SourceBufferList {
++            eventtarget: EventTarget::new_inherited(),
++            buffers: DomRefCell::new(Vec::new()),
++        }
++    }
++
++    pub(crate) fn new(cx: &mut JSContext, window: &Window) -> DomRoot<SourceBufferList> {
++        reflect_dom_object(cx, Box::new(SourceBufferList::new_inherited()), window)
++    }
++
++    pub(crate) fn len(&self) -> usize {
++        self.buffers.borrow().len()
++    }
++
++    pub(crate) fn item(&self, idx: usize) -> Option<DomRoot<SourceBuffer>> {
++        self.buffers
++            .borrow()
++            .get(idx)
++            .map(|buffer| DomRoot::from_ref(&**buffer))
++    }
++
++    pub(crate) fn contains(&self, buffer: &SourceBuffer) -> bool {
++        self.buffers.borrow().iter().any(|b| &**b == buffer)
++    }
++
++    pub(crate) fn push(&self, buffer: &SourceBuffer) {
++        self.buffers.borrow_mut().push(Dom::from_ref(buffer));
++    }
++
++    /// Removes `buffer`; answers whether it was in the list.
++    pub(crate) fn remove(&self, buffer: &SourceBuffer) -> bool {
++        let mut buffers = self.buffers.borrow_mut();
++        let Some(index) = buffers.iter().position(|b| &**b == buffer) else {
++            return false;
++        };
++        buffers.remove(index);
++        true
++    }
++
++    /// All buffers, rooted, in order, so callers can run steps on them without the list borrowed.
++    pub(crate) fn buffers(&self) -> Vec<DomRoot<SourceBuffer>> {
++        self.buffers
++            .borrow()
++            .iter()
++            .map(|buffer| DomRoot::from_ref(&**buffer))
++            .collect()
++    }
++
++    pub(crate) fn clear(&self) {
++        self.buffers.borrow_mut().clear();
++    }
++}
++
++impl SourceBufferListMethods<crate::DomTypeHolder> for SourceBufferList {
++    /// <https://www.w3.org/TR/media-source-2/#dom-sourcebufferlist-length>
++    fn Length(&self) -> u32 {
++        self.len() as u32
++    }
++
++    /// <https://www.w3.org/TR/media-source-2/#dfn-sourcebufferlist-getter>
++    fn IndexedGetter(&self, index: u32) -> Option<DomRoot<SourceBuffer>> {
++        self.item(index as usize)
++    }
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebufferlist-onaddsourcebuffer>
++    event_handler!(addsourcebuffer, GetOnaddsourcebuffer, SetOnaddsourcebuffer);
++
++    // <https://www.w3.org/TR/media-source-2/#dom-sourcebufferlist-onremovesourcebuffer>
++    event_handler!(
++        removesourcebuffer,
++        GetOnremovesourcebuffer,
++        SetOnremovesourcebuffer
++    );
++}
+diff --git a/components/script/dom/url/url.rs b/components/script/dom/url/url.rs
+index 9dcca8aa5..5c9513ec5 100644
+--- a/components/script/dom/url/url.rs
++++ b/components/script/dom/url/url.rs
+@@ -22,14 +22,16 @@ use url::Url;
+ use uuid::Uuid;
+ 
+ use crate::dom::bindings::codegen::Bindings::URLBinding::URLMethods;
++use crate::dom::bindings::codegen::UnionTypes::BlobOrMediaSource;
+ use crate::dom::bindings::error::{Error, ErrorResult, Fallible};
++use crate::dom::bindings::inheritance::Castable;
+ use crate::dom::bindings::reflector::DomGlobal;
+ use crate::dom::bindings::root::{DomRoot, MutNullableDom};
+ use crate::dom::bindings::str::{DOMString, USVString};
+-use crate::dom::blob::Blob;
+ use crate::dom::globalscope::GlobalScope;
+ use crate::dom::url::urlhelper::UrlHelper;
+ use crate::dom::url::urlsearchparams::URLSearchParams;
++use crate::dom::window::Window;
+ 
+ /// <https://url.spec.whatwg.org/#url>
+ #[dom_struct]
+@@ -193,14 +195,30 @@ impl URLMethods<crate::DomTypeHolder> for URL {
+     }
+ 
+     /// <https://w3c.github.io/FileAPI/#dfn-createObjectURL>
+-    fn CreateObjectURL(global: &GlobalScope, blob: &Blob) -> DOMString {
++    /// <https://www.w3.org/TR/media-source-2/#dom-url-createobjecturl>
++    fn CreateObjectURL(global: &GlobalScope, obj: BlobOrMediaSource) -> DOMString {
+         // XXX: Second field is an unicode-serialized Origin, it is a temporary workaround
+         //      and should not be trusted. See issue https://github.com/servo/servo/issues/11722
+         let origin = global.origin();
+ 
+-        let id = blob.get_blob_url_id();
+-
+-        DOMString::from(URL::unicode_serialization_blob_url(origin.immutable(), &id))
++        match obj {
++            BlobOrMediaSource::Blob(blob) => {
++                let id = blob.get_blob_url_id();
++                DOMString::from(URL::unicode_serialization_blob_url(origin.immutable(), &id))
++            },
++            BlobOrMediaSource::MediaSource(media_source) => {
++                // A MediaSource object URL is a blob URL the media element resolves itself; it
++                // never reaches the blob URL store, so a fetch of it fails as the specification
++                // wants.
++                let url = URL::unicode_serialization_blob_url(origin.immutable(), &Uuid::new_v4());
++                if let (Some(window), Ok(parsed)) =
++                    (global.downcast::<Window>(), ServoUrl::parse(&url))
++                {
++                    window.add_media_source_url(parsed, &media_source);
++                }
++                DOMString::from(url)
++            },
++        }
+     }
+ 
+     /// <https://w3c.github.io/FileAPI/#dfn-revokeObjectURL>
+@@ -210,6 +228,13 @@ impl URLMethods<crate::DomTypeHolder> for URL {
+         // this method call does nothing. User agents may display a message on the error console.
+         let origin = global.origin().immutable().clone();
+ 
++        // A MediaSource object URL is only in this global's map.
++        if let (Some(window), Ok(url)) = (global.downcast::<Window>(), ServoUrl::parse(&url.str()))
++            && window.revoke_media_source_url(&url)
++        {
++            return;
++        }
++
+         if let Ok(url) = ServoUrl::parse(&url.str())
+             && url.fragment().is_none()
+             && let Ok(id) = parse_blob_url(&url)
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index e2a19917b..7d4ebb3fb 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -172,6 +172,7 @@ use crate::dom::location::Location;
+ use crate::dom::medialist::MediaList;
+ use crate::dom::mediaquerylist::{MediaQueryList, MediaQueryListMatchState};
+ use crate::dom::mediaquerylistevent::MediaQueryListEvent;
++use crate::dom::mediasource::MediaSource;
+ use crate::dom::messageevent::MessageEvent;
+ use crate::dom::navigator::Navigator;
+ use crate::dom::node::focus::FocusTrigger;
+@@ -428,6 +429,11 @@ pub(crate) struct Window {
+         HashMapTracedValues<PendingImageRasterizationKey, Vec<Dom<Node>>, FxBuildHasher>,
+     >,
+ 
++    /// <https://www.w3.org/TR/media-source-2/#dom-url-createobjecturl>
++    ///
++    /// The MediaSource objects `URL.createObjectURL` made a blob URL for, until it is revoked.
++    media_source_urls: DomRefCell<HashMapTracedValues<ServoUrl, Dom<MediaSource>, FxBuildHasher>>,
++
+     /// Directory to store unminified css for this window if unminify-css
+     /// opt is enabled.
+     unminified_css_dir: DomRefCell<Option<String>>,
+@@ -830,6 +836,26 @@ impl Window {
+         nodes.remove();
+     }
+ 
++    /// Keeps `media_source` reachable through the object URL `url`.
++    pub(crate) fn add_media_source_url(&self, url: ServoUrl, media_source: &MediaSource) {
++        self.media_source_urls
++            .borrow_mut()
++            .insert(url, Dom::from_ref(media_source));
++    }
++
++    /// The MediaSource an object URL stands for, if it is one.
++    pub(crate) fn media_source_for_url(&self, url: &ServoUrl) -> Option<DomRoot<MediaSource>> {
++        self.media_source_urls
++            .borrow()
++            .get(url)
++            .map(|media_source| DomRoot::from_ref(&**media_source))
++    }
++
++    /// Revokes a MediaSource object URL; answers false when `url` is not one.
++    pub(crate) fn revoke_media_source_url(&self, url: &ServoUrl) -> bool {
++        self.media_source_urls.borrow_mut().remove(url).is_some()
++    }
++
+     pub(crate) fn pending_image_notification(
+         &self,
+         response: PendingImageResponse,
+@@ -2825,12 +2851,12 @@ impl Window {
+                 // that has nothing to do (an animation tick on the compositor's fast path), so
+                 // send one only when the tree may change: a restyle (its layout damages bounds),
+                 // new facts or damage, a focus move, or layout's own need (an action, a scroll).
+-                let wanted = restyle.is_some() ||
+-                    !facts.is_empty() ||
+-                    !damage.is_empty() ||
+-                    focus_changed ||
+-                    rooted_nodes_for_integrity_check.is_some() ||
+-                    self.layout().needs_accessibility_update();
++                let wanted = restyle.is_some()
++                    || !facts.is_empty()
++                    || !damage.is_empty()
++                    || focus_changed
++                    || rooted_nodes_for_integrity_check.is_some()
++                    || self.layout().needs_accessibility_update();
+                 wanted.then_some(ReflowRequestAccessibility {
+                     damage,
+                     focused_element,
+@@ -4221,6 +4247,7 @@ impl Window {
+             pending_image_callbacks: Default::default(),
+             pending_layout_images: Default::default(),
+             pending_images_for_rasterization: Default::default(),
++            media_source_urls: Default::default(),
+             unminified_css_dir: DomRefCell::new(if unminify_css {
+                 Some(unminified_path("unminified-css"))
+             } else {
+diff --git a/components/script_bindings/codegen/Bindings.conf b/components/script_bindings/codegen/Bindings.conf
+index c9c7fe606..a5c70a93b 100644
+--- a/components/script_bindings/codegen/Bindings.conf
++++ b/components/script_bindings/codegen/Bindings.conf
+@@ -944,6 +944,10 @@ DOMInterfaces = {
+     'cx': ['Clone'],
+ },
+ 
++'MediaSource': {
++    'cx': ['AddSourceBuffer'],
++},
++
+ 'MediaStream': {
+     'cx': ['Clone'],
+ },
+@@ -1187,6 +1191,10 @@ DOMInterfaces = {
+     ],
+ },
+ 
++'SourceBuffer': {
++    'cx': ['GetBuffered'],
++},
++
+ 'StaticRange': {
+     'weakReferenceable': True,
+ },
+diff --git a/components/script_bindings/webidls/MediaSource.webidl b/components/script_bindings/webidls/MediaSource.webidl
+new file mode 100644
+index 000000000..c82b7dd1c
+--- /dev/null
++++ b/components/script_bindings/webidls/MediaSource.webidl
+@@ -0,0 +1,45 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++/*
++ * The origin of this IDL file is
++ * https://www.w3.org/TR/media-source-2/#mediasource
++ */
++
++[Exposed=Window]
++interface MediaSource : EventTarget {
++  constructor();
++
++  readonly attribute SourceBufferList sourceBuffers;
++  readonly attribute SourceBufferList activeSourceBuffers;
++  readonly attribute ReadyState readyState;
++
++  [SetterThrows] attribute unrestricted double duration;
++
++  attribute EventHandler onsourceopen;
++  attribute EventHandler onsourceended;
++  attribute EventHandler onsourceclose;
++
++  static readonly attribute boolean canConstructInDedicatedWorker;
++
++  [NewObject, Throws] SourceBuffer addSourceBuffer(DOMString type);
++  [Throws] undefined removeSourceBuffer(SourceBuffer sourceBuffer);
++  [Throws] undefined endOfStream(optional EndOfStreamError error);
++  [Throws] undefined setLiveSeekableRange(double start, double end);
++  [Throws] undefined clearLiveSeekableRange();
++
++  static boolean isTypeSupported(DOMString type);
++};
++
++// handle (MediaSourceHandle) and the dedicated worker parts are left out for now.
++
++enum ReadyState {
++  "closed",
++  "open",
++  "ended"
++};
++
++enum EndOfStreamError {
++  "network",
++  "decode"
++};
+diff --git a/components/script_bindings/webidls/SourceBuffer.webidl b/components/script_bindings/webidls/SourceBuffer.webidl
+new file mode 100644
+index 000000000..fbabe4c0f
+--- /dev/null
++++ b/components/script_bindings/webidls/SourceBuffer.webidl
+@@ -0,0 +1,36 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++/*
++ * The origin of this IDL file is
++ * https://www.w3.org/TR/media-source-2/#sourcebuffer
++ */
++
++[Exposed=Window]
++interface SourceBuffer : EventTarget {
++  [SetterThrows] attribute AppendMode mode;
++  readonly attribute boolean updating;
++  [Throws] readonly attribute TimeRanges buffered;
++
++  [SetterThrows] attribute double timestampOffset;
++  [SetterThrows] attribute double appendWindowStart;
++  [SetterThrows] attribute unrestricted double appendWindowEnd;
++
++  attribute EventHandler onupdatestart;
++  attribute EventHandler onupdate;
++  attribute EventHandler onupdateend;
++  attribute EventHandler onerror;
++  attribute EventHandler onabort;
++
++  [Throws] undefined appendBuffer(BufferSource data);
++  [Throws] undefined abort();
++  [Throws] undefined changeType(DOMString type);
++  [Throws] undefined remove(double start, unrestricted double end);
++};
++
++// audioTracks, videoTracks and textTracks are left out for now.
++
++enum AppendMode {
++  "segments",
++  "sequence"
++};
+diff --git a/components/script_bindings/webidls/SourceBufferList.webidl b/components/script_bindings/webidls/SourceBufferList.webidl
+new file mode 100644
+index 000000000..aba9adc69
+--- /dev/null
++++ b/components/script_bindings/webidls/SourceBufferList.webidl
+@@ -0,0 +1,17 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++/*
++ * The origin of this IDL file is
++ * https://www.w3.org/TR/media-source-2/#sourcebufferlist
++ */
++
++[Exposed=Window]
++interface SourceBufferList : EventTarget {
++  readonly attribute unsigned long length;
++
++  attribute EventHandler onaddsourcebuffer;
++  attribute EventHandler onremovesourcebuffer;
++
++  getter SourceBuffer (unsigned long index);
++};
+diff --git a/components/script_bindings/webidls/URL.webidl b/components/script_bindings/webidls/URL.webidl
+index 4bb54c15a..f5181e169 100644
+--- a/components/script_bindings/webidls/URL.webidl
++++ b/components/script_bindings/webidls/URL.webidl
+@@ -26,7 +26,8 @@ interface URL {
+            attribute USVString hash;
+ 
+   // https://w3c.github.io/FileAPI/#creating-revoking
+-  static DOMString createObjectURL(Blob blob);
++  // https://www.w3.org/TR/media-source-2/#dom-url-createobjecturl
++  static DOMString createObjectURL((Blob or MediaSource) obj);
+   static undefined revokeObjectURL(DOMString url);
+ 
+   USVString toJSON();
+-- 
+2.53.0
+

@@ -1,0 +1,134 @@
+# LucinaNet on iPhone, as one text instead of a 600-line pbxproj: `xcodegen generate` in this directory
+# writes LucinaNet.xcodeproj from this file. The generated project is not committed (.gitignore), so this is
+# the reviewable source of it.
+name: LucinaNet
+
+options:
+  bundleIdPrefix: com.lucina
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  LucinaNet:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources
+      - path: PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_NAME: LucinaNet
+        # The one place the version lives: it matches the crate (crates/lucinanet-ios/Cargo.toml). Info.plist
+        # reads both; a new archive bumps the build number here.
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # The identity the change names, so a build onto a phone needs no editing of the project.
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucina.lucinanet
+        DEVELOPMENT_TEAM: 2N4DA9L8VH
+        # iPhone only: an iPad layout is a different design, not a scaled one.
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/LucinaNet-Bridging-Header.h
+        # Where the Rust core is: the header the bridge includes, and the archive it links. SRCROOT is this
+        # directory, so the workspace is two levels up.
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../../crates/lucinanet-ios/include"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../target/aarch64-apple-ios/release"
+        # liblucinanet_ios.a, by the `-l` name cargo gives it (`[lib] name = "lucinanet_ios"`). Rust's std on
+        # an Apple target asks for one library of its own — libSystem, which an iOS app already links — so a
+        # pure-Rust archive needs nothing else on the line.
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - '-l"lucinanet_ios"'
+
+  # The same app, for the European Union only, on our own engine. Two listings are what Apple's terms force:
+  # an engine build must be "distributed solely on iOS and/or iPadOS in the European Union", so the
+  # rest-of-world build above cannot also carry it (docs/store/IOS-ENGINE-PLAN.md §1.3, §2). One source tree,
+  # and the only difference is `LUCINA_ENGINE_EU`, which is what `WebEngines.make`
+  # (Sources/BrowserTab.swift) reads to hand a tab LucinaEngine instead of WebKit.
+  #
+  # It will not sign until Apple grants the entitlement: the keys in LucinaNet-EU.entitlements are issued per
+  # app and per region after a signed addendum, so an ungranted build fails at `codesign` with
+  # "embedded contains an entitlement not supported by its profile". That is expected until the request goes
+  # through; the seam and the target are what this change lands.
+  LucinaNet EU:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources
+      - path: PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_NAME: LucinaNetEU
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # Its own id, so both apps can live on one phone and be listed apart.
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucina.lucinanet.eu
+        DEVELOPMENT_TEAM: 2N4DA9L8VH
+        CODE_SIGN_ENTITLEMENTS: LucinaNet-EU.entitlements
+        # The one switch that makes this the engine app; nothing else in the sources branches on the target.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LUCINA_ENGINE_EU"
+        # iPhone only, as the rest-of-world target.
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/LucinaNet-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../../crates/lucinanet-ios/include"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - '-l"lucinanet_ios"'
+
+  # Drives the real app on a device: `xcodebuild test -destination 'id=<device>'`. The tests read the screen the way a
+  # person does (labels and identifiers), and attach a screenshot of each screen.
+  LucinaNetUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: LucinaNet
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucina.lucinanet.uitests
+        DEVELOPMENT_TEAM: 2N4DA9L8VH
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: LucinaNet
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  LucinaNet:
+    build:
+      targets:
+        LucinaNet: all
+    run:
+      config: Debug
+    test:
+      config: Release
+      targets:
+        - LucinaNetUITests
+
+  # The EU app on its own, so it builds and runs. No UI tests here: `LucinaNetUITests` reaches the page through
+  # `app.webViews`, which only the WebKit target has until LucinaEngine is wired in.
+  LucinaNet EU:
+    build:
+      targets:
+        "LucinaNet EU": all
+    run:
+      config: Debug

@@ -17,7 +17,7 @@ vello_cpu 0.3.0 draws the scene of ../paint-bench.html (the same boxes, gradient
 1. Set the target directory:
 
 ```sh
-export CARGO_TARGET_DIR=$WORK_DIR/lucinanet-raster/target-bench
+export CARGO_TARGET_DIR=/home/nez/scratch/lucinanet-raster/target-bench
 ```
 
 2. Build the project:
@@ -29,7 +29,7 @@ nice -n 15 cargo build --release -j 4
 3. Run the benchmark:
 
 ```sh
-$CARGO_TARGET_DIR/release/vello-bench --threads 0 --runs 5 --out $WORK_DIR/lucinanet-raster/m2/vello-1t.png --compare $WORK_DIR/lucinanet-raster/m2/swgl-3.png --diff $WORK_DIR/lucinanet-raster/m2/diff-1t.png
+$CARGO_TARGET_DIR/release/vello-bench --threads 0 --runs 5 --out /home/nez/scratch/lucinanet-raster/m2/vello-1t.png --compare /home/nez/scratch/lucinanet-raster/m2/swgl-3.png --diff /home/nez/scratch/lucinanet-raster/m2/diff-1t.png
 $CARGO_TARGET_DIR/release/vello-bench --threads 8 --runs 5
 ```
 

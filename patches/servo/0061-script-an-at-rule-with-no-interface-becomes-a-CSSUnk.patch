@@ -1,0 +1,491 @@
+From 02a1adb207a6720171f66a222026dfb4a268bc0a Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Sun, 15 Nov 2026 13:50:28 +0000
+Subject: [PATCH] script: an at-rule with no interface becomes a
+ CSSUnknownRule, not a panic
+
+CSSRule::new_specific and CSSRule::update_rule answer unimplemented!() for every stylo
+CssRule variant that has no DOM class, and CSSRuleList::item() and insert_rule() both
+call them: a page that reads document.styleSheets[0].cssRules[i], or inserts one of
+these at-rules, kills its own tab. Two ways to reach it on the pinned engine, both in
+the fixture:
+
+  @font-feature-values, no switch and no pref at all: read cssRules once, then rewrite
+    the text of the <style>. If the parsed contents are shared - the same text in two
+    <style> elements - the rewrite copies the sheet before modifying it and pushes the
+    new stylo rules into the DOM objects the page is holding (update_a_style_block ->
+    CSSStyleSheet::update_style_stylesheet -> CSSRuleList::update_rules ->
+    CSSRule::update_rule), which lands on cssrule.rs:245. insertRule does not get there,
+    because will_modify_stylesheet clears the CSSOM link before it reads it.
+  @position-try with layout.css.anchor-positioning.enabled on: the indexed read itself
+    lands on cssrule.rs:183.
+
+The four at-rules the register names are not reachable at this stylo pin:
+rule_parser.rs:277-300 gates @counter-style, @container and @-moz-document behind
+cfg!(feature = "gecko") and @font-palette-values behind layout.css.font-palette.enabled,
+which is off and not in LucinaNet's switch table, so the parser drops all four and the
+DOM never sees a variant it cannot name. Upstream servo main bad39019 (checked
+2026-11-15) has no CSSContainerRule, CSSCounterStyleRule, CSSDocumentRule or
+CSSFontPaletteValuesRule either, and byte-identical unimplemented!() arms, so there is
+nothing to take from it.
+
+So add the fallback rather than four classes that cannot be exercised: CSSUnknownRule,
+the rule object for an at-rule the engine keeps but has no API for. It reports
+CSSRule.type as UNKNOWN_RULE (0) and serialises cssText from stylo, so the rule is
+observable instead of empty, and it keeps the stylo rule type underneath for the
+nesting checks insert_rule makes from the containing rule chain. update_rule
+re-serialises, so a page that reads the rule and then edits the sheet sees the new
+rule rather than the old text.
+
+@font-feature-values gets the real thing instead of the fallback: its stylo Arc moves
+into a RefCell and update_rule swaps it, and the six feature maps it hands out are
+dropped because each is a snapshot of the rule it was read from.
+
+Adding an interface for one of these at-rules is then one arm; every other variant,
+including ones stylo adds later, stays off the crash path.
+
+Co-Authored-By: Qoder <noreply@qoder.com>
+---
+ .../dom/css/cssfontfeaturevaluesrule.rs       | 46 +++++++--
+ components/script/dom/css/cssrule.rs          | 56 ++++++-----
+ components/script/dom/css/cssunknownrule.rs   | 99 +++++++++++++++++++
+ components/script/dom/css/mod.rs              |  1 +
+ .../webidls/CSSUnknownRule.webidl             | 12 +++
+ 5 files changed, 178 insertions(+), 36 deletions(-)
+ create mode 100644 components/script/dom/css/cssunknownrule.rs
+ create mode 100644 components/script_bindings/webidls/CSSUnknownRule.webidl
+
+diff --git a/components/script/dom/css/cssfontfeaturevaluesrule.rs b/components/script/dom/css/cssfontfeaturevaluesrule.rs
+index 69b25c0cd..ef8e09284 100644
+--- a/components/script/dom/css/cssfontfeaturevaluesrule.rs
++++ b/components/script/dom/css/cssfontfeaturevaluesrule.rs
+@@ -2,6 +2,8 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
++use std::cell::RefCell;
++
+ use dom_struct::dom_struct;
+ use js::context::JSContext;
+ use script_bindings::dom::MutNullableDom;
+@@ -26,9 +28,9 @@ pub(crate) struct CSSFontFeatureValuesRule {
+     css_rule: CSSRule,
+ 
+     /// A reference to the `@font-feature-values` rule as it is stored by stylo.
++    #[ignore_malloc_size_of = "Stylo"]
+     #[no_trace]
+-    #[conditional_malloc_size_of]
+-    font_feature_values_rule: Arc<FontFeatureValuesRule>,
++    font_feature_values_rule: RefCell<Arc<FontFeatureValuesRule>>,
+ 
+     /// <https://drafts.csswg.org/css-fonts/#dom-cssfontfeaturevaluesrule-annotation>
+     annotation: MutNullableDom<CSSFontFeatureValuesMap>,
+@@ -57,7 +59,7 @@ impl CSSFontFeatureValuesRule {
+     ) -> CSSFontFeatureValuesRule {
+         CSSFontFeatureValuesRule {
+             css_rule: CSSRule::new_inherited(parent_rule, parent_stylesheet),
+-            font_feature_values_rule,
++            font_feature_values_rule: RefCell::new(font_feature_values_rule),
+             annotation: Default::default(),
+             ornaments: Default::default(),
+             stylistic: Default::default(),
+@@ -84,6 +86,22 @@ impl CSSFontFeatureValuesRule {
+             window,
+         )
+     }
++
++    pub(crate) fn update_rule(&self, font_feature_values_rule: Arc<FontFeatureValuesRule>) {
++        *self.font_feature_values_rule.borrow_mut() = font_feature_values_rule;
++        // Each map is a snapshot of the rule it was read from, so none of them describes the
++        // new rule any more.
++        for map in [
++            &self.annotation,
++            &self.ornaments,
++            &self.stylistic,
++            &self.swash,
++            &self.character_variant,
++            &self.styleset,
++        ] {
++            map.set(None);
++        }
++    }
+ }
+ 
+ impl SpecificCSSRule for CSSFontFeatureValuesRule {
+@@ -93,7 +111,10 @@ impl SpecificCSSRule for CSSFontFeatureValuesRule {
+ 
+     fn get_css(&self) -> DOMString {
+         let guard = self.css_rule.shared_lock().read();
+-        self.font_feature_values_rule.to_css_string(&guard).into()
++        self.font_feature_values_rule
++            .borrow()
++            .to_css_string(&guard)
++            .into()
+     }
+ }
+ 
+@@ -101,6 +122,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+     /// <https://drafts.csswg.org/css-fonts/#dom-cssfontfeaturevaluesrule-fontfamily>
+     fn FontFamily(&self) -> DOMString {
+         self.font_feature_values_rule
++            .borrow()
+             .family_names
+             .to_css_string()
+             .into()
+@@ -113,7 +135,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+             CSSFontFeatureValuesMap::build_from(
+                 cx,
+                 &global,
+-                &self.font_feature_values_rule.annotation,
++                &self.font_feature_values_rule.borrow().annotation,
+             )
+         })
+     }
+@@ -125,7 +147,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+             CSSFontFeatureValuesMap::build_from(
+                 cx,
+                 &global,
+-                &self.font_feature_values_rule.ornaments,
++                &self.font_feature_values_rule.borrow().ornaments,
+             )
+         })
+     }
+@@ -137,7 +159,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+             CSSFontFeatureValuesMap::build_from(
+                 cx,
+                 &global,
+-                &self.font_feature_values_rule.stylistic,
++                &self.font_feature_values_rule.borrow().stylistic,
+             )
+         })
+     }
+@@ -146,7 +168,11 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+     fn Swash(&self, cx: &mut JSContext) -> DomRoot<CSSFontFeatureValuesMap> {
+         self.swash.or_init(|| {
+             let global = self.global();
+-            CSSFontFeatureValuesMap::build_from(cx, &global, &self.font_feature_values_rule.swash)
++            CSSFontFeatureValuesMap::build_from(
++                cx,
++                &global,
++                &self.font_feature_values_rule.borrow().swash,
++            )
+         })
+     }
+ 
+@@ -157,7 +183,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+             CSSFontFeatureValuesMap::build_from(
+                 cx,
+                 &global,
+-                &self.font_feature_values_rule.character_variant,
++                &self.font_feature_values_rule.borrow().character_variant,
+             )
+         })
+     }
+@@ -169,7 +195,7 @@ impl CSSFontFeatureValuesRuleMethods<crate::DomTypeHolder> for CSSFontFeatureVal
+             CSSFontFeatureValuesMap::build_from(
+                 cx,
+                 &global,
+-                &self.font_feature_values_rule.styleset,
++                &self.font_feature_values_rule.borrow().styleset,
+             )
+         })
+     }
+diff --git a/components/script/dom/css/cssrule.rs b/components/script/dom/css/cssrule.rs
+index 14e2bf4a2..38ad98f9d 100644
+--- a/components/script/dom/css/cssrule.rs
++++ b/components/script/dom/css/cssrule.rs
+@@ -24,6 +24,7 @@ use super::csspropertyrule::CSSPropertyRule;
+ use super::cssstylerule::CSSStyleRule;
+ use super::cssstylesheet::CSSStyleSheet;
+ use super::csssupportsrule::CSSSupportsRule;
++use super::cssunknownrule::CSSUnknownRule;
+ use crate::dom::bindings::codegen::Bindings::CSSRuleBinding::CSSRuleMethods;
+ use crate::dom::bindings::inheritance::Castable;
+ use crate::dom::bindings::root::{Dom, DomRoot};
+@@ -83,6 +84,8 @@ impl CSSRule {
+             rule as &dyn SpecificCSSRule
+         } else if let Some(rule) = self.downcast::<CSSFontFeatureValuesRule>() {
+             rule as &dyn SpecificCSSRule
++        } else if let Some(rule) = self.downcast::<CSSUnknownRule>() {
++            rule as &dyn SpecificCSSRule
+         } else {
+             unreachable!()
+         }
+@@ -123,7 +126,6 @@ impl CSSRule {
+             StyleCssRule::FontFeatureValues(rule) => DomRoot::upcast(
+                 CSSFontFeatureValuesRule::new(cx, window, parent_rule, parent_stylesheet, rule),
+             ),
+-            StyleCssRule::CounterStyle(_) => unimplemented!(),
+             StyleCssRule::Keyframes(s) => DomRoot::upcast(CSSKeyframesRule::new(
+                 cx,
+                 window,
+@@ -152,9 +154,6 @@ impl CSSRule {
+                 parent_stylesheet,
+                 s,
+             )),
+-            StyleCssRule::Page(_) => unreachable!(),
+-            StyleCssRule::Container(_) => unimplemented!(), // TODO
+-            StyleCssRule::Document(_) => unimplemented!(),  // TODO
+             StyleCssRule::LayerBlock(s) => DomRoot::upcast(CSSLayerBlockRule::new(
+                 cx,
+                 window,
+@@ -169,7 +168,6 @@ impl CSSRule {
+                 parent_stylesheet,
+                 s,
+             )),
+-            StyleCssRule::FontPaletteValues(_) => unimplemented!(), // TODO
+             StyleCssRule::Property(s) => DomRoot::upcast(CSSPropertyRule::new(
+                 cx,
+                 window,
+@@ -177,11 +175,6 @@ impl CSSRule {
+                 parent_stylesheet,
+                 s,
+             )),
+-            StyleCssRule::Margin(_) => unimplemented!(), // TODO
+-            StyleCssRule::Scope(_) => unimplemented!(),  // TODO
+-            StyleCssRule::StartingStyle(_) => unimplemented!(), // TODO
+-            StyleCssRule::PositionTry(_) => unimplemented!(), // TODO
+-            StyleCssRule::CustomMedia(_) => unimplemented!(), // TODO
+             StyleCssRule::NestedDeclarations(s) => DomRoot::upcast(CSSNestedDeclarations::new(
+                 cx,
+                 window,
+@@ -189,8 +182,14 @@ impl CSSRule {
+                 parent_stylesheet,
+                 s,
+             )),
+-            StyleCssRule::AppearanceBase(_) => unimplemented!(), // TODO
+-            StyleCssRule::ViewTransition(_) => unimplemented!(), // TODO
++            // Stylo can parse this at-rule, but there is no rule interface for it yet.
++            other => DomRoot::upcast(CSSUnknownRule::new(
++                cx,
++                window,
++                parent_rule,
++                parent_stylesheet,
++                other,
++            )),
+         }
+     }
+ 
+@@ -226,6 +225,12 @@ impl CSSRule {
+     }
+ 
+     pub(crate) fn update_rule(&self, style_rule: &StyleCssRule, guard: &SharedRwLockReadGuard) {
++        // A CSSUnknownRule mirrors whichever stylo rule it was made from, so it re-serialises
++        // for any of them; the type-specific arms below would all miss it.
++        if let Some(rule) = self.downcast::<CSSUnknownRule>() {
++            rule.update_rule(style_rule, guard);
++            return;
++        }
+         match style_rule {
+             StyleCssRule::Import(s) => {
+                 if let Some(rule) = self.downcast::<CSSImportRule>() {
+@@ -242,8 +247,11 @@ impl CSSRule {
+                     rule.update_rule(s.clone());
+                 }
+             },
+-            StyleCssRule::FontFeatureValues(_) => unimplemented!(),
+-            StyleCssRule::CounterStyle(_) => unimplemented!(),
++            StyleCssRule::FontFeatureValues(s) => {
++                if let Some(rule) = self.downcast::<CSSFontFeatureValuesRule>() {
++                    rule.update_rule(s.clone());
++                }
++            },
+             StyleCssRule::Keyframes(s) => {
+                 if let Some(rule) = self.downcast::<CSSKeyframesRule>() {
+                     rule.update_rule(s.clone(), guard);
+@@ -264,9 +272,6 @@ impl CSSRule {
+                     rule.update_rule(s.clone(), guard);
+                 }
+             },
+-            StyleCssRule::Page(_) => unreachable!(),
+-            StyleCssRule::Container(_) => unimplemented!(), // TODO
+-            StyleCssRule::Document(_) => unimplemented!(),  // TODO
+             StyleCssRule::LayerBlock(s) => {
+                 if let Some(rule) = self.downcast::<CSSLayerBlockRule>() {
+                     rule.update_rule(s.clone(), guard);
+@@ -277,24 +282,19 @@ impl CSSRule {
+                     rule.update_rule(s.clone());
+                 }
+             },
+-            StyleCssRule::FontPaletteValues(_) => unimplemented!(), // TODO
+             StyleCssRule::Property(s) => {
+                 if let Some(rule) = self.downcast::<CSSPropertyRule>() {
+                     rule.update_rule(s.clone());
+                 }
+             },
+-            StyleCssRule::Margin(_) => unimplemented!(), // TODO
+-            StyleCssRule::Scope(_) => unimplemented!(),  // TODO
+-            StyleCssRule::StartingStyle(_) => unimplemented!(), // TODO
+-            StyleCssRule::PositionTry(_) => unimplemented!(), // TODO
+-            StyleCssRule::CustomMedia(_) => unimplemented!(), // TODO
+             StyleCssRule::NestedDeclarations(s) => {
+                 if let Some(rule) = self.downcast::<CSSNestedDeclarations>() {
+                     rule.update_rule(s.clone(), guard);
+                 }
+             },
+-            StyleCssRule::AppearanceBase(_) => unimplemented!(), // TODO
+-            StyleCssRule::ViewTransition(_) => unimplemented!(), // TODO
++            // Nothing to update: the stylo rule at this index has no interface of its own,
++            // and a CSSUnknownRule here was already handled at the top of this method.
++            _ => {},
+         }
+     }
+ }
+@@ -302,7 +302,7 @@ impl CSSRule {
+ impl CSSRuleMethods<crate::DomTypeHolder> for CSSRule {
+     /// <https://drafts.csswg.org/cssom/#dom-cssrule-type>
+     fn Type(&self) -> u16 {
+-        let rule_type = self.as_specific().ty() as u16;
++        let rule_type = self.as_specific().type_constant();
+         // Per https://drafts.csswg.org/cssom/#dom-cssrule-type for constants > 15
+         // we return 0.
+         if rule_type > 15 { 0 } else { rule_type }
+@@ -337,6 +337,10 @@ impl CSSRuleMethods<crate::DomTypeHolder> for CSSRule {
+ 
+ pub(crate) trait SpecificCSSRule {
+     fn ty(&self) -> CssRuleType;
++    /// The value of `CSSRule.type`. Rules that have no CSSOM constant of their own report 0.
++    fn type_constant(&self) -> u16 {
++        self.ty() as u16
++    }
+     fn get_css(&self) -> DOMString;
+     /// Remove parentStylesheet from all transitive children
+     fn deparent_children(&self) {
+diff --git a/components/script/dom/css/cssunknownrule.rs b/components/script/dom/css/cssunknownrule.rs
+new file mode 100644
+index 000000000..e90291c40
+--- /dev/null
++++ b/components/script/dom/css/cssunknownrule.rs
+@@ -0,0 +1,99 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++use std::cell::RefCell;
++
++use dom_struct::dom_struct;
++use js::context::JSContext;
++use script_bindings::reflector::reflect_dom_object;
++use style::shared_lock::{SharedRwLockReadGuard, ToCssWithGuard};
++use style::stylesheets::{CssRule as StyleCssRule, CssRuleType};
++
++use super::cssrule::{CSSRule, SpecificCSSRule};
++use super::cssstylesheet::CSSStyleSheet;
++use crate::dom::bindings::root::DomRoot;
++use crate::dom::bindings::str::DOMString;
++use crate::dom::css::cssgroupingrule::CSSGroupingRule;
++use crate::dom::window::Window;
++
++/// What a stylo at-rule looks like to a page before it has an interface of its own: the rule
++/// keeps its identity and its serialisation, and gains both again when the sheet is re-parsed.
++struct UnknownRule {
++    ty: CssRuleType,
++    css: String,
++}
++
++impl UnknownRule {
++    fn of(rule: &StyleCssRule, guard: &SharedRwLockReadGuard) -> Self {
++        Self {
++            ty: rule.rule_type(),
++            css: rule.to_css_string(guard),
++        }
++    }
++}
++
++/// <https://drafts.csswg.org/cssom/#dom-cssrule-type>
++#[dom_struct]
++pub(crate) struct CSSUnknownRule {
++    css_rule: CSSRule,
++    /// The rule as text, which stylo owns and this mirrors; nothing here is a DOM pointer.
++    #[ignore_malloc_size_of = "a copy of the rule type and its serialisation"]
++    #[no_trace]
++    unknown_rule: RefCell<UnknownRule>,
++}
++
++impl CSSUnknownRule {
++    fn new_inherited(
++        parent_rule: Option<&CSSGroupingRule>,
++        parent_stylesheet: &CSSStyleSheet,
++        unknown_rule: UnknownRule,
++    ) -> Self {
++        Self {
++            css_rule: CSSRule::new_inherited(parent_rule, parent_stylesheet),
++            unknown_rule: RefCell::new(unknown_rule),
++        }
++    }
++
++    pub(crate) fn new(
++        cx: &mut JSContext,
++        window: &Window,
++        parent_rule: Option<&CSSGroupingRule>,
++        parent_stylesheet: &CSSStyleSheet,
++        rule: StyleCssRule,
++    ) -> DomRoot<Self> {
++        // Serialised here, while the rule is still owned by the caller: `CSSRule::new_specific`
++        // matches the stylo rule by value, so this is the last place the whole rule exists.
++        let guard = parent_stylesheet.shared_lock().read();
++        let unknown_rule = UnknownRule::of(&rule, &guard);
++        drop(guard);
++        reflect_dom_object(
++            cx,
++            Box::new(Self::new_inherited(
++                parent_rule,
++                parent_stylesheet,
++                unknown_rule,
++            )),
++            window,
++        )
++    }
++
++    pub(crate) fn update_rule(&self, rule: &StyleCssRule, guard: &SharedRwLockReadGuard) {
++        *self.unknown_rule.borrow_mut() = UnknownRule::of(rule, guard);
++    }
++}
++
++impl SpecificCSSRule for CSSUnknownRule {
++    fn ty(&self) -> CssRuleType {
++        self.unknown_rule.borrow().ty
++    }
++
++    /// The CSSOM constants name the rule interfaces that exist, and this rule has none.
++    fn type_constant(&self) -> u16 {
++        0
++    }
++
++    fn get_css(&self) -> DOMString {
++        self.unknown_rule.borrow().css.clone().into()
++    }
++}
+diff --git a/components/script/dom/css/mod.rs b/components/script/dom/css/mod.rs
+index f05151528..914792450 100644
+--- a/components/script/dom/css/mod.rs
++++ b/components/script/dom/css/mod.rs
+@@ -26,6 +26,7 @@ pub(crate) mod cssstylerule;
+ pub(crate) mod cssstylesheet;
+ pub(crate) mod cssstylevalue;
+ pub(crate) mod csssupportsrule;
++pub(crate) mod cssunknownrule;
+ pub(crate) mod fontface;
+ pub(crate) mod fontfaceset;
+ pub(crate) mod stylepropertymapreadonly;
+diff --git a/components/script_bindings/webidls/CSSUnknownRule.webidl b/components/script_bindings/webidls/CSSUnknownRule.webidl
+new file mode 100644
+index 000000000..ce48ce41e
+--- /dev/null
++++ b/components/script_bindings/webidls/CSSUnknownRule.webidl
+@@ -0,0 +1,12 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++/*
++ * An at-rule the engine understands well enough to keep in a style sheet, but for which
++ * there is no rule interface yet. `CSSRule.type` is UNKNOWN_RULE (0) for it, per
++ * https://drafts.csswg.org/cssom/#dom-cssrule-type
++ */
++
++[Exposed=Window]
++interface CSSUnknownRule : CSSRule {
++};
+-- 
+2.53.0
+

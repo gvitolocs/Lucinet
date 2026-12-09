@@ -84,28 +84,35 @@ fn past_stripe(dc: &DrawCtx, y: i32) -> bool {
 pub struct Interpolants(pub [f32; 12]);
 
 impl Interpolants {
+    #[inline(always)]
     fn zip(self, b: Self, f: impl Fn(f32, f32) -> f32) -> Self {
         Interpolants(core::array::from_fn(|i| f(self.0[i], b.0[i])))
     }
+    #[inline(always)]
     fn add(self, b: Self) -> Self {
         self.zip(b, |x, y| x + y)
     }
+    #[inline(always)]
     fn sub(self, b: Self) -> Self {
         self.zip(b, |x, y| x - y)
     }
+    #[inline(always)]
     fn scale(self, s: f32) -> Self {
         Interpolants(self.0.map(|x| x * s))
     }
+    #[inline(always)]
     fn bytes(&self) -> &[u8] {
         // SAFETY: twelve `f32`s, `repr(C)`, no padding.
         unsafe { core::slice::from_raw_parts(self as *const Self as *const u8, core::mem::size_of::<Self>()) }
     }
     /// `get_clip_distances(interp)`: the first chunk.
+    #[inline(always)]
     fn clip_distances(&self) -> Float {
         Float::new([self.0[0], self.0[1], self.0[2], self.0[3]])
     }
 }
 
+#[inline(always)]
 fn interps_bytes_mut(i: &mut [Interpolants]) -> &mut [u8] {
     // SAFETY: `Interpolants` is plain `f32`s with no padding, so its bytes may be written freely.
     unsafe { core::slice::from_raw_parts_mut(i.as_mut_ptr() as *mut u8, core::mem::size_of_val(i)) }
@@ -240,6 +247,7 @@ impl DepthCursor {
         c
     }
 
+    #[inline(always)]
     fn skip_failed(&mut self, row: &DepthRow, val: u32, func: u32) -> i32 {
         let prev = self.start;
         while self.cur < self.end {
@@ -252,6 +260,7 @@ impl DepthCursor {
         -1
     }
 
+    #[inline(always)]
     fn check_passed(&mut self, row: &DepthRow, val: u32, func: u32, mask: bool) -> i32 {
         let prev = self.cur;
         while self.cur < self.end {
@@ -283,6 +292,7 @@ impl DepthCursor {
         passed as i32
     }
 
+    #[inline(always)]
     fn fill(&mut self, row: &DepthRow, depth: u32) {
         self.check_passed(row, depth, GL_ALWAYS, true);
     }
@@ -395,12 +405,15 @@ pub trait Pixel: ClearValue + 'static {
 }
 
 impl Pixel for u32 {
+    #[inline(always)]
     fn has_draw_span(fs: &dyn FragmentShaderImpl) -> bool {
         fs.has_draw_span_rgba8()
     }
+    #[inline(always)]
     unsafe fn draw_span(fs: &mut dyn FragmentShaderImpl, rs: &mut RasterState, buf: *mut u32, len: i32) -> i32 {
         fs.draw_span_rgba8(rs, buf, len)
     }
+    #[inline(always)]
     unsafe fn mask_output(rs: &mut RasterState, fs: &FragmentShaderState, buf: *mut u32, zmask: I32, span: i32) {
         let mut r = pack_pixels_RGBA8(fs, 255.0);
         // SAFETY: the caller guarantees `span` pixels at `buf`.
@@ -413,6 +426,7 @@ impl Pixel for u32 {
             store_span(buf, (mask & dst) | (!mask & pack(r)), span);
         }
     }
+    #[inline(always)]
     unsafe fn output(rs: &mut RasterState, fs: &FragmentShaderState, buf: *mut u32, span: i32) {
         let mut r = pack_pixels_RGBA8(fs, 255.0);
         // SAFETY: the caller guarantees `span` pixels at `buf`.
@@ -427,12 +441,15 @@ impl Pixel for u32 {
 }
 
 impl Pixel for u8 {
+    #[inline(always)]
     fn has_draw_span(fs: &dyn FragmentShaderImpl) -> bool {
         fs.has_draw_span_r8()
     }
+    #[inline(always)]
     unsafe fn draw_span(fs: &mut dyn FragmentShaderImpl, rs: &mut RasterState, buf: *mut u8, len: i32) -> i32 {
         fs.draw_span_r8(rs, buf, len)
     }
+    #[inline(always)]
     unsafe fn mask_output(rs: &mut RasterState, fs: &FragmentShaderState, buf: *mut u8, zmask: I32, span: i32) {
         let mut r = pack_pixels_R8(fs, 255.0);
         // SAFETY: the caller guarantees `span` pixels at `buf`.
@@ -445,6 +462,7 @@ impl Pixel for u8 {
             store_span(buf, pack((mask & dst) | (!mask & r)), span);
         }
     }
+    #[inline(always)]
     unsafe fn output(rs: &mut RasterState, fs: &FragmentShaderState, buf: *mut u8, span: i32) {
         let mut r = pack_pixels_R8(fs, 255.0);
         // SAFETY: the caller guarantees `span` pixels at `buf`.
@@ -880,6 +898,7 @@ unsafe fn draw_span<const DISCARD: bool, const W: bool, P: Pixel>(
 }
 
 /// The row pointer of row `y` of `t` (wrapping; dereferenced only for rows inside the clip rectangle).
+#[inline(always)]
 fn row_ptr<P>(t: &Texture, y: i32) -> *mut P {
     t.sample_ptr(0, y) as *mut P
 }
@@ -887,6 +906,7 @@ fn row_ptr<P>(t: &Texture, y: i32) -> *mut P {
 /// Steps an edge's end points to the next vertex that does not loop back (`STEP_EDGE`); false when the edge
 /// crossed `end` and the polygon is done.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 fn step_edge<T: Copy>(y: f32, e0i: &mut usize, e0: &mut T, e1i: &mut usize, e1: &mut T, p: &[T], step: impl Fn(usize) -> usize, end: usize, ey: impl Fn(&T) -> f32) -> bool {
     loop {
         *e0i = *e1i;

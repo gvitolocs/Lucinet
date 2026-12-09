@@ -1,0 +1,22 @@
+klass -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: class declaration
+gen -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: generator/async fu
+asyncfn -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: generator/async fu
+withstmt -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: with statement
+arrows -> 12
+spread -> 5
+template -> n=40
+optional -> 8
+regexp -> a[1]b[22]
+tryfin -> TypeError,f
+closures -> 3,3,3
+labelsw -> 3
+destruct -> 8
+getter -> 9
+proxy -> hello
+evalnested -> 7
+iife_umd -> 42
+forin -> a,b
+newtarget -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: new.target / impor
+symbols -> 4
+json -> {"a":[1,{"b":null}]}
+importmeta -> THROW TypeError: perry runtime interpreter (new Function, #6559): unsupported construct: dynamic import in 

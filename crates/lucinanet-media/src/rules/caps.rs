@@ -5,7 +5,7 @@
 // Juno's video caps as pure decisions over integers: the highest codec level per video codec, the largest picture,
 // the smoothest frame rate. `crates/lucinanet-media/src/mime.rs` keeps the MIME and `codecs=` string parsing and calls
 // these (its `Caps` is this `Limits`). Verus checks this very file (scripts/verify-shipped.sh), proofs in `//@` lines
-//.
+// (D-011).
 //
 // Proved: AV1 is refused under the defaults for every level and for no level; with the Venus video block H.264 is
 // accepted exactly up to level 41 and VP9 exactly up to 40, without it both exactly up to 31; a lower level is

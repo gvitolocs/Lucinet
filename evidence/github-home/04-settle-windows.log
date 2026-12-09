@@ -1,0 +1,23 @@
+# No user script. Bare `--render https://github.com/ 1366x900` at four quiet/max settings.
+# The sweep ran the default (quiet 1500 / max 12000) and got the blank frame; the blank
+# case here is the spec's own window (quiet 8000 / max 12000), settled 9136 ms on 9 frames.
+--- q8000.log
+    0:27706 Invalid rule: '.lp-SectionHero-content:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30128 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30291 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+render: settled 9136 ms after load (9 frames, quiet 8000 ms, at most 12000 ms)
+--- q12000.log
+    0:27706 Invalid rule: '.lp-SectionHero-content:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30128 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30291 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+render: settled 12049 ms after load (35 frames, quiet 12000 ms, at most 12000 ms)
+--- q15000.log
+    0:27706 Invalid rule: '.lp-SectionHero-content:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30128 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30291 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+render: settled 15009 ms after load (83 frames, quiet 15000 ms, at most 15000 ms)
+--- q20000.log
+    0:27706 Invalid rule: '.lp-SectionHero-content:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30128 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+    0:30291 Invalid rule: '.lp-SectionHero-visual:has(.lp-SectionHero-visual-frame--copilotUI){', SelectorError(UnexpectedIdent)
+render: settled 20028 ms after load (244 frames, quiet 20000 ms, at most 20000 ms)

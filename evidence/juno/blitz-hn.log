@@ -1,0 +1,69 @@
+lucinanet: ready 1920x1080
+lucinanet: engine up in 22 ms, rss 11872 KiB
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: first frame on screen at_us=260380300
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: https://news.ycombinator.com/ parsed in 23 ms (34 KiB of HTML)
+lucinanet: resolve 0 ms, paint 25 ms
+lucinanet: resolve 58 ms, paint 56 ms
+lucinanet: load complete in 1435 ms, rss 43076 KiB
+lucinanet: resolve 0 ms, paint 52 ms
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: load complete in 0 ms, rss 44028 KiB
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: https://en.wikipedia.org/wiki/Main_Page parsed in 167 ms (254 KiB of HTML)
+lucinanet: resolve 0 ms, paint 38 ms
+lucinanet: load https://en.wikipedia.org/wiki/Main_Page to frame 438 ms
+lucinanet: resolve 337 ms, paint 73 ms
+lucinanet: resolve 20 ms, paint 74 ms
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: load complete in 0 ms, rss 61116 KiB
+lucinanet: https://news.ycombinator.com/ parsed in 19 ms (34 KiB of HTML)
+lucinanet: resolve 0 ms, paint 27 ms
+lucinanet: back to frame 584 ms
+sh: kB: bad number
+sh: kB: bad number
+lucinanet: resolve 72 ms, paint 68 ms
+
+thread 'engine' (1053) panicked at /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/vello_cpu-0.3.0/src/fine/mod.rs:1085:44:
+Image ImageId(0) not found in registry
+stack backtrace:
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+exited

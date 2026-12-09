@@ -1,0 +1,79 @@
+From ce29ca316471d1e759318d1d95f3c6890980b61e Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 07:51:36 +0000
+Subject: [PATCH] servo: Let the embedder give its own media backend
+ (LucinaNet)
+
+set_media_backend(factory), called before the first Servo is built, makes Servo
+initialize servo-media with that backend instead of GStreamer or the dummy one,
+in the embedder process and in content processes alike. LucinaNet uses it for
+its Rust backend on Juno (crates/lucinanet-media), where GStreamer does not fit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/servo/lib.rs   |  2 +-
+ components/servo/servo.rs | 21 +++++++++++++++++++--
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/components/servo/lib.rs b/components/servo/lib.rs
+index 8ab64e11e..0fcd760b1 100644
+--- a/components/servo/lib.rs
++++ b/components/servo/lib.rs
+@@ -115,7 +115,7 @@ pub use crate::geolocation_delegate::{GeolocationDelegate, PositionRequest, Posi
+ pub use crate::network_manager::{CacheEntry, NetworkManager};
+ #[cfg(feature = "multiprocess")]
+ pub use crate::servo::run_content_process;
+-pub use crate::servo::{Servo, ServoBuilder};
++pub use crate::servo::{Servo, ServoBuilder, set_media_backend};
+ pub use crate::servo_delegate::{ServoDelegate, ServoError};
+ pub use crate::site_data_manager::{SiteData, SiteDataManager, StorageType};
+ pub use crate::user_content_manager::UserContentManager;
+diff --git a/components/servo/servo.rs b/components/servo/servo.rs
+index bb4fb926e..60e233022 100644
+--- a/components/servo/servo.rs
++++ b/components/servo/servo.rs
+@@ -178,6 +178,23 @@ mod media_platform {
+     }
+ }
+ 
++static EMBEDDER_MEDIA_BACKEND: std::sync::OnceLock<fn() -> Box<dyn servo_media::Backend>> =
++    std::sync::OnceLock::new();
++
++/// LucinaNet: a media backend of the embedder's own, used in place of GStreamer or the dummy
++/// backend. Call it before the first [`Servo`] is built; it returns `false` if a backend was
++/// set already.
++pub fn set_media_backend(factory: fn() -> Box<dyn servo_media::Backend>) -> bool {
++    EMBEDDER_MEDIA_BACKEND.set(factory).is_ok()
++}
++
++fn init_media() {
++    match EMBEDDER_MEDIA_BACKEND.get() {
++        Some(factory) => ServoMedia::init_with_backend(*factory),
++        None => media_platform::init(),
++    }
++}
++
+ #[allow(clippy::enum_variant_names)]
+ enum Message {
+     FromNet(NetToEmbedderMsg),
+@@ -1009,7 +1026,7 @@ impl Servo {
+         );
+ 
+         if !opts.multiprocess {
+-            media_platform::init();
++            init_media();
+         }
+ 
+         // Reserving a namespace to create WebViewId.
+@@ -1448,7 +1465,7 @@ pub fn run_content_process(token: String) {
+ 
+     match unprivileged_content {
+         UnprivilegedContent::ScriptEventLoop(new_event_loop_info) => {
+-            media_platform::init();
++            init_media();
+ 
+             set_logger(
+                 new_event_loop_info
+-- 
+2.53.0
+

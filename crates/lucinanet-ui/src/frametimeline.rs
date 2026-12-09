@@ -1,5 +1,5 @@
 //! `LUCINANET_FRAME_LOG=<file>`: one line per presented frame, for the windowed app and for `--render`, so one
-//! session of someone's own use shows where each frame went.
+//! session of someone's own use shows where each frame went (SCROLL-02, HANG-01).
 //!
 //! Why here and not in `lucinanet-servo`: the servo crate depends on this one (never the other way round), the
 //! window code (`desktop.rs`) lives here, and the record reuses [`crate::scrollbench::Frame`] and its parser, so
@@ -563,7 +563,7 @@ mod tests {
         assert_eq!(decide(Some(OsStr::new("")), None), Decision::Off);
         // No test in this binary configures the global log, so the hooks are on their one-load path.
         assert!(!enabled());
-        command(&Cmd::Wheel { y: 1.0, x: 1.0, y_at: 1.0 });
+        command(&Cmd::Wheel { dx: 0.0, dy: 1.0, x: 1.0, y_at: 1.0 });
         assert_eq!(OLDEST_INPUT_US.load(Ordering::Relaxed), 0);
         engine_frame(1, 2, 3);
         let steps = WinSteps::begin();

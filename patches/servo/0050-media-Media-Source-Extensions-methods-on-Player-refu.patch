@@ -1,0 +1,148 @@
+From e2ea456f6795c883d6b78682b46367cee3feb19c Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 08:32:29 +0000
+Subject: [PATCH 1/4] media: Media Source Extensions methods on Player, refused
+ by default
+
+The DOM keeps MediaSource and SourceBuffer state and events; a backend that has MSE keeps
+the byte stream parsers and track buffers and plays from them (LucinaNet). GStreamer, OHOS and
+the dummy backend keep the defaults, which refuse.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/media/player/lib.rs | 43 +++++++++++++++++++++++
+ components/media/player/mse.rs | 63 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 106 insertions(+)
+ create mode 100644 components/media/player/mse.rs
+
+diff --git a/components/media/player/lib.rs b/components/media/player/lib.rs
+index 41be87dcc..3468bc7e3 100644
+--- a/components/media/player/lib.rs
++++ b/components/media/player/lib.rs
+@@ -11,6 +11,7 @@ extern crate servo_media_traits;
+ pub mod audio;
+ pub mod context;
+ pub mod metadata;
++pub mod mse;
+ pub mod video;
+ 
+ use serde::{Deserialize, Serialize};
+@@ -131,4 +132,46 @@ pub trait Player: Send + MediaInstance {
+     fn render_use_gl(&self) -> bool;
+     fn set_audio_track(&self, stream_index: i32, enabled: bool) -> Result<(), PlayerError>;
+     fn set_video_track(&self, stream_index: i32, enabled: bool) -> Result<(), PlayerError>;
++
++    // Media Source Extensions (LucinaNet), see `mse`. A backend without them keeps these defaults.
++    /// This player gets its media from a MediaSource from now on, never through `push_data`.
++    fn mse_attach(&self) -> Result<(), mse::MseError> {
++        Err(mse::MseError::NoMse)
++    }
++    fn mse_add_source_buffer(&self, _mime: &str) -> Result<mse::SourceBufferId, mse::MseError> {
++        Err(mse::MseError::NoMse)
++    }
++    fn mse_remove_source_buffer(&self, _id: mse::SourceBufferId) {}
++    /// The buffer append algorithm on `data` (prepare append's coded frame eviction included, which may refuse with
++    /// `QuotaExceeded` before anything is parsed). `current_time` is the media element's for eviction.
++    fn mse_append(
++        &self,
++        _id: mse::SourceBufferId,
++        _data: Vec<u8>,
++        _current_time: f64,
++    ) -> Result<mse::AppendResult, mse::MseError> {
++        Err(mse::MseError::NoMse)
++    }
++    /// Coded frame removal of `[start, end)`; answers the new `buffered`.
++    fn mse_remove(&self, _id: mse::SourceBufferId, _start: f64, _end: f64) -> Vec<Range<f64>> {
++        Vec::new()
++    }
++    /// The reset parser state algorithm (`abort()`, a parse error, `changeType`).
++    fn mse_reset_parser(&self, _id: mse::SourceBufferId) {}
++    fn mse_set_mode(&self, _id: mse::SourceBufferId, _mode: mse::AppendMode) {}
++    fn mse_set_timestamp_offset(&self, _id: mse::SourceBufferId, _offset: f64) {}
++    fn mse_set_append_window(&self, _id: mse::SourceBufferId, _start: f64, _end: f64) {}
++    /// `changeType(type)`: the next initialization segment may be of this type.
++    fn mse_change_type(&self, _id: mse::SourceBufferId, _mime: &str) -> Result<(), mse::MseError> {
++        Err(mse::MseError::NoMse)
++    }
++    fn mse_buffered(&self, _id: mse::SourceBufferId) -> Vec<Range<f64>> {
++        Vec::new()
++    }
++    /// `MediaSource.duration` changed (also from the duration change algorithm); infinity for a live stream, NaN unknown.
++    fn mse_set_duration(&self, _duration: f64) {}
++    /// `endOfStream()` without an error: the last frames are the end; `buffered` extends to the highest end time.
++    fn mse_end_of_stream(&self) {}
++    /// `ended` left again by an append or a remove.
++    fn mse_reopen(&self) {}
+ }
+diff --git a/components/media/player/mse.rs b/components/media/player/mse.rs
+new file mode 100644
+index 000000000..1de0b3cfd
+--- /dev/null
++++ b/components/media/player/mse.rs
+@@ -0,0 +1,63 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! Media Source Extensions: what a player fed by a `MediaSource` is asked by script.
++//!
++//! The DOM (MediaSource, SourceBuffer) keeps the specification's state, events and task queueing; the backend keeps the
++//! byte stream parsers and the track buffers (W3C Media Source Extensions, 3.5.8 coded frame processing and the algorithms
++//! around it) and plays from them. Every method has a default that refuses, so a backend without MSE (GStreamer, OHOS, the
++//! dummy) is unchanged and `MediaSource.isTypeSupported` answers false through `can_play_type` there. The methods are on
++//! [`crate::Player`], prefixed `mse_`.
++//!
++//! Times are seconds as in the specification; `f64::INFINITY` is the append window's open end and an unknown duration.
++
++use std::ops::Range;
++
++use serde::{Deserialize, Serialize};
++
++/// A SourceBuffer, as the backend numbers it.
++pub type SourceBufferId = usize;
++
++#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
++pub enum AppendMode {
++    Segments,
++    Sequence,
++}
++
++/// A track an initialization segment announced.
++#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
++pub struct MseTrack {
++    /// The byte stream's track id.
++    pub id: u64,
++    pub video: bool,
++    /// As in a `codecs=` parameter: "avc1.64001f", "mp4a.40.2", "vp09", "opus".
++    pub codec: String,
++}
++
++/// What one `appendBuffer` did, for the steps the DOM runs after it.
++#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
++pub struct AppendResult {
++    /// An initialization segment was parsed: the initialization segment received algorithm runs with these tracks.
++    pub init_segment: Option<Vec<MseTrack>>,
++    /// The duration the initialization segment states, if any (the spec's "duration ... from the initialization segment").
++    pub init_duration: Option<f64>,
++    /// Coded frames were added.
++    pub added_frames: bool,
++    /// `buffered` after the append.
++    pub buffered: Vec<Range<f64>>,
++    /// `timestampOffset` after the append ("sequence" mode moves it).
++    pub timestamp_offset: f64,
++}
++
++#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
++pub enum MseError {
++    /// The MIME type or a codec is not supported (NotSupportedError).
++    NotSupported,
++    /// The append error algorithm, with the parser's reason.
++    Decode(String),
++    /// Coded frame eviction could not make room (QuotaExceededError).
++    QuotaExceeded,
++    /// This backend has no MSE.
++    NoMse,
++}
+-- 
+2.53.0
+

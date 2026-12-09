@@ -1,0 +1,29 @@
+From a8f461ff27072ddd651a165cd7098f4cbe943725 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 14:44:16 +0000
+Subject: [PATCH] LucinaNet: 256 KiB of HTTP/2 response headers, as in Chromium
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ packages/blitz-net/src/lib.rs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/packages/blitz-net/src/lib.rs b/packages/blitz-net/src/lib.rs
+index df9eead..afb15f9 100644
+--- a/packages/blitz-net/src/lib.rs
++++ b/packages/blitz-net/src/lib.rs
+@@ -88,7 +88,10 @@ impl Provider {
+         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+             .iter()
+             .filter_map(|der| reqwest::Certificate::from_der(der).ok());
+-        let builder = reqwest::Client::builder().tls_certs_only(roots);
++        // LucinaNet: 256 KiB of response headers as in Chromium; YouTube sends more than the default.
++        let builder = reqwest::Client::builder()
++            .tls_certs_only(roots)
++            .http2_max_header_list_size(256 * 1024);
+         #[cfg(feature = "cookies")]
+         let builder = builder.cookie_store(true);
+         let client = builder.build().unwrap();
+-- 
+2.53.0
+

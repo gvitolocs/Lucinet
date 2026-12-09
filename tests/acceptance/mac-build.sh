@@ -1,16 +1,15 @@
 #!/bin/bash
-# Mac-build acceptance (lead LN). Usage: mac-build.sh <worktree of the pinned main> <outdir>
+# Mac-build acceptance (lead LN, LN-C094). Usage: mac-build.sh <worktree of the pinned main> <outdir>
 # Steps: build; OOM pages (early: the fork-landing evidence); local MSE variants (recovery 0/1) with the trace checked
 # PER VARIANT log; consent answered through the redirect in a throwaway profile (only proceeds if "consent2: clicked");
 # YouTube 120 s recovery 0 then 1 with the trace checked on the WHOLE log. Muted; profile none except the throwaway one.
 # A trace step cannot pass vacuously: see check_trace in lib.sh and tests/acceptance/README.md.
+# The binary it tests is a HARNESS build (cargo feature `harness`, tools/build-harness.sh): the doors it uses exist only there.
 # Optional: RUN_MEDIA_TESTS=1 also runs `cargo test -p lucinanet-media` (default off: a separate job).
 # PRECONDITION: never delete a cargo target by file age; delete a whole profile (a half-pruned target links stale rlibs).
 set -u
-# Set WORK_DIR to a scratch directory for temp files, build output and the probe scripts.
-WORK_DIR=${WORK_DIR:-$(mktemp -d)}
 W=${1:?worktree}; D=${2:?outdir}; mkdir -p "$D"
-export TMPDIR=$WORK_DIR/tmp CARGO_TARGET_DIR=$WORK_DIR/lucinanet/target-fullrust-x86 CC=clang CXX=clang++ PYTHON3=python3
+export TMPDIR=/home/nez/scratch/tmp CARGO_TARGET_DIR=/home/nez/scratch/lucinanet/target-fullrust-x86 CC=clang CXX=clang++ PYTHON3=python3
 export LUCINANET_MEDIA_SINK=none
 cd "$W" || exit 99
 # shellcheck source=lib.sh
@@ -23,7 +22,7 @@ step_fail() { SUMMARY+=("STEP-FAILED: $1: $2"); FAILED=1; }
 # trace_step <log> <label>: run check_trace with the standard required list and record the result
 trace_step() {
   local log=$1 label=$2 out rc
-  out=$(check_trace "$log" "$label" element-contract-1 MEDIA-STR clock-contract); rc=$?
+  out=$(check_trace "$log" "$label" MEDIA-ELEM-01 MEDIA-STR MEDIA-CLK); rc=$?
   printf "%s\n" "$out"
   if [ $rc -eq 0 ]; then step_pass "$label"; else step_fail "$label" "$(printf "%s\n" "$out" | grep '^STEP-FAILED' | head -1 | sed "s/^STEP-FAILED: $label: //")"; fi
 }
@@ -42,7 +41,7 @@ if [ "${RUN_MEDIA_TESTS:-0}" = "1" ]; then
 else
   echo "media unit tests: not run (separate job)"
 fi
-cargo build --offline --profile probe -p lucinanet-servo --features desktop,media 2>&1 | grep -E "^error|Finished"; brc=${PIPESTATUS[0]}
+cargo build --offline --profile probe -p lucinanet-servo --features desktop,media,harness 2>&1 | grep -E "^error|Finished"; brc=${PIPESTATUS[0]}
 echo "rc build=$brc"
 if [ "$brc" -ne 0 ]; then step_fail "build" "cargo build exit $brc"; finish; fi
 step_pass "build"
@@ -50,10 +49,12 @@ cp "$CARGO_TARGET_DIR/probe/lucinanet-servo" "$D/lucinanet-servo-accept" && sha2
 TC=$(trace_checker "$W") || { step_fail "media-trace-check build" "cargo build of tools/media-trace-check failed"; finish; }
 export TC
 B=$D/lucinanet-servo-accept
+# LN-C116: this script drives the browser through harness doors (--render, LUCINANET_USER_JS, LUCINANET_PREFS); refuse a binary without them.
+require_harness_binary "$B" "harness binary" || { step_fail "harness binary" "not a harness build"; finish; }
 
 echo "=== OOM pages (early: the fork-landing evidence) $(date -u +%T)"
 for pg in oom-probe oom-microtask oom-raf oom-worker; do
-  f=$W/tests/edge-wrap/$pg.html; [ -f "$f" ] || f=$WORK_DIR/lucinanet/edge-wrap/$pg.html; [ -f "$f" ] || continue
+  f=$W/tests/edge-wrap/$pg.html; [ -f "$f" ] || f=/home/nez/scratch/lucinanet/edge-wrap/$pg.html; [ -f "$f" ] || continue
   LUCINANET_PROFILE_DIR=none timeout 170 "$B" --render "file://$f" "$D/$pg.png" 1280x720 "$D/$pg.dump" > "$D/$pg.log" 2>&1; echo "rc $pg=$?"
 done
 echo OOM-EARLY-DONE
@@ -73,7 +74,7 @@ done
 P=$D/profile-throwaway; rm -rf "$P"; mkdir -p "$P"
 URL='https://www.youtube.com/watch?v=z3hMX65Khtg'
 echo "=== consent through the redirect (probe3, hold 90 s) $(date -u +%T)"
-LUCINANET_PROFILE_DIR=$P LUCINANET_CONSOLE=1 LUCINANET_USER_JS=$WORK_DIR/lucinanet/nav07/probe3.js LUCINANET_RENDER_HOLD=90 \
+LUCINANET_PROFILE_DIR=$P LUCINANET_CONSOLE=1 LUCINANET_USER_JS=/home/nez/scratch/lucinanet/nav07/probe3.js LUCINANET_RENDER_HOLD=90 \
   timeout 180 "$B" --render "$URL" "$D/consent.png" 1280x900 "$D/consent.json" > "$D/consent.log" 2>&1
 echo "rc consent=$?"; grep -E "consent2: clicked" "$D/consent.log" | cut -c1-80
 if ! grep -q "consent2: clicked" "$D/consent.log"; then
@@ -84,7 +85,7 @@ step_pass "consent"
 for rec in 0 1; do
   echo "=== youtube 120 s recovery=$rec $(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg)"
   LUCINANET_PROFILE_DIR=$P LUCINANET_MEDIA_RECOVERY=$rec LUCINANET_MEDIA_TRACE=1 LUCINANET_CONSOLE=1 LUCINANET_TIMING=1 \
-    LUCINANET_PREFS=dom_web_animations_enabled=true LUCINANET_USER_JS=$WORK_DIR/lucinanet/nav07/probe3.js \
+    LUCINANET_PREFS=dom_web_animations_enabled=true LUCINANET_USER_JS=/home/nez/scratch/lucinanet/nav07/probe3.js \
     LUCINANET_RENDER_HOLD=120 RUST_BACKTRACE=full \
     timeout 220 "$B" --render "$URL" "$D/yt-rec$rec.png" 1280x900 "$D/yt-rec$rec.json" > "$D/yt-rec$rec.log" 2>&1
   echo "rc yt-rec$rec=$?"

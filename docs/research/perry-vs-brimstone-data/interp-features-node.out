@@ -1,0 +1,41 @@
+klass -> 41
+gen -> 3
+asyncfn -> function
+withstmt -> 42
+arrows -> 12
+spread -> 5
+template -> n=40
+optional -> 8
+regexp -> a[1]b[22]
+tryfin -> TypeError,f
+closures -> 0,1,2
+labelsw -> 3
+destruct -> 8
+getter -> 9
+proxy -> hello
+evalnested -> 7
+iife_umd -> 42
+forin -> a,b
+newtarget -> true
+symbols -> 4
+json -> {"a":[1,{"b":null}]}
+importmeta -> object
+node:internal/modules/package_json_reader:314
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'x' imported from /home/nez/scratch/perry-eval/t/interpfeat.js
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+    at packageResolve (node:internal/modules/esm/resolve:772:81)
+    at moduleResolve (node:internal/modules/esm/resolve:859:18)
+    at defaultResolve (node:internal/modules/esm/resolve:989:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    at onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:680:36)
+    at TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+    at ModuleLoader.import (node:internal/modules/esm/loader:679:21) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v22.23.4

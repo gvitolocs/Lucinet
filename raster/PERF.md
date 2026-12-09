@@ -2,7 +2,7 @@
 
 > 2026-11-11: the Rust rasterizer is the default backend of LucinaNet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
 
-One thread on the build host (CPU 5), the strict gltrace binary (`SWGL_STRICT_FP=1`, both backends in one binary), default
+One thread on nezopt (CPU 5), the strict gltrace binary (`SWGL_STRICT_FP=1`, both backends in one binary), default
 release profile (opt-level 3, no LTO), 2026-11-04. Measured with `LUCINANET_SWGL_PROFILE=1`: swgl's timer
 (`swgl/src/lucina_prof.h`) and its Rust twin (`raster/core/src/prof.rs`, same keys and output), summed over all windows
 of one replay. The table is made by `gltrace perf-table <cxx.prof> <rust.prof> --page <page>`.
@@ -14,7 +14,7 @@ for b in cxx rust; do LUCINANET_SWGL_PROFILE=1 taskset -c 5 gltrace replay <trac
 Note: the Rust side's BlitFramebuffer, ClearColorRect and TexSubImage2D pixel counts come from the call's arguments
 (swgl's from the clipped rectangle), and the Rust records these calls also when they return early.
 
-### example-site
+### pokoin
 
 | key | blend | calls | px | C++ ms | Rust ms | C++ ns/px | Rust ns/px | Rust/C++ |
 |---|---|---|---|---|---|---|---|---|
@@ -112,12 +112,12 @@ bench cxx 115.958 ms rust 142.116 ms speed 0.82x frames 4 identical 4 within 0 w
 example cxx 16.501 ms rust 34.943 ms speed 0.47x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 77.752 ms rust 176.626 ms speed 0.44x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 32.354 ms rust 49.551 ms speed 0.65x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 2125.744 ms rust 3923.536 ms speed 0.54x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 2125.744 ms rust 3923.536 ms speed 0.54x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 79.881 ms rust 135.837 ms speed 0.59x frames 70 identical 70 within 0 worse 0 PASS
 ```
 
-Default release profile on the same day, example-site: 0.38x. Not met yet: Rust >= 1.0x. The biggest per-program gaps on
-the profile table are `ps_quad_gradient` (4.4x the C++ time a pixel on example-site, 12x on wiki), `ps_quad_mask_FAST_PATH`
+Default release profile on the same day, pokoin: 0.38x. Not met yet: Rust >= 1.0x. The biggest per-program gaps on
+the profile table are `ps_quad_gradient` (4.4x the C++ time a pixel on pokoin, 12x on wiki), `ps_quad_mask_FAST_PATH`
 (3.1x), `ps_quad_repeat` (3.1x), `ps_text_run` (2-3.5x) and `Composite` blend 0 on wiki (2.6x); their machine code
 has not been read yet (step 2 of task O).
 
@@ -126,18 +126,18 @@ has not been read yet (step 2 of task O).
 1. **An environment lookup in the gradient span loop** (027ea11). `commit_linear_gradient_from_stops` called
    `std::env::var_os("XTRACE")` once per sub-span, a debug leftover that takes libc's environment lock and scans
    `environ`. It was the per-span setup cost behind the small wiki gradients (208 ns/px against 17.5) and much of
-   the example-site gradient. Removed: example-site `ps_quad_gradient` went from 31.9 to 17.6 ns/px (C++ 6.7); bbc 272 -> 111 ms.
+   the pokoin gradient. Removed: pokoin `ps_quad_gradient` went from 31.9 to 17.6 ns/px (C++ 6.7); bbc 272 -> 111 ms.
 2. **blend_pixels and texture() out of line** (90b16bc). swgl marks `blend_pixels` `PREFER_INLINE` (always_inline
    with clang in release) and `texture(sampler2D, vec2)` `SI`. The Rust had no inline attribute on them, and LLVM
    kept `blend_pixels_RGBA8` (2,576 instructions, all blend keys) out of line at 51 call sites: every 4-pixel chunk
    was a call with its 32-byte vectors passed through memory, and the switch on the blend key stayed inside the loop.
    Now `#[inline(always)]` on `blend_pixels_RGBA8`, `blend_pixels_R8`, `commit_blend_solid_span`, the
-   `texture()` impls and the texel-fetch impls. example-site: Rust 3328 -> 2307 ms.
+   `texture()` impls and the texel-fetch impls. Pokoin: Rust 3328 -> 2307 ms.
 3. Tried and dropped: also inlining `texture_linear_any`, the format switch inside `texture()` (swgl inlines it).
    No gain beyond the noise, and the build took twice as long.
 
-example-site, one thread, after both fixes: 0.56x -> 0.58-0.64x of strict swgl. Repeated runs on the same binary vary
-by about 15%, because the build host runs at Tctl 95 °C. All 7 pages stay identical.
+Pokoin, one thread, after both fixes: 0.56x -> 0.58-0.64x of strict swgl. Repeated runs on the same binary vary
+by about 15%, because nezopt runs at Tctl 95 °C. All 7 pages stay identical.
 
 ```
 bbc cxx 69.646 ms rust 107.427 ms speed 0.65x frames 28 identical 28 within 0 worse 0 PASS
@@ -145,12 +145,12 @@ bench cxx 62.158 ms rust 113.192 ms speed 0.55x frames 4 identical 4 within 0 wo
 example cxx 11.639 ms rust 30.150 ms speed 0.39x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 55.466 ms rust 120.680 ms speed 0.46x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 16.462 ms rust 36.722 ms speed 0.45x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 1477.446 ms rust 3133.257 ms speed 0.47x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 1477.446 ms rust 3133.257 ms speed 0.47x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 89.984 ms rust 145.832 ms speed 0.62x frames 70 identical 70 within 0 worse 0 PASS
 ```
 
 ### What is left
-Still about 1.6x slower than C++ on example-site. The remaining out-of-line calls in the release binary are
+Still about 1.6x slower than C++ on pokoin. The remaining out-of-line calls in the release binary are
 `texture_linear_any` (111 sites, the same layer that is a call in C++),
 `textureLinearUnpackedR16/R8`, `set_lum` and `lookup_sampler` (per draw). The next things to read:
 - the `ps_quad_box_shadow` pixel loop (`distance_to_rounded_rect`, the R8 `textureLinearR8`), now the largest
@@ -168,7 +168,7 @@ Measured with one strict gltrace binary (`raster/gltrace` built with `SWGL_STRIC
 | page | `--backend cxx` | rust before | rust after | after vs cxx |
 |---|---|---|---|---|
 | wiki | 75,300 KiB | 155,296 KiB | 77,596 KiB | +3.0% |
-| example-site | 212,772 KiB | 270,764 KiB | 211,816 KiB | -0.4% |
+| pokoin | 212,772 KiB | 270,764 KiB | 211,816 KiB | -0.4% |
 
 (Two runs each; they agree within 0.2%.)
 
@@ -204,9 +204,9 @@ Two costs of a split draw came on top of its pixels:
    what is drawn in place is finished before the workers start).
 2. Draws of small primitives: each worker copies the state and steps the rows of every primitive its stripes meet,
    more work than a glyph's pixels. A draw is split only if its primitives average at least
-   `RASTER_SPLIT_MIN_PRIMITIVE_PIXELS` (1024). 4096 lost example-site's 8-thread gain (1134 -> 1401 ms).
+   `RASTER_SPLIT_MIN_PRIMITIVE_PIXELS` (1024). 4096 lost pokoin's 8-thread gain (1134 -> 1401 ms).
 
-compare.sh at 8 threads, then 1 thread, final binary (load average 12 on the build host, so single runs vary by 30% or more):
+compare.sh at 8 threads, then 1 thread, final binary (load average 12 on nezopt, so single runs vary by 30% or more):
 
 ```
 bbc cxx 51.500 ms rust 43.986 ms speed 1.17x frames 28 identical 28 within 0 worse 0 PASS
@@ -214,7 +214,7 @@ bench cxx 55.559 ms rust 72.946 ms speed 0.76x frames 4 identical 4 within 0 wor
 example cxx 6.958 ms rust 6.430 ms speed 1.08x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 34.976 ms rust 43.471 ms speed 0.80x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 11.610 ms rust 22.733 ms speed 0.51x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 1379.009 ms rust 1299.647 ms speed 1.06x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 1379.009 ms rust 1299.647 ms speed 1.06x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 61.809 ms rust 92.864 ms speed 0.67x frames 70 identical 70 within 0 worse 0 PASS
 ```
 ```
@@ -223,7 +223,7 @@ bench cxx 50.350 ms rust 76.735 ms speed 0.66x frames 4 identical 4 within 0 wor
 example cxx 10.042 ms rust 8.038 ms speed 1.25x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 41.139 ms rust 63.549 ms speed 0.65x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 21.175 ms rust 26.341 ms speed 0.80x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 1561.973 ms rust 2812.087 ms speed 0.56x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 1561.973 ms rust 2812.087 ms speed 0.56x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 84.215 ms rust 109.109 ms speed 0.77x frames 70 identical 70 within 0 worse 0 PASS
 ```
 
@@ -242,11 +242,11 @@ The Rust one is 414 instructions plus a call to `texture_linear_any`, which call
 gradient span function.
 
 1. **textureLinearUnpackedR8 in SSE2** (aec6531): left and right texels in the two halves of one register (the same
-   lane arithmetic, so the same bytes), and one bounds check over all 8 taps. On example-site, box_shadow went from 1.76x
+   lane arithmetic, so the same bytes), and one bounds check over all 8 taps. On pokoin, box_shadow went from 1.76x
    to 1.68x the C++ time.
 2. **16-bit lane ops through SSE2** (vector.rs): `+ - *` and `>>` on i16/u16 vectors, and `& | ^` on integer
    vectors, of 8 bytes or whole 16-byte registers, as `paddw psubw pmullw psraw/psrlw pand por pxor`. This is
-   x86_64 only; aarch64 keeps the portable code. example-site, Rust/C++ time per key, C++ and Rust run back to back:
+   x86_64 only; aarch64 keeps the portable code. Pokoin, Rust/C++ time per key, C++ and Rust run back to back:
 
 | key | before | after |
 |---|---|---|
@@ -256,7 +256,7 @@ gradient span function.
 | ps_quad_mask_FAST_PATH | 2.30 | 1.89 |
 | brush_opacity_ALPHA_PASS | 2.70 | 2.05 |
 | ps_quad_repeat | 2.65 | 2.34 |
-| example-site, all keys | 1.69 | 1.52 |
+| pokoin, all keys | 1.69 | 1.52 |
 
 compare.sh, final binary, at 1 thread and then 8 threads. Load average was 26 during the 8-thread run, so its
 numbers are not comparable with the 1-thread ones:
@@ -267,7 +267,7 @@ bench cxx 51.011 ms rust 66.870 ms speed 0.76x frames 4 identical 4 within 0 wor
 example cxx 8.646 ms rust 5.946 ms speed 1.45x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 33.523 ms rust 48.384 ms speed 0.69x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 13.732 ms rust 22.170 ms speed 0.62x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 1506.867 ms rust 2728.063 ms speed 0.55x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 1506.867 ms rust 2728.063 ms speed 0.55x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 82.909 ms rust 95.434 ms speed 0.87x frames 70 identical 70 within 0 worse 0 PASS
 ```
 ```
@@ -276,7 +276,7 @@ bench cxx 79.715 ms rust 77.481 ms speed 1.03x frames 4 identical 4 within 0 wor
 example cxx 12.459 ms rust 12.343 ms speed 1.01x frames 10 identical 10 within 0 worse 0 PASS
 github cxx 89.337 ms rust 98.514 ms speed 0.91x frames 20 identical 20 within 0 worse 0 PASS
 hn cxx 20.879 ms rust 35.704 ms speed 0.58x frames 10 identical 10 within 0 worse 0 PASS
-example-site cxx 1831.999 ms rust 2104.135 ms speed 0.87x frames 26 identical 26 within 0 worse 0 PASS
+pokoin cxx 1831.999 ms rust 2104.135 ms speed 0.87x frames 26 identical 26 within 0 worse 0 PASS
 wiki cxx 101.311 ms rust 128.038 ms speed 0.79x frames 70 identical 70 within 0 worse 0 PASS
 ```
 
@@ -297,25 +297,25 @@ SSE4.1) and float code were left as they are.
   serve only the HSL blend modes, which no profiled page uses.
 
 x86_64: all 7 pages identical at 1 and 8 threads. The timings are not comparable with earlier rounds (load
-average 85 during the run). example-site per key, Rust/C++: box_shadow 1.40, gradient 1.87, mask_FAST_PATH 1.89,
+average 85 during the run). Pokoin per key, Rust/C++: box_shadow 1.40, gradient 1.87, mask_FAST_PATH 1.89,
 textured 1.33, opacity 1.92, repeat 2.28, page 1.54. Github: Composite (blend 1) 1.34, textured 1.49,
 text_run (dual source) 2.30, mask_FAST_PATH 1.59, page 1.50.
 
 AArch64: not run here (no qemu). The static oracle test binaries, built from this source as
 tests/oracle/README.md describes, for the laptop:
 ```
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/ext_signatures-b3127e639743e377
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/lucinanet_raster-1b5bdacef8524537
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_blend-5592b1fabe973c91
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_composite-4e0b76c553beb16f
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_ext-bac0530ccabbaae5
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_gl-0432d58281019c3d
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_glsl-204e27585328b2db
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_texture-4047d4e8a3727a1b
-<work-dir>/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/rasterize_flat-74399b3763281ab5
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/ext_signatures-b3127e639743e377
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/lucinanet_raster-1b5bdacef8524537
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_blend-5592b1fabe973c91
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_composite-4e0b76c553beb16f
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_ext-bac0530ccabbaae5
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_gl-0432d58281019c3d
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_glsl-204e27585328b2db
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_texture-4047d4e8a3727a1b
+/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/rasterize_flat-74399b3763281ab5
 ```
 
-Left: ps_text_run (2.3x on github), ps_quad_repeat (2.3x on example-site), and the AArch64 timings on the laptop.
+Left: ps_text_run (2.3x on github), ps_quad_repeat (2.3x on pokoin), and the AArch64 timings on the laptop.
 
 ## Round 6 (2026-11-04): ps_quad_textured blend 6, partly
 
@@ -342,7 +342,7 @@ shifts (`sshl`/`ushl` by `-n`), `zip2Low`/`zip2High`, `YUVMatrix::From` and `con
 double-to-int16 conversions. The R16/RG16 samplers pass oracle_texture on the laptop, and the 8-bit YUV cases pass.
 No AArch64 machine or emulator here (docker gives "exec format error"), so it is not fixed. To bisect, run on the
 laptop oracle_ext built from 3c3ca4f (before round 5's NEON):
-<work-dir>/lucinanet-raster/target-bisect-a64/aarch64-unknown-linux-musl/release/deps/oracle_ext-ff9d01de1139c416
+/home/nez/scratch/lucinanet-raster/target-bisect-a64/aarch64-unknown-linux-musl/release/deps/oracle_ext-ff9d01de1139c416
 If it fails the same way, the bug predates round 5, because the laptop had not run oracle_ext before.
 
 Round 8 (2026-11-05): the bisect binary from 3c3ca4f fails the same way, so this predates round 5's NEON. Narrowed
@@ -388,18 +388,18 @@ Not done: repeat, mask_FAST_PATH, cs_blur, gradient, opacity, text_run; no lapto
   both ISAs.
 - **lerp_lanes** (the span filters' 16-lane lerp, e.g. LINEAR_FILTER_FAST, where ps_quad_repeat spends its time in
   ~49-pixel sub-spans) was an element loop over `[i16; 16]`; it now goes through V16<i16> (SSE2 / NEON).
-  example-site x86 repeat 2.43 -> 1.96, textured 1.51 -> 1.37.
+  Pokoin x86 repeat 2.43 -> 1.96, textured 1.51 -> 1.37.
 - **packRGBA8 / addsat_i16** as `_mm_packs_epi32` / `vqmovun_s32` and `_mm_adds_epi16` / `vqaddq_s16`.
-  example-site x86 total 1.57 -> 1.48.
+  Pokoin x86 total 1.57 -> 1.48.
 - Tried and dropped: `#[inline(always)]` on textureLinearUnpackedRGBA8 (AArch64 swgl inlines it into the repeat
   loop; the Rust aarch64 rlib calls it). No x86 gain; it needs a laptop A/B first.
 The laptop timings of rounds 9 and 10 are still to be taken.
 
 ## Round 11 (2026-11-07, task SP-sp1): ps_quad_box_shadow and cs_blur
 
-Baseline on x86 (strict gltrace, fat LTO, one codegen unit, `LUCINANET_SWGL_PROFILE=1`, CPU 5, example-site):
+Baseline on x86 (strict gltrace, fat LTO, one codegen unit, `LUCINANET_SWGL_PROFILE=1`, CPU 5, pokoin):
 `ps_quad_box_shadow` C++ 704.17 ms / Rust 1135.25 ms (1.61x), bench 49.79 / 62.95 (1.26x);
-`cs_blur_COLOR_TARGET` blend 2 example-site 3.53 / 7.18 (2.03x), bench 1.26 / 3.09 (2.45x).
+`cs_blur_COLOR_TARGET` blend 2 pokoin 3.53 / 7.18 (2.03x), bench 1.26 / 3.09 (2.45x).
 
 ### cs_blur: per-load bounds checks and spilled rotate registers in `gaussianBlur*`
 
@@ -424,7 +424,7 @@ Fix (37941c7), bytes identical on all 7 pages at 1 thread:
 - `addsat` is now `_mm_adds_epu16` / `vqaddq_u16` (it was a `saturating_add` lane loop).
 
 x86 after: bench `cs_blur_COLOR_TARGET` blend 2 3.09 -> 1.96 ms per replay (2.45x -> ~1.4x of C++; the machine was
-at load 35-44, so ratios within one back-to-back run are the reliable part); example-site blend 2 7.18 -> ~6 ms
+at load 35-44, so ratios within one back-to-back run are the reliable part); pokoin blend 2 7.18 -> ~6 ms
 (139k px, noisy). The `UNCHECKED=true` variant is 0x5a4 bytes with a check-free inner loop.
 
 ### ps_quad_box_shadow: two calls plus the shared format dispatch per chunk for the R8 sample
@@ -439,20 +439,20 @@ Fix (37941c7): `TextureSample<vec2> for sampler2D_impl` now matches the format i
 / `textureLinearRGBA8` directly for the two common formats (the rest still go through `texture_linear_any`), and
 `textureLinearUnpackedR8` is `#[inline(always)]` as clang inlines it into `textureLinearR8`. One call per chunk now.
 
-x86 after: example-site `ps_quad_box_shadow` 1135.25 -> 921.72 ms (Rust/C++ 1.61 -> 1.33); bench 62.95 -> 50.45 ms.
+x86 after: pokoin `ps_quad_box_shadow` 1135.25 -> 921.72 ms (Rust/C++ 1.61 -> 1.33); bench 62.95 -> 50.45 ms.
 The 9 scalar `fdiv` (`inverse_radii_squared` on the flat varyings) are the same in both backends (the Rust even
 vectorizes the four corners into two `divps`), so divisions are not the remaining gap; what is left is the
 per-chunk `run_func` -> `pattern_fragment` call with the `vec4` result through the stack, which swgl also pays
 (`run` -> `pattern_fragment`), and the blend commit.
 
 Not done: laptop (AArch64) timings of this round; the AArch64 gltrace built from this commit is at
-`<work-dir>/lucinanet-raster/target-sp1-a64/aarch64-unknown-linux-musl/release/gltrace`.
+`/home/nez/scratch/lucinanet-raster/target-sp1-a64/aarch64-unknown-linux-musl/release/gltrace`.
 
 ## Round 11 (2026-11-07): brush_opacity
 
 `brush_opacity_ALPHA_PASS` spends its span in `swgl_commitTextureLinearColorRGBA8` -> `blendTextureLinear<true>` ->
 `blendTextureLinearDispatch` -> `blendTextureLinearFast` (1:1 scale with a subpixel offset), with the color
-`packColor(swgl_OutRGBA8, v_opacity)` applied by `muldiv255` per chunk. example-site x86, one thread, strict gltrace,
+`packColor(swgl_OutRGBA8, v_opacity)` applied by `muldiv255` per chunk. Pokoin x86, one thread, strict gltrace,
 `LUCINANET_SWGL_PROFILE=1`: C++ 255.17 ms / Rust 270.62 ms (13.03 vs 13.82 ns/px, 1.06x) before the round; the laptop
 (AArch64) had 1.50x.
 
@@ -481,7 +481,7 @@ per 4-pixel chunk against clang's ~50 in the C++ `blendTextureLinearFast` inline
   are now `q` for `q < 4*C` and `q + 16 - 4*C` beyond, the old element-loop mapping for both channel counts.
 
 x86 with unchecked loads: the chunk loop was 119 instructions (was 137) — no bounds checks, no stack traffic, loads as
-`movq`+`punpcklbw` pairs, two `shufps $0x4e` for the `[1,2,3,4]` shuffle. example-site brush_opacity best of 7 paired
+`movq`+`punpcklbw` pairs, two `shufps $0x4e` for the `[1,2,3,4]` shuffle. Pokoin brush_opacity best of 7 paired
 replays 1.04x of C++ (was 1.06x); the box was saturated by the sibling rounds (load 34-60, the C++ side alone swung
 207-491 ms across identical replays), so the x86 delta is inside the noise here — the laptop AArch64 run of the new
 gltrace is the real measurement. All 7 pages identical at 1 and 8 threads (compare.sh), raster/core tests and
@@ -494,14 +494,14 @@ compares and their spilled reloads in the Rust one, ~10 instructions a chunk).
 
 Earlier x86 round-11 numbers were taken at load 34-60, where the C++ side alone swung 207-491 ms across identical
 replays; they understated the gap. Measured again at load ~25, both backends of one strict LTO gltrace pinned to
-CPU 5 (`taskset -c 5`), alternating, example-site trace 1, one thread (`gltrace perf-table`, Rust/C++):
+CPU 5 (`taskset -c 5`), alternating, Pokoin trace 1, one thread (`gltrace perf-table`, Rust/C++):
 ps_quad_box_shadow 1.44, ps_quad_gradient 2.03, ps_quad_textured 1.44, brush_opacity 2.21 (C++ 125-136 ms over five
 runs, Rust 276-288), ps_quad_mask_FAST_PATH 1.65, ps_quad_repeat 2.07, brush_image 1.74, text_run 1.44-1.69,
 cs_blur 1.65-2.07; Clear, BlitFramebuffer and Composite at parity. The C++ shim and the Rust build use the same
 baseline ISA (clang `-O2`, no `-march`; Rust default target), so this is a code-generation gap in the span loops,
 not an ISA one. The AArch64 numbers on the laptop decide; x86 is the guide.
 
-Branch `raster-sp4` (reviewed): one exact bounds check per span for the fast and downscale linear
+Branch `raster-sp4` (Mistral Vibe, reviewed): one exact bounds check per span for the fast and downscale linear
 filters (`rules::linear_reads_in_bounds`, Verus-proved, 5 planted bugs refused), unchecked loads under it. Every
 page identical at 1 and 8 threads, but brush_opacity on x86 is unchanged (275-292 ms against 276-288), so the
 per-load check is not where the time goes. Not merged until AArch64 shows a gain.
@@ -513,14 +513,14 @@ Laptop (SC7180), no other sharers, strict swgl vs Rust, `LUCINANET_SWGL_PROFILE=
 - Oracles: texture 8/8, blend 7/7, composite 7/7, glsl 14/14, gl 6/6, rasterize_flat 14/14 pass. oracle_ext printed
   `validate_and_state ... ok`, then the laptop reset during its other six tests (all CPUs busy); juno-crash-recovery
   is reading that boot's crash record and runs an A/B with it.
-- Frames: bench 4, wiki 70, example-site 26, all byte-identical to swgl at 1 and 8 threads (md5 per frame).
-- Per-shader totals (Rust/C++): example-site 1.06 at 1 thread, 0.98 at 8; wiki 1.04 at 1 thread, 1.13 at 8.
+- Frames: bench 4, wiki 70, pokoin 26, all byte-identical to swgl at 1 and 8 threads (md5 per frame).
+- Per-shader totals (Rust/C++): pokoin 1.06 at 1 thread, 0.98 at 8; wiki 1.04 at 1 thread, 1.13 at 8.
 - AArch64 gap is much smaller than x86 (gradient 1.46, box_shadow 1.22, brush_opacity 1.08, textured 0.91 at 1 thread).
-- 8 threads barely help: example-site 8841 -> 8156 ms. Big keys gain (box_shadow 0.85, repeat 0.76, brush_opacity 0.83)
+- 8 threads barely help: pokoin 8841 -> 8156 ms. Big keys gain (box_shadow 0.85, repeat 0.76, brush_opacity 0.83)
   but small draws lose (text, brush_image, blur ~1.8-2.9x), so the split overhead on small draws and the six slow
   Silver cores are the next targets.
 
-## Round 12 (2026-11-13, task raster-neon): a tracked flaw, scaled YUV on AArch64, under qemu
+## Round 12 (2026-11-13, task raster-neon): fl-ca10a8e8, scaled YUV on AArch64, under qemu
 
 The flaw (docs/media.md "aarch64 macOS: planes off by default"): a video WebRender scales, drawn from I420 planes by
 the Rust image path, comes out as vertical colour bars; the same page with BGRA frames and the 1:1 compositor-surface
@@ -578,8 +578,80 @@ A5 clean → the Rust aarch64 kernels as Apple clang builds them; A2 clean → t
 `raster/`, and `surfaces.rs`'s exception should be re-measured and dropped.
 
 > Note (2026-11-13, task yuv-on-again), on the wording above: the BGRA default that made these runs pass
-> `LUCINANET_MEDIA_YUV=1` was an interim for `a tracked flaw` and is reverted. It was neither the aarch64 kernels nor the plane
+> `LUCINANET_MEDIA_YUV=1` was an interim for `fl-ca10a8e8` and is reverted. It was neither the aarch64 kernels nor the plane
 > geometry nor the allocator: the media planes' uv rect was handed to the sampler unflipped. The engine pinned at `40c0ff93c`
-> hands it flipped, and with it `tests/media/scaled-planes.sh` passes on the build host x86_64 as on the owner's Mac, so planes are
+> hands it flipped, and with it `tests/media/scaled-planes.sh` passes on nezopt x86_64 as on the owner's Mac, so planes are
 > the default on every platform again. `LUCINANET_MEDIA_YUV=1` in the commands above is now needed only against an older
 > build; `=0` is what asks for BGRA.
+
+## Round 13 (2026-12-08, LN-C159): span output inlining, gradient stop lookups, cs_blur widening
+
+No gltrace traces in this lane (`compare.sh` wants `/home/nez/scratch/lucinanet-raster/traces`, absent), so before/after
+is a scratch probe: `raster/core/tests/ln_c159_probe.rs`, `#[ignore]`d, 64-pixel spans over 256 rows over
+16-byte-aligned buffers with a 1024-texel guard as `gl.cc`'s `realloc`'d ones have, printing ns/px for each gradient
+commit and `swgl_commitGaussianBlurRGBA8` and ns/chunk for `<u32 as Pixel>::output` and `mask_output`. Load on this host
+swings 8-124 over four cores and a single run swings +-60%, so every figure below is a min over 5-9 rounds of
+*interleaved* runs of *saved* binaries (`probe-<variant>` copies, so one build per variant, none re-timed later), pinned
+with `taskset -c 3`, with the metrics the change cannot affect as controls. Those controls moved -0.4 to -8.7% between
+rounds of the same comparison: that is the noise floor here, and anything under about 10% is a load-count argument, not
+a measured one. The probe was scratch and is not committed.
+
+**Item 1, `rasterize.rs` (0be60a4).** `Pixel::{has_draw_span, draw_span, mask_output, output}` for both `u32` and `u8`,
+`Interpolants::{zip, add, sub, scale, bytes, clip_distances}`, `interps_bytes_mut` and the `DepthCursor` span helpers
+(`skip_failed`, `check_passed`, `fill`) are now `#[inline(always)]`. The release profile has opt-level 3 and no LTO, so
+without the attribute every 4-pixel chunk was a call that spilled `RasterState` and `FragmentShaderState` around it -
+what C++ gets from `PREFER_INLINE`. ns/chunk: `Pixel::output` blend 2 14.949 -> 3.512, blend 6 14.757 -> 3.520,
+`mask_output` blend 2 6.237 -> 3.660, no blend 2.654 -> 1.633. Deliberately not annotated: `set_depth_runs`,
+`flatten_depth_runs`, `DepthCursor::new`, `lane`, `aa_span`, `draw_quad_spans`, `draw_perspective_spans` - per draw or
+per run, not per chunk, so inlining them bloats without touching a loop body.
+
+**Item 2, `blend.rs`: nothing to do.** `pack_pixels_RGBA8`, `pack_pixels_R8`, `partial_load_span`, `partial_store_span`,
+`load_span`, `store_span`, `blend_pixels_RGBA8`, `blend_pixels_R8` and the `commit_span*` / `blend_span*` /
+`commit_blend_span*` family already carry `#[inline(always)]`, and the per-chunk loops walk pointer offsets whose bounds
+the caller proves once per span. No change.
+
+**Item 3, `ext/gradient.rs` (ab45d26).** `GradientStops::at` recomputed `rules::gradient_entry`'s clamp and address math
+per lookup - four `at32` loads where a merge walk needs one step - and each walk step reloaded both colors of the next
+entry to compare only its step. Added `StopTable` (the sampler's `samplerCommon`, the table address and the entry count,
+taken once per span, with `at` / `start_color` / `end_color` / `step_color`) and made the merge walks carry the next
+step instead of reloading the pair; the radial and linear commits now read their endpoint colors through
+`start_color(min_index)` / `end_color(max_index)`. `find_gradient_stop_pair` went `#[inline]` -> `#[inline(always)]` so
+its 5-ary node loads issue from the sampler the caller already holds. min-of-9 against item 1: linear blend 2 -14.5%,
+radial -7.9%, from stops no blend -7.1%, linear no blend -3.6% - against controls that moved -5.7% and -8.7% in the same
+rounds. So the claim is the load count (one `at32` per merge step instead of four, one clamp per span instead of one per
+entry), not a measured speedup.
+
+**Item 4, `texture.rs` (022fe47): the blur.** `gaussian_blur!`'s generated `$h`/`$v` widened each loaded chunk with
+`bc::<Vector<u8, $n>, V4<$p>>(v).convert::<u16>()`. The `Cvt<u16> for u8` lane loop leaves LLVM a byte-at-a-time
+`movzbl`/`shl` chain, where clang lowers swgl's `CONVERT(uint8x16, U16x16)` as one `punpcklbw` and one `punpckhbw`
+against zero. Added a `#[cfg(target_arch = "x86_64")]` `widen_u8` (SSE2 only, so baseline-safe; aarch64 keeps the loop
+unchanged and was not re-measured here) used by the macro's two `wide` closures, plus `#[inline(always)]` on both
+generated functions. min-of-5 against item 3: cs_blur horizontal 2.866 -> 0.735 ns/px (3.9x), vertical 0.927 -> 0.736.
+Controls in the same rounds: linear blend 2 1.301 -> 1.303, from stops blend 2 1.420 -> 1.420, radial 1.233 -> 1.221,
+`Pixel::output` blend 2 3.193 -> 3.210. A separate build with the annotations but not `widen_u8` measured horizontal
+2.866 -> 2.864 and vertical 0.927 -> 0.759, so horizontal is the widening and vertical is mostly the call.
+
+**Tried and dropped.**
+- `widen_u8` as the global `Cvt<u16> for u8` (`u8 => i16, u16` moved out of `cvt_as!`) instead of scoped to the blur:
+  the blur win came through, but blended gradients measured +11-25% slower (linear blend 2 1.436 -> 1.595, from stops
+  blend 2 1.433 -> 1.798 against the same baseline in the same interleaved runs) - `blend_pixels_RGBA8`'s unpack wants
+  the loop LLVM builds. Reverted; `glsl/vector.rs` is untouched.
+- An `sse::cvttps_epi32` `cvt_array` override for the f32 -> integer narrowing in `cvt_float_narrow!`: no measurable
+  change on any probe metric.
+- Pre-expanding `DITHER_NOISE` to `[[u16; 16]; 64]` so `dither()` is one table read and one add rather than a loop that
+  spreads four values over sixteen lanes: the release probe binary came out *byte-identical* to the one without it, so
+  LLVM already constant-folds that loop. A no-op, dropped.
+
+Both profiles pass the whole suite on the committed tree, 12 `test result: ok` lines with the same counts as before the
+round (lib 19, dual_source_blend 3, ext_signatures 1, linear_unchecked 1, oracle_blend 7, oracle_composite 7,
+oracle_ext 9, oracle_gl 6, oracle_glsl 14, oracle_texture 8, rasterize_flat 13 + 1 ignored, doc-tests 0); no tolerance
+or assertion was relaxed. `rustfmt --edition 2021 --check` on the touched files reports only pre-existing hunks (the
+crate is not fmt-clean around its long generated shader signatures, ~180 diffs repo-wide, and this round did not
+reformat them); every line this round added is conformant.
+
+What this round does not close: pokoin's `ps_quad_gradient` 4.44x is the whole shader, and the probe's gradient metrics
+did not leave the noise floor, so whatever else makes that key slow is still unpinned - the span-loop inlining
+of item 1 is the part the profile pointed at (`Pixel::output` was the #1 leaf, 1025 samples) and it did move 4.3x on its
+own. `ps_quad_mask_FAST_PATH` (3.15x) and `ps_quad_repeat` (3.09x) were not targeted and should benefit from item 1
+through `mask_output` and `pack_pixels_RGBA8`. Deciding either needs a trace run, which this lane cannot do.
+

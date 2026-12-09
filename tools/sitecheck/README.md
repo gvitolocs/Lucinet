@@ -86,8 +86,8 @@ bash suite.sh --size 1280x720 --bin ../path/to/lucinanet
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--bin PATH` | `$WORK_DIR/lucinanet/health/bin/lucinanet-servo-after2` | LucinaNet binary to render with |
-| `--out DIR` | `$WORK_DIR/lucinanet/health/sitesuite` | where images, logs and `report.md` go |
+| `--bin PATH` | `/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2` | LucinaNet binary to render with |
+| `--out DIR` | `/home/nez/scratch/lucinanet/health/sitesuite` | where images, logs and `report.md` go |
 | `--only name,name` | every line of `sites.txt` | a subset, matched against the `name` column |
 | `--size WxH` | `1280x800` | viewport for both engines |
 
@@ -148,7 +148,7 @@ bash ab.sh --bin ../path/to/lucinanet --env 'NAME=A,NAME=B' --only example,hn --
 | `--sites FILE` | `sites.txt` | `name url` lines, `#` comments |
 | `--only LIST` | every line | a subset by name (the first seven lines are the usual seven sites) |
 | `--rounds N` | `5` | passes over the whole list |
-| `--out DIR` | `$WORK_DIR/lucinanet/health/ab` | `ab.md`, the per-run stderr, the profiles |
+| `--out DIR` | `/home/nez/scratch/lucinanet/health/ab` | `ab.md`, the per-run stderr, the profiles |
 | `--size WxH` | `1280x800` | viewport |
 
 Per site and arm, in every round, two measurements:

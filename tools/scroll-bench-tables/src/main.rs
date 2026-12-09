@@ -1,7 +1,7 @@
 //! Regenerate the six scroll-bench findings tables from the run directories and the job logs the runs
 //! went through, byte for byte as the Python analysis printed them.
 //!
-//!     scroll-bench-tables --base $WORK_DIR/lucinanet/scroll-bench m1 m2 m3 m4 \
+//!     scroll-bench-tables --base ~/scratch/lucinanet/scroll-bench m1 m2 m3 m4 \
 //!         logs/run-matrix.log logs/run-matrix2.log logs/run-matrix3.log logs/run-matrix4.log
 //!
 //! Every argument that ends in `.log` is a job log and every other one a matrix directory; a relative

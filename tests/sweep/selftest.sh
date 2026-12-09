@@ -12,7 +12,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 bin=${1:-}; scorer=${2:-}
 [ -x "$bin" ] && [ -x "$scorer" ] || { echo "selftest: usage: selftest.sh <engine binary> <sweep-score binary> [work-dir]" >&2; exit 2; }
-work=${3:-${TMPDIR:-${WORK_DIR:-$(mktemp -d)}/tmp}/sweep-selftest.$$}
+work=${3:-${TMPDIR:-$HOME/scratch/tmp}/sweep-selftest.$$}
 mkdir -p "$work" || exit 2
 list=$work/list.tsv
 TAB=$(printf '\t')

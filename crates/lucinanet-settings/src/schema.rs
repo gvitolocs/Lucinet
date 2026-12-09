@@ -21,7 +21,8 @@ use crate::{CURRENT_VERSION, Warning};
 /// The whole settings page: one section per group of controls, plus the keys this build has no field for.
 ///
 /// The default is each section's own default, and every section's default is the value Firefox ships; `PORTING.md`
-/// carries the pref behind each.
+/// carries the pref behind each. `appearance.theme` is the one LucinaNet choice among them — Night Mode, deviation
+/// 14 there.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Settings {
     /// What opening the browser does, and which languages sites are told we speak.
@@ -40,7 +41,7 @@ pub struct Settings {
     pub unknown: BTreeMap<String, Value>,
 }
 
-/// Startup, home page and the languages offered to sites.
+/// Startup, home page, the languages offered to sites and how much of the log the next start keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct General {
     /// What the browser shows when it opens.
@@ -49,6 +50,12 @@ pub struct General {
     pub home_page: String,
     /// The `Accept-Language` offer list, most preferred first.
     pub accept_languages: Vec<String>,
+    /// How many session logs a start keeps in the log folder, newest first (`CO-C074`, LOG-ISSUES #43).
+    pub log_keep_sessions: u32,
+    /// How many megabytes of them it keeps alongside the count. Both bounds apply and the tighter one wins,
+    /// because the count is the answer for an ordinary week and the bytes are the answer for the session
+    /// that found a page able to fill the disk.
+    pub log_keep_mb: u32,
 }
 
 /// What opening the browser does.
@@ -70,7 +77,8 @@ pub struct Search {
     pub default_engine: String,
     /// The engines on offer, the first being the fallback when `default_engine` names nothing.
     pub engines: Vec<Engine>,
-    /// Ask the engine for completions over the network (Firefox's "Provide search suggestions").
+    /// Ask the engine for completions over the network (Firefox's "Provide search suggestions"). Off by default: no
+    /// request leaves the machine per keystroke unless the person turns this on.
     pub suggest_remote: bool,
     /// Suggest pages from the history.
     pub suggest_history: bool,
@@ -95,18 +103,21 @@ pub struct Engine {
 
 /// What a page is told about us and what it may leave behind.
 ///
-/// The default is Firefox's: no `DNT` header (`privacy.donottrackheader.enabled`, @StaticPrefList.yaml:18630), the
-/// tracking-protection cookie mode it ships (`network.cookie.cookieBehavior` 5, @firefox.js:2703), no blocklist, and
-/// nothing cleared on exit (`privacy.sanitize.sanitizeOnShutdown` false, @StaticPrefList.yaml:18905). The one field
-/// with no Firefox behind it is [`Privacy::error_log`], on because a browser that keeps no record of what broke
-/// cannot be told about it.
+/// The default is Firefox's for what Firefox decides: no `DNT` header (`privacy.donottrackheader.enabled`,
+/// @StaticPrefList.yaml:18630), the tracking-protection cookie mode it ships (`network.cookie.cookieBehavior` 5,
+/// @firefox.js:2703), nothing cleared on exit (`privacy.sanitize.sanitizeOnShutdown` false, @StaticPrefList.yaml:18905).
+/// Two fields have no Firefox behind them because they are not Firefox's questions. [`Privacy::content_blocking`] is on:
+/// this build carries its own ruleset, so the first run has something to apply. [`Privacy::error_log`] is on because a
+/// browser that keeps no record of what broke cannot be told about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Privacy {
     /// Send `DNT: 1` (Firefox's `privacy.donottrackheader.enabled`, off there and off here).
     pub do_not_track: bool,
     /// Which cookies to accept.
     pub cookies: CookiePolicy,
-    /// Whether the content blocklist is consulted at all. Off until a list is chosen: there is nothing to apply yet.
+    /// Whether the content blocklist is consulted at all. On: `lucinanet-blocklist` carries a ruleset in the binary
+    /// (`Engine::builtin`), so there is something to apply from the first run, and a list the person chooses is loaded on
+    /// top of it rather than instead of it.
     pub content_blocking: bool,
     /// What to forget when the last window closes.
     pub clear_on_exit: ClearOnExit,
@@ -175,12 +186,14 @@ pub struct Appearance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Theme {
     /// Follow the system. Firefox's `layout.css.prefers-color-scheme.content-override` 2 is "system color scheme
-    /// unless overridden by the theme" (@StaticPrefList.yaml:11534-11539).
-    #[default]
+    /// unless overridden by the theme" (@StaticPrefList.yaml:11534-11539) — the choice a person can still make,
+    /// just no longer the one shipped (deviation 14 of `PORTING.md`).
     Auto,
     /// Always light.
     Light,
-    /// Always dark.
+    /// Always dark: Night Mode, and what a fresh profile starts on. The three names are all still loadable and
+    /// all still written by `to_json`; only which one a file with no `theme` key gets has changed.
+    #[default]
     Dark,
 }
 
@@ -235,8 +248,24 @@ pub(crate) const LANGUAGE_MAX: usize = 10;
 /// The longest engine id the settings page can show beside its name.
 pub(crate) const ENGINE_ID_MAX: usize = 32;
 
-/// LucinaNet's start page. Firefox's is `about:home` (@firefox.js:341); we have no branded start page, and the
-/// wiring still lets a command-line argument win over this.
+/// The fewest session logs a start may keep. One is the floor because the run doing the pruning is writing
+/// one of them: a setting of `0` would be a browser that deletes the log of its own session.
+pub(crate) const LOG_KEEP_SESSIONS_MIN: i128 = 1;
+/// More than this is a folder nobody scrolls through, and the point of keeping a session log is the last few.
+pub(crate) const LOG_KEEP_SESSIONS_MAX: i128 = 1000;
+/// The smallest ceiling, in megabytes: one, so that a setting cannot ask for a folder no log fits in.
+pub(crate) const LOG_KEEP_MB_MIN: i128 = 1;
+/// The largest, in megabytes: 10 GiB, which is what the owner's 237 MB of logs grew into and then some, and
+/// still not a folder worth keeping for its own sake (LOG-ISSUES.md #43).
+pub(crate) const LOG_KEEP_MB_MAX: i128 = 10_240;
+/// How many session logs ship as the default (`General::log_keep_sessions`).
+const LOG_KEEP_SESSIONS: u32 = 20;
+/// How many megabytes of them ship as the default (`General::log_keep_mb`).
+const LOG_KEEP_MB: u32 = 100;
+
+/// The address `general.home_page` ships with. Nothing reads it at startup yet: a window with no address opens the
+/// engine's own start page (`about:home`, `lucinanet-ui`'s `address::start_url`), and this stays the editable record of
+/// a homepage this browser does not ask for. Firefox's is `about:home` (@firefox.js:341).
 const HOME_PAGE: &str = "about:blank";
 
 impl Default for General {
@@ -245,6 +274,8 @@ impl Default for General {
             startup: Startup::default(),
             home_page: Self::default_home_page(),
             accept_languages: Self::default_languages(),
+            log_keep_sessions: LOG_KEEP_SESSIONS,
+            log_keep_mb: LOG_KEEP_MB,
         }
     }
 }
@@ -267,9 +298,11 @@ impl Default for Search {
         Self {
             default_engine: Engine::BUILTIN_ID.to_string(),
             engines: vec![Engine::builtin()],
-            // Firefox `browser.search.suggest.enabled` true (@all.js:3441), with
-            // `browser.urlbar.suggest.searches` true (@firefox.js:500) behind the same checkbox.
-            suggest_remote: true,
+            // Off: no request to the engine on a keystroke unless the person turns it on. Firefox ships
+            // `browser.search.suggest.enabled` true (@all.js:3441) with `browser.urlbar.suggest.searches` true
+            // (@firefox.js:500) behind the same checkbox; LucinaNet differs on purpose (owner rule: no request
+            // the person did not cause).
+            suggest_remote: false,
             // Firefox `browser.urlbar.suggest.history` true (@firefox.js:497).
             suggest_history: true,
             // Firefox `browser.urlbar.suggest.bookmark` true (@firefox.js:495).
@@ -286,8 +319,9 @@ impl Engine {
     /// v0 migration turns into this.
     pub(crate) const PLACEHOLDER: &'static str = "{searchTerms}";
 
-    /// The built-in engine: the DuckDuckGo endpoints `crates/lucinanet-ui/src/browser.rs:1043` already uses for a
-    /// typed search, and its public completion endpoint for suggestions.
+    /// The built-in engine: DuckDuckGo's search endpoint, which is the initial `search.default_engine` and the one place
+    /// the code names an engine (no browser code names one), and its public completion endpoint for suggestions. No
+    /// remote-suggestion request exists in this build, so the completion endpoint is not called.
     pub(crate) fn builtin() -> Engine {
         Engine {
             id: Self::BUILTIN_ID.to_string(),
@@ -310,7 +344,7 @@ static BUILTIN: LazyLock<Engine> = LazyLock::new(Engine::builtin);
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            // Firefox `layout.css.prefers-color-scheme.content-override` 2 = auto (@StaticPrefList.yaml:11537).
+            // Night Mode: [`Theme::Dark`], where Firefox's content-override 2 is the system (PORTING.md deviation 14).
             theme: Theme::default(),
             // The `1` step of Firefox's `toolkit.zoomManager.zoomValues` (@all.js:3028); Chromium's
             // `kPresetBrowserZoomFactors` holds the same 1.0 (@page_zoom.cc:13-17).
@@ -345,8 +379,9 @@ impl Default for Privacy {
             do_not_track: false,
             // Firefox `network.cookie.cookieBehavior` 5, the mode it ships (@firefox.js:2703).
             cookies: CookiePolicy::default(),
-            // Nothing to apply until a list is chosen, so nothing to apply by default.
-            content_blocking: false,
+            // No Firefox pref and no uBlock switch read here: LucinaNet ships a ruleset in the binary, so the first run
+            // has something to apply and the safe answer is the one a person who has not visited this page yet gets.
+            content_blocking: true,
             // Firefox `privacy.sanitize.sanitizeOnShutdown` false (@StaticPrefList.yaml:18905).
             clear_on_exit: ClearOnExit::default(),
             // No Firefox pref: this is LucinaNet's own log. On, because the alternative to a record the person can
@@ -437,6 +472,20 @@ impl General {
             self.home_page = trimmed.to_string();
         }
         self.accept_languages = fix_languages(&self.accept_languages, warnings);
+        self.log_keep_sessions = limit_to(
+            self.log_keep_sessions as i128,
+            "general.log_keep_sessions",
+            LOG_KEEP_SESSIONS_MIN,
+            LOG_KEEP_SESSIONS_MAX,
+            warnings,
+        ) as u32;
+        self.log_keep_mb = limit_to(
+            self.log_keep_mb as i128,
+            "general.log_keep_mb",
+            LOG_KEEP_MB_MIN,
+            LOG_KEEP_MB_MAX,
+            warnings,
+        ) as u32;
     }
 
     pub(crate) fn node(&self) -> Node {
@@ -447,6 +496,8 @@ impl General {
                 "accept_languages",
                 Node::Array(self.accept_languages.iter().map(|tag| text(tag)).collect()),
             ),
+            field("log_keep_sessions", count(self.log_keep_sessions as u64)),
+            field("log_keep_mb", count(self.log_keep_mb as u64)),
         ])
     }
 }
@@ -926,7 +977,8 @@ mod tests {
         let settings = Settings::default();
         // Firefox `browser.startup.page` 1 = homepage (@firefox.js:340).
         assert_eq!(settings.general.startup, Startup::HomePage);
-        // LucinaNet: no branded start page. Firefox's `browser.startup.homepage` is "about:home" (@firefox.js:341).
+        // LucinaNet: the stored homepage is a preference nothing reads; the window's own start page is `about:home`.
+        // Firefox's `browser.startup.homepage` is "about:home" (@firefox.js:341).
         assert_eq!(settings.general.home_page, "about:blank");
         // Firefox `intl.accept_languages` for the en-US locale (@all.js:1459 and the comment above it).
         assert_eq!(settings.general.accept_languages, vec!["en-US".to_string(), "en".to_string()]);
@@ -944,8 +996,8 @@ mod tests {
             settings.search.engines[0].suggest_url.as_deref(),
             Some("https://duckduckgo.com/ac/?q={searchTerms}&type=list")
         );
-        // Firefox `browser.search.suggest.enabled` true (@all.js:3441).
-        assert!(settings.search.suggest_remote);
+        // Off by default: no per-keystroke request to the engine unless the person turns it on.
+        assert!(!settings.search.suggest_remote);
         // Firefox `browser.urlbar.suggest.history` true (@firefox.js:497).
         assert!(settings.search.suggest_history);
         // Firefox `browser.urlbar.suggest.bookmark` true (@firefox.js:495).
@@ -954,14 +1006,15 @@ mod tests {
         assert!(!settings.privacy.do_not_track);
         // Firefox `network.cookie.cookieBehavior` 5 (@firefox.js:2703).
         assert_eq!(settings.privacy.cookies, CookiePolicy::BlockThirdPartyTrackers);
-        assert!(!settings.privacy.content_blocking);
+        // No Firefox pref: LucinaNet ships a ruleset, so blocking is on from the first run.
+        assert!(settings.privacy.content_blocking);
         // Firefox `privacy.sanitize.sanitizeOnShutdown` false (@StaticPrefList.yaml:18905).
         assert_eq!(settings.privacy.clear_on_exit, ClearOnExit::default());
         assert_eq!(settings.downloads.directory, None);
         // Firefox `browser.download.useDownloadDir` true (@firefox.js:936): the folder, no question.
         assert!(!settings.downloads.ask_where);
-        // Firefox content-override 2 = auto (@StaticPrefList.yaml:11539).
-        assert_eq!(settings.appearance.theme, Theme::Auto);
+        // Night Mode is LucinaNet's default, not Firefox's system override (deviation 14 of `PORTING.md`).
+        assert_eq!(settings.appearance.theme, Theme::Dark);
         assert_eq!(settings.appearance.default_zoom_percent, 100);
         // Firefox `font.minimum-size.*` 0 (@all.js:1899).
         assert_eq!(settings.appearance.minimum_font_size, 0);
@@ -975,6 +1028,39 @@ mod tests {
         assert!(settings.unknown.is_empty());
         // The defaults are already inside every rule, so nothing has to be fixed on them.
         assert_eq!(Settings::default().validate(), Vec::new());
+    }
+
+    /// Night Mode is the shipped choice, and the move of the default took nothing else with it: all three names
+    /// are still offered, each one writes the name it reads, survives a file round trip, is valid on its own and
+    /// still arrives through the v0 migration, where a flat `theme` key was the only place it could be said.
+    #[test]
+    fn night_mode_is_the_default_and_every_theme_name_is_still_whole() {
+        assert_eq!(Theme::default(), Theme::Dark, "a profile that says nothing is dark");
+        assert_eq!(Appearance::default().theme, Theme::Dark);
+        let names: Vec<&str> = Theme::NAMES.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["auto", "light", "dark"], "the three choices, none dropped");
+        for (name, theme) in Theme::NAMES {
+            assert_eq!(&theme.name(), name, "{name} is written under another name");
+            // Hand-worked, the way the settings page would do it: valid, written, read back the same.
+            let mut settings = Settings::default();
+            settings.appearance.theme = *theme;
+            assert_eq!(settings.validate(), Vec::new(), "{name} is said against");
+            let value: Value = serde_json::from_str(&settings.to_json()).expect("the file we wrote is JSON");
+            assert_eq!(value["appearance"]["theme"], Value::String(name.to_string()));
+            let (read, warnings) = Settings::from_json(&settings.to_json()).expect("the file we wrote reads");
+            assert_eq!(read.appearance.theme, *theme, "{name} came back as something else");
+            assert_eq!(warnings, Vec::new(), "{name} was read with something to say");
+            // A v0 file: the flat `theme` key is the one place a version 0 profile could name one.
+            let v0 = format!(r#"{{"home":"https://example.org/","theme":"{name}"}}"#);
+            let (migrated, warnings) = Settings::from_json(&v0).expect("a v0 file reads after migrating");
+            assert_eq!(migrated.appearance.theme, *theme, "v0 lost its {name}");
+            assert!(
+                warnings.iter().any(|warning| matches!(warning, Warning::Migrated { from: 0, to: 1 })),
+                "v0 said nothing about the step it took: {warnings:?}"
+            );
+        }
+        // The default is one of the three names the page offers.
+        assert!(Theme::NAMES.iter().any(|(_, theme)| *theme == Theme::default()));
     }
 
     /// What the default settings write, read back through `serde_json` and checked against the file format the
@@ -996,7 +1082,7 @@ mod tests {
         assert_eq!(value["search"]["default_engine"], Value::String("duckduckgo".to_string()));
         assert_eq!(value["search"]["engines"].as_array().map(Vec::len), Some(1));
         assert_eq!(value["search"]["engines"][0]["id"], Value::String("duckduckgo".to_string()));
-        assert_eq!(value["search"]["suggest_remote"], Value::Bool(true));
+        assert_eq!(value["search"]["suggest_remote"], Value::Bool(false));
         assert_eq!(value["search"]["suggest_history"], Value::Bool(true));
         assert_eq!(value["search"]["suggest_bookmarks"], Value::Bool(true));
         assert_eq!(value["privacy"]["do_not_track"], Value::Bool(false));
@@ -1004,12 +1090,12 @@ mod tests {
             value["privacy"]["cookies"],
             Value::String("block_third_party_trackers".to_string())
         );
-        assert_eq!(value["privacy"]["content_blocking"], Value::Bool(false));
+        assert_eq!(value["privacy"]["content_blocking"], Value::Bool(true));
         assert_eq!(value["privacy"]["clear_on_exit"]["history"], Value::Bool(false));
         assert_eq!(value["privacy"]["clear_on_exit"]["downloads_list"], Value::Bool(false));
         assert_eq!(value["downloads"]["directory"], Value::Null);
         assert_eq!(value["downloads"]["ask_where"], Value::Bool(false));
-        assert_eq!(value["appearance"]["theme"], Value::String("auto".to_string()));
+        assert_eq!(value["appearance"]["theme"], Value::String("dark".to_string()));
         assert_eq!(value["appearance"]["default_zoom_percent"], Value::from(100u64));
         assert_eq!(value["appearance"]["minimum_font_size"], Value::from(0u64));
         assert_eq!(
@@ -1018,6 +1104,45 @@ mod tests {
         );
         assert_eq!(value["tabs"]["open_links_in_new_tab"], Value::Bool(true));
         assert_eq!(value["tabs"]["new_tab_page"], Value::String("blank".to_string()));
+    }
+
+    /// CO-C074 (`LOG-ISSUES.md` #43): the two numbers that hold the log folder, the bounds they are kept inside
+    /// and the floor that keeps a session from eating its own log.
+    #[test]
+    fn the_log_retention_ships_numbers_and_is_held_inside_its_bounds() {
+        let shipped = General::default();
+        assert!(
+            (LOG_KEEP_SESSIONS_MIN as u32..=LOG_KEEP_SESSIONS_MAX as u32).contains(&shipped.log_keep_sessions),
+            "the shipped count {} stands outside its own bounds",
+            shipped.log_keep_sessions
+        );
+        assert!(
+            (LOG_KEEP_MB_MIN as u32..=LOG_KEEP_MB_MAX as u32).contains(&shipped.log_keep_mb),
+            "the shipped ceiling {} MiB stands outside its own bounds",
+            shipped.log_keep_mb
+        );
+        // One of the kept logs is the file this very run is appending to. A setting of 1 keeps that one and
+        // takes the run before it, which is the smallest rule that still frees anything.
+        assert_eq!(LOG_KEEP_SESSIONS_MIN, 1);
+
+        let mut settings = Settings::default();
+        settings.general.log_keep_sessions = 100_000;
+        settings.general.log_keep_mb = 0;
+        let warnings = settings.validate();
+        assert_eq!(settings.general.log_keep_sessions, LOG_KEEP_SESSIONS_MAX as u32);
+        assert_eq!(settings.general.log_keep_mb, LOG_KEEP_MB_MIN as u32);
+        assert_eq!(
+            warnings
+                .iter()
+                .map(|warning| match warning {
+                    Warning::Clamped { path, .. } => path.as_str(),
+                    other => panic!("validate reported {other:?} where it should have clamped"),
+                })
+                .collect::<Vec<_>>(),
+            ["general.log_keep_sessions", "general.log_keep_mb"]
+        );
+        // Idempotent, as `validate` promises: fixed once, there is nothing left to say.
+        assert!(settings.validate().is_empty(), "{:?}", settings.validate());
     }
 
     /// A default file read back is the default settings again, with nothing to report about it.

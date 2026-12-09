@@ -1,0 +1,20 @@
+lucinanet: rasterizer rust
+lucinanet: error log in memory only, session 1794604406 (no profile directory)
+lucinanet: HTTP disk cache in memory only (no profile directory)
+lucinanet: engine up in 12 ms, rss 37704 KiB
+lucinanet: history depth 3 over 1 tabs (was None)
+ghhome check installed
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x7115 rootKids=3 els=3861 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x7115 els=3861 bodyBox=1366x7297
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x7115 rootKids=3 els=3861 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x7115 els=3861 bodyBox=1366x7297
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x9944 rootKids=3 els=5599 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x9944 els=5599 bodyBox=1366x10126
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x9944 rootKids=3 els=5599 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x9944 els=5599 bodyBox=1366x10126
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x9944 rootKids=3 els=5599 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x9944 els=5599 bodyBox=1366x10126
+ghhome VERDICT page=repo ok=1 upgraded=1 heroOp=none heroBox=0x0 feedKids=0 feedBox=0x0 cells=15 panelBox=0x0 mainBox=1366x9944 rootKids=3 els=5599 ready=complete
+ghhome CONTENT mainKids=15 mainBox=1366x9944 els=5599 bodyBox=1366x10126
+render: settled 19657 ms after load (11 frames, quiet 16000 ms, at most 24000 ms)
+render: complete true in 22467 ms, rss 408236 KiB

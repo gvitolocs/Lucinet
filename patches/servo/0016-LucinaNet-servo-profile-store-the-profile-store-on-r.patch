@@ -1,0 +1,848 @@
+From 6886d8c16ef2b6ca9276d5c7effaba5c40854499 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 17:25:43 +0000
+Subject: [PATCH 16/30] LucinaNet: servo-profile-store, the profile store on
+ redb in place of SQLite
+
+One redb file per former SQLite file. Commits are atomic at once and durable within one second (as WAL with synchronous=NORMAL), two-phase with quick repair. Record codec with Verus-checked bounds, disk cache eviction rule.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Cargo.lock                               |  20 ++
+ Cargo.toml                               |   3 +
+ components/net/Cargo.toml                |   1 +
+ components/profile_store/Cargo.toml      |  20 ++
+ components/profile_store/lib.rs          | 322 +++++++++++++++++++++++
+ components/profile_store/record.rs       | 221 ++++++++++++++++
+ components/profile_store/rules/bounds.rs |  53 ++++
+ components/profile_store/rules/evict.rs  |  55 ++++
+ components/profile_store/rules/mod.rs    |  10 +
+ components/storage/Cargo.toml            |   1 +
+ 10 files changed, 706 insertions(+)
+ create mode 100644 components/profile_store/Cargo.toml
+ create mode 100644 components/profile_store/lib.rs
+ create mode 100644 components/profile_store/record.rs
+ create mode 100644 components/profile_store/rules/bounds.rs
+ create mode 100644 components/profile_store/rules/evict.rs
+ create mode 100644 components/profile_store/rules/mod.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index c0ce3272e..e887db0ed 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7476,6 +7476,15 @@ version = "0.5.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "03251193000f4bd3b042892be858ee50e8b3719f2b08e5833ac4353724632430"
+ 
++[[package]]
++name = "redb"
++version = "4.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "39178e0a867f9e3eaa6292a4ab1dd3613f2519c5b564341e1e7b29b270736cc4"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "redox_syscall"
+ version = "0.4.1"
+@@ -9256,6 +9265,7 @@ dependencies = [
+  "servo-net-traits",
+  "servo-paint-api",
+  "servo-pixels",
++ "servo-profile-store",
+  "servo-profile-traits",
+  "servo-tracing",
+  "servo-url",
+@@ -9429,6 +9439,15 @@ dependencies = [
+  "time",
+ ]
+ 
++[[package]]
++name = "servo-profile-store"
++version = "0.8.0"
++dependencies = [
++ "log",
++ "redb",
++ "tempfile",
++]
++
+ [[package]]
+ name = "servo-profile-traits"
+ version = "0.8.0"
+@@ -9750,6 +9769,7 @@ dependencies = [
+  "servo-malloc-size-of",
+  "servo-net-traits",
+  "servo-profile",
++ "servo-profile-store",
+  "servo-profile-traits",
+  "servo-storage-traits",
+  "servo-url",
+diff --git a/Cargo.toml b/Cargo.toml
+index 464408abe..260d88160 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -202,6 +202,7 @@ phf_codegen = "0.14"
+ phf_shared = "0.14"
+ pkcs8 = "0.11"
+ pollster = "1.0"
++profile_store = { package = "servo-profile-store", version = "=0.8.0", path = "components/profile_store" }
+ postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
+ prettyplease = "0.2.32"
+ proc-macro2 = "1"
+@@ -217,9 +218,11 @@ regex = "1.12"
+ resvg = "0.49.0"
+ rfd = "0.17.2"
+ rsa = "=0.10.0-rc.19"
++redb = { version = "4.4", default-features = false, features = ["std"] }
+ rusqlite = { version = "0.38", features = ["bundled"] }
+ rustc-demangle = "0.1"
+ rustc-hash = "2.1.2"
++ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+ rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12"] }
+ rustls-pki-types = "1.14"
+ rustls-platform-verifier = "0.7.0"
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index 804b682f3..2cd34a887 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -60,6 +60,7 @@ nom = { workspace = true }
+ paint_api = { workspace = true }
+ parking_lot = { workspace = true }
+ pixels = { workspace = true }
++profile_store = { workspace = true }
+ profile_traits = { workspace = true }
+ postcard = { workspace = true }
+ quick_cache = { workspace = true }
+diff --git a/components/profile_store/Cargo.toml b/components/profile_store/Cargo.toml
+new file mode 100644
+index 000000000..65a9546ef
+--- /dev/null
++++ b/components/profile_store/Cargo.toml
+@@ -0,0 +1,20 @@
++[package]
++name = "servo-profile-store"
++version = "0.8.0"
++authors = ["The Servo Project Developers"]
++license = "MPL-2.0"
++edition = "2024"
++publish = false
++rust-version = "1.88.0"
++description = "LucinaNet: the profile's on-disk store (redb), replacing SQLite in storage and net."
++
++[lib]
++name = "profile_store"
++path = "lib.rs"
++
++[dependencies]
++log = { workspace = true }
++redb = { workspace = true }
++
++[dev-dependencies]
++tempfile = { workspace = true }
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+new file mode 100644
+index 000000000..c3b465b03
+--- /dev/null
++++ b/components/profile_store/lib.rs
+@@ -0,0 +1,322 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! LucinaNet: the on-disk store of a profile, in place of SQLite (`libsqlite3-sys`, C).
++//!
++//! One [`Store`] is one redb file. Servo kept one SQLite file per use (the client storage registry,
++//! one per origin for localStorage, one per IndexedDB database, the HTTP disk cache), and so does
++//! this: each of them opens one `Store` at the same place, with `.redb` in place of `.sqlite`.
++//!
++//! What Servo's SQLite settings promised, and what this keeps (see `rules.rs`):
++//! - Servo ran SQLite in WAL mode with `synchronous = NORMAL`: every commit is atomic and the file
++//!   is never left torn, but the last commits before a power cut may be lost. Here every commit is
++//!   a non-durable redb commit (atomic, never torn, may roll back), and one thread makes all of
++//!   them durable at most [`FLUSH_DELAY`] later, and on drop. So a power cut loses at most the
++//!   last [`FLUSH_DELAY`] of writes, and never leaves a half-applied commit.
++//! - Durable commits are redb's two-phase commits with quick repair: the file is web content, so
++//!   redb's advice for malicious data applies, and reopening after a power cut on Juno is instant
++//!   instead of a walk over the whole file.
++//! - A redb file can be open once per process. SQLite let Servo open a connection per
++//!   IndexedDB transaction; here callers share one `Store` (`Arc<Store>`).
++
++use std::fmt;
++use std::io;
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
++use std::time::Duration;
++
++use log::warn;
++pub use redb;
++use redb::{Database, Durability, ReadTransaction, ReadableDatabase, WriteTransaction};
++
++pub mod record;
++pub mod rules;
++
++/// How long a non-durable commit may wait for the commit that makes it durable.
++pub const FLUSH_DELAY: Duration = Duration::from_millis(1000);
++
++/// The page cache of one file. redb's default is 1 GiB; Servo set SQLite's to 2000 pages (8 MiB).
++const CACHE_BYTES: usize = 4 * 1024 * 1024;
++
++/// Why the store failed.
++#[derive(Debug)]
++pub enum StoreError {
++    /// redb's own error.
++    Redb(redb::Error),
++    /// A file or directory around the store.
++    Io(io::Error),
++    /// A record that does not decode (see `record.rs`), or a value of the wrong shape.
++    Corrupt(String),
++}
++
++impl fmt::Display for StoreError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            StoreError::Redb(error) => write!(f, "store: {error}"),
++            StoreError::Io(error) => write!(f, "store: {error}"),
++            StoreError::Corrupt(what) => write!(f, "store: corrupt record: {what}"),
++        }
++    }
++}
++
++impl std::error::Error for StoreError {
++    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
++        match self {
++            StoreError::Redb(error) => Some(error),
++            StoreError::Io(error) => Some(error),
++            StoreError::Corrupt(_) => None,
++        }
++    }
++}
++
++impl StoreError {
++    /// Whether the disk was full: Servo's `is_sqlite_disk_full_error`, which IndexedDB turns into
++    /// a `QuotaExceededError`.
++    pub fn is_disk_full(&self) -> bool {
++        let mut source: Option<&(dyn std::error::Error + 'static)> = Some(self);
++        while let Some(error) = source {
++            if let Some(io_error) = error.downcast_ref::<io::Error>() {
++                if io_error.kind() == io::ErrorKind::StorageFull || io_error.raw_os_error() == Some(28) {
++                    return true;
++                }
++            }
++            source = error.source();
++        }
++        false
++    }
++
++    /// A record that did not decode.
++    pub fn corrupt(what: impl Into<String>) -> Self {
++        StoreError::Corrupt(what.into())
++    }
++}
++
++macro_rules! from_redb {
++    ($($t:ty),*) => {$(
++        impl From<$t> for StoreError {
++            fn from(error: $t) -> Self {
++                StoreError::Redb(error.into())
++            }
++        }
++    )*};
++}
++from_redb!(
++    redb::DatabaseError,
++    redb::TransactionError,
++    redb::TableError,
++    redb::StorageError,
++    redb::CommitError
++);
++
++impl From<redb::Error> for StoreError {
++    fn from(error: redb::Error) -> Self {
++        StoreError::Redb(error)
++    }
++}
++
++impl From<io::Error> for StoreError {
++    fn from(error: io::Error) -> Self {
++        StoreError::Io(error)
++    }
++}
++
++struct Inner {
++    db: Database,
++    /// A commit since the last durable one.
++    dirty: AtomicBool,
++    /// Whether this store has a file (an in-memory one has nothing to flush).
++    on_disk: bool,
++}
++
++impl Inner {
++    fn flush(&self) -> Result<(), StoreError> {
++        if !self.dirty.swap(false, Ordering::AcqRel) {
++            return Ok(());
++        }
++        let result = (|| {
++            let mut txn = self.db.begin_write()?;
++            durable(&mut txn);
++            txn.commit()?;
++            Ok(())
++        })();
++        if result.is_err() {
++            self.dirty.store(true, Ordering::Release);
++        }
++        result
++    }
++}
++
++/// One redb file, or one in memory.
++pub struct Store {
++    inner: Arc<Inner>,
++    path: Option<PathBuf>,
++}
++
++impl fmt::Debug for Store {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("Store").field("path", &self.path).finish()
++    }
++}
++
++fn durable(txn: &mut WriteTransaction) {
++    let _ = txn.set_durability(Durability::Immediate);
++    txn.set_quick_repair(true);
++}
++
++impl Store {
++    /// Opens the file at `path`, or creates it and its directories.
++    pub fn open(path: &Path) -> Result<Store, StoreError> {
++        if let Some(parent) = path.parent() {
++            std::fs::create_dir_all(parent)?;
++        }
++        let db = Database::builder().set_cache_size(CACHE_BYTES).create(path)?;
++        Ok(Store {
++            inner: Arc::new(Inner {
++                db,
++                dirty: AtomicBool::new(false),
++                on_disk: true,
++            }),
++            path: Some(path.to_owned()),
++        })
++    }
++
++    /// A store that lives in memory only: Servo's `Connection::open_in_memory`.
++    pub fn memory() -> Result<Store, StoreError> {
++        let db = Database::builder()
++            .set_cache_size(CACHE_BYTES)
++            .create_with_backend(redb::backends::InMemoryBackend::new())?;
++        Ok(Store {
++            inner: Arc::new(Inner {
++                db,
++                dirty: AtomicBool::new(false),
++                on_disk: false,
++            }),
++            path: None,
++        })
++    }
++
++    /// Where the file is, if there is one.
++    pub fn path(&self) -> Option<&Path> {
++        self.path.as_deref()
++    }
++
++    /// A read transaction: a snapshot of the last commit.
++    pub fn read(&self) -> Result<ReadTransaction, StoreError> {
++        Ok(self.inner.db.begin_read()?)
++    }
++
++    /// Runs `f` in one write transaction and commits it if `f` returns `Ok`, or drops it (rolls it
++    /// back) if `f` returns `Err`. Every SQLite transaction of Servo's is one call of this.
++    ///
++    /// The commit is atomic at once and durable within [`FLUSH_DELAY`].
++    pub fn write<T>(
++        &self,
++        f: impl FnOnce(&WriteTransaction) -> Result<T, StoreError>,
++    ) -> Result<T, StoreError> {
++        let mut txn = self.inner.db.begin_write()?;
++        if self.inner.on_disk && txn.set_durability(Durability::None).is_err() {
++            durable(&mut txn);
++        }
++        let value = f(&txn)?;
++        txn.commit()?;
++        if self.inner.on_disk {
++            self.inner.dirty.store(true, Ordering::Release);
++            flusher().wake(Arc::downgrade(&self.inner));
++        }
++        Ok(value)
++    }
++
++    /// As [`Store::write`], but durable when it returns: for what must be on disk before
++    /// something outside the file depends on it.
++    pub fn write_durable<T>(
++        &self,
++        f: impl FnOnce(&WriteTransaction) -> Result<T, StoreError>,
++    ) -> Result<T, StoreError> {
++        let mut txn = self.inner.db.begin_write()?;
++        durable(&mut txn);
++        let value = f(&txn)?;
++        txn.commit()?;
++        // A durable commit makes every earlier one durable too.
++        self.inner.dirty.store(false, Ordering::Release);
++        Ok(value)
++    }
++
++    /// Makes every commit so far durable now.
++    pub fn flush(&self) -> Result<(), StoreError> {
++        self.inner.flush()
++    }
++
++    /// The file's size on disk, for storage estimates: 0 for one in memory.
++    pub fn disk_size(&self) -> u64 {
++        self.path
++            .as_deref()
++            .and_then(|path| std::fs::metadata(path).ok())
++            .map(|metadata| metadata.len())
++            .unwrap_or(0)
++    }
++}
++
++impl Drop for Store {
++    fn drop(&mut self) {
++        if self.inner.on_disk {
++            if let Err(error) = self.inner.flush() {
++                warn!("profile store {:?}: last flush failed: {error}", self.path);
++            }
++        }
++    }
++}
++
++/// The one thread that makes non-durable commits durable, for every store in the process.
++struct Flusher {
++    queue: Mutex<Vec<Weak<Inner>>>,
++    wake: Condvar,
++}
++
++fn flusher() -> &'static Flusher {
++    static FLUSHER: OnceLock<&'static Flusher> = OnceLock::new();
++    FLUSHER.get_or_init(|| {
++        let flusher: &'static Flusher = Box::leak(Box::new(Flusher {
++            queue: Mutex::new(Vec::new()),
++            wake: Condvar::new(),
++        }));
++        let spawned = std::thread::Builder::new()
++            .name("ProfileStoreFlush".to_owned())
++            .spawn(move || flusher.run());
++        if let Err(error) = spawned {
++            warn!("profile store: no flush thread ({error}); commits become durable on drop only");
++        }
++        flusher
++    })
++}
++
++impl Flusher {
++    fn wake(&self, store: Weak<Inner>) {
++        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
++        if !queue.iter().any(|queued| queued.ptr_eq(&store)) {
++            queue.push(store);
++        }
++        self.wake.notify_one();
++    }
++
++    fn run(&self) {
++        loop {
++            {
++                let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
++                while queue.is_empty() {
++                    queue = self.wake.wait(queue).unwrap_or_else(|e| e.into_inner());
++                }
++            }
++            // Gather what else is written in this window, then make all of it durable at once.
++            std::thread::sleep(FLUSH_DELAY / 2);
++            let stores = std::mem::take(&mut *self.queue.lock().unwrap_or_else(|e| e.into_inner()));
++            for store in stores {
++                let Some(store) = store.upgrade() else { continue };
++                if let Err(error) = store.flush() {
++                    warn!("profile store: flush failed: {error}");
++                }
++            }
++        }
++    }
++}
+diff --git a/components/profile_store/record.rs b/components/profile_store/record.rs
+new file mode 100644
+index 000000000..ef6b54998
+--- /dev/null
++++ b/components/profile_store/record.rs
+@@ -0,0 +1,221 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! A record: the value of one row, as the fields of a SQLite row were. Fields follow each other:
++//! a fixed one is 8 bytes little-endian, a variable one is a 4-byte little-endian length and then
++//! its bytes. Nothing in a record says what its fields are; each table reads them in the order it
++//! wrote them, and a record with bytes left over, or too few, is corrupt.
++//!
++//! The bounds are in `bounds.rs`, which Verus checks (D-011): where a field may lie in a record of
++//! a given length, and how long a record may grow. This file only reads and writes bytes at the
++//! places those functions return.
++
++use crate::StoreError;
++use crate::rules::bounds::{FIXED, LEN_PREFIX, MAX_FIELD, field_span, fixed_span, record_may_grow};
++
++/// Writes one record.
++#[derive(Default)]
++pub struct Writer {
++    bytes: Vec<u8>,
++}
++
++impl Writer {
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    fn reserve(&mut self, add: usize) -> Result<(), StoreError> {
++        if record_may_grow(self.bytes.len(), add) {
++            Ok(())
++        } else {
++            Err(StoreError::corrupt(format!(
++                "a record of {} bytes cannot take {add} more",
++                self.bytes.len()
++            )))
++        }
++    }
++
++    pub fn u64(mut self, value: u64) -> Result<Self, StoreError> {
++        self.reserve(FIXED)?;
++        self.bytes.extend_from_slice(&value.to_le_bytes());
++        Ok(self)
++    }
++
++    pub fn i64(self, value: i64) -> Result<Self, StoreError> {
++        self.u64(value as u64)
++    }
++
++    pub fn bool(self, value: bool) -> Result<Self, StoreError> {
++        self.u64(value as u64)
++    }
++
++    pub fn bytes(mut self, value: &[u8]) -> Result<Self, StoreError> {
++        if value.len() > MAX_FIELD as usize {
++            return Err(StoreError::corrupt(format!("a field of {} bytes", value.len())));
++        }
++        self.reserve(LEN_PREFIX + value.len())?;
++        self.bytes.extend_from_slice(&(value.len() as u32).to_le_bytes());
++        self.bytes.extend_from_slice(value);
++        Ok(self)
++    }
++
++    pub fn str(self, value: &str) -> Result<Self, StoreError> {
++        self.bytes(value.as_bytes())
++    }
++
++    /// An optional field: a flag, then the field if there is one.
++    pub fn opt_bytes(self, value: Option<&[u8]>) -> Result<Self, StoreError> {
++        match value {
++            Some(value) => self.bool(true)?.bytes(value),
++            None => self.bool(false),
++        }
++    }
++
++    pub fn opt_str(self, value: Option<&str>) -> Result<Self, StoreError> {
++        self.opt_bytes(value.map(str::as_bytes))
++    }
++
++    pub fn finish(self) -> Vec<u8> {
++        self.bytes
++    }
++}
++
++/// Reads one record, in the order it was written.
++pub struct Reader<'a> {
++    bytes: &'a [u8],
++    at: usize,
++}
++
++impl<'a> Reader<'a> {
++    pub fn new(bytes: &'a [u8]) -> Self {
++        Reader { bytes, at: 0 }
++    }
++
++    fn short(&self, what: &str) -> StoreError {
++        StoreError::corrupt(format!(
++            "{what} at byte {} of a {}-byte record",
++            self.at,
++            self.bytes.len()
++        ))
++    }
++
++    pub fn u64(&mut self) -> Result<u64, StoreError> {
++        let end = fixed_span(self.bytes.len(), self.at).ok_or_else(|| self.short("no fixed field"))?;
++        let mut word = [0u8; 8];
++        word.copy_from_slice(&self.bytes[self.at..end]);
++        self.at = end;
++        Ok(u64::from_le_bytes(word))
++    }
++
++    pub fn i64(&mut self) -> Result<i64, StoreError> {
++        self.u64().map(|value| value as i64)
++    }
++
++    pub fn bool(&mut self) -> Result<bool, StoreError> {
++        match self.u64()? {
++            0 => Ok(false),
++            1 => Ok(true),
++            other => Err(StoreError::corrupt(format!("{other} as a flag"))),
++        }
++    }
++
++    pub fn bytes(&mut self) -> Result<&'a [u8], StoreError> {
++        let len = self.bytes.len();
++        // The length prefix is itself a field of LEN_PREFIX bytes.
++        let prefix = self
++            .at
++            .checked_add(LEN_PREFIX)
++            .filter(|end| *end <= len)
++            .ok_or_else(|| self.short("no length"))?;
++        let mut word = [0u8; 4];
++        word.copy_from_slice(&self.bytes[self.at..prefix]);
++        let n = u32::from_le_bytes(word);
++        let (start, end) =
++            field_span(len, self.at, n).ok_or_else(|| self.short(&format!("a field of {n} bytes")))?;
++        self.at = end;
++        Ok(&self.bytes[start..end])
++    }
++
++    pub fn str(&mut self) -> Result<&'a str, StoreError> {
++        let bytes = self.bytes()?;
++        std::str::from_utf8(bytes).map_err(|_| StoreError::corrupt("text that is not UTF-8"))
++    }
++
++    pub fn string(&mut self) -> Result<String, StoreError> {
++        self.str().map(str::to_owned)
++    }
++
++    pub fn opt_bytes(&mut self) -> Result<Option<&'a [u8]>, StoreError> {
++        if self.bool()? { self.bytes().map(Some) } else { Ok(None) }
++    }
++
++    pub fn opt_string(&mut self) -> Result<Option<String>, StoreError> {
++        if self.bool()? { self.string().map(Some) } else { Ok(None) }
++    }
++
++    /// The record must end here: a record longer than what its table reads is corrupt.
++    pub fn end(self) -> Result<(), StoreError> {
++        if self.at == self.bytes.len() {
++            Ok(())
++        } else {
++            Err(self.short("bytes left over"))
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn round_trip() {
++        let bytes = Writer::new()
++            .u64(7)
++            .unwrap()
++            .str("héllo")
++            .unwrap()
++            .opt_str(None)
++            .unwrap()
++            .opt_bytes(Some(&[1, 2, 3]))
++            .unwrap()
++            .bool(true)
++            .unwrap()
++            .i64(-5)
++            .unwrap()
++            .finish();
++        let mut r = Reader::new(&bytes);
++        assert_eq!(r.u64().unwrap(), 7);
++        assert_eq!(r.str().unwrap(), "héllo");
++        assert_eq!(r.opt_string().unwrap(), None);
++        assert_eq!(r.opt_bytes().unwrap(), Some(&[1u8, 2, 3][..]));
++        assert!(r.bool().unwrap());
++        assert_eq!(r.i64().unwrap(), -5);
++        r.end().unwrap();
++    }
++
++    #[test]
++    fn refuses_short_long_and_lying_records() {
++        let bytes = Writer::new().str("abc").unwrap().finish();
++        // Every cut of a record is refused, never read past.
++        for cut in 0..bytes.len() {
++            let mut r = Reader::new(&bytes[..cut]);
++            assert!(r.bytes().is_err(), "cut at {cut}");
++        }
++        // Bytes left over.
++        let mut longer = bytes.clone();
++        longer.push(0);
++        let mut r = Reader::new(&longer);
++        r.bytes().unwrap();
++        assert!(r.end().is_err());
++        // A length that says more than there is, up to u32::MAX.
++        for n in [4u32, 1 << 20, MAX_FIELD, MAX_FIELD + 1, u32::MAX] {
++            let mut lying = n.to_le_bytes().to_vec();
++            lying.extend_from_slice(b"abc");
++            assert!(Reader::new(&lying).bytes().is_err(), "length {n}");
++        }
++        // A flag that is neither 0 nor 1.
++        let two = Writer::new().u64(2).unwrap().finish();
++        assert!(Reader::new(&two).bool().is_err());
++    }
++}
+diff --git a/components/profile_store/rules/bounds.rs b/components/profile_store/rules/bounds.rs
+new file mode 100644
+index 000000000..0eca24668
+--- /dev/null
++++ b/components/profile_store/rules/bounds.rs
+@@ -0,0 +1,53 @@
++// Where a field may lie in a record, and how long a record may grow (record.rs). Verus checks this very file: `//@` lines hold the
++// proof, see LucinaNet scripts/verify-shipped.sh (D-011).
++//
++// Proved: a span returned lies inside the record and starts where the field does, a length prefix that says more than is left is
++// refused, as is one above MAX_FIELD, and no sum here overflows. Not proved: the byte reads and copies around these calls (record.rs
++// slices at exactly the returned bounds), or what a field means.
++
++/// A fixed field: 8 bytes, little-endian.
++pub const FIXED: usize = 8;
++/// The length in front of a variable field: 4 bytes, little-endian.
++pub const LEN_PREFIX: usize = 4;
++/// The longest variable field: 1 GiB. An IndexedDB value or a cached response larger than this is refused, not cut.
++pub const MAX_FIELD: u32 = 1073741824;
++/// The longest record: 2 GiB, below redb's own limit on a value.
++pub const MAX_RECORD: usize = 2147483648;
++
++/// Where a fixed field that starts at `at` ends, in a record of `len` bytes.
++pub fn fixed_span(len: usize, at: usize) -> Option<usize> //@ret
++//@ ensures match ret {
++//@     Some(end) => at <= len && end == at + FIXED && end <= len,
++//@     None => at > len || len - at < FIXED,
++//@ },
++{
++    if at > len || len - at < FIXED {
++        None
++    } else {
++        Some(at + FIXED)
++    }
++}
++
++/// Where the bytes of a variable field lie, the field starting at `at` in a record of `len` bytes, with `n` in its length prefix.
++pub fn field_span(len: usize, at: usize, n: u32) -> Option<(usize, usize)> //@ret
++//@ ensures match ret {
++//@     Some((start, end)) => at <= len && start == at + LEN_PREFIX && end == start + n && end <= len && n <= MAX_FIELD,
++//@     None => at > len || len - at < LEN_PREFIX || n > MAX_FIELD || len - at - LEN_PREFIX < n,
++//@ },
++{
++    if at > len || len - at < LEN_PREFIX || n > MAX_FIELD {
++        return None;
++    }
++    let room = len - at - LEN_PREFIX;
++    if room < n as usize {
++        return None;
++    }
++    Some((at + LEN_PREFIX, at + LEN_PREFIX + n as usize))
++}
++
++/// Whether a record of `len` bytes may take `add` more.
++pub fn record_may_grow(len: usize, add: usize) -> bool //@ret
++//@ ensures ret == (len + add <= MAX_RECORD),
++{
++    len <= MAX_RECORD && add <= MAX_RECORD - len
++}
+diff --git a/components/profile_store/rules/evict.rs b/components/profile_store/rules/evict.rs
+new file mode 100644
+index 000000000..2dd450a7d
+--- /dev/null
++++ b/components/profile_store/rules/evict.rs
+@@ -0,0 +1,55 @@
++// Which entries of the HTTP disk cache go when it is over its size (net/disk_cache.rs). Verus checks this very file: `//@` lines hold
++// the proof, see LucinaNet scripts/verify-shipped.sh (D-011).
++//
++// Servo's loop (`delete_until_cache_size`) popped entries while the total was over the limit: with no entries left and a total still
++// over (a size read back from the file that disagreed with the list) it never ended, and `size -= entry.size` could underflow. This
++// one always ends, never underflows, and when the total is the sum of the sizes it drops the fewest oldest entries that make the rest
++// fit. Servo dropped the newest (`pop_back` of a list it appends to), so a full cache threw away what it had just stored; this drops
++// the oldest, as a cache should (Chromium and Firefox evict the least recently used).
++//
++// Not proved: that the sizes are the sizes of the records in the file (disk_cache.rs keeps them together under one lock).
++
++//@ pub open spec fn suffix_sum(s: Seq<u64>, i: int) -> int
++//@     decreases s.len() - i,
++//@ {
++//@     if i < 0 || i >= s.len() { 0 } else { s[i] as int + suffix_sum(s, i + 1) }
++//@ }
++
++//@ proof fn suffix_sum_nonneg(s: Seq<u64>, i: int)
++//@     ensures suffix_sum(s, i) >= 0,
++//@     decreases s.len() - i,
++//@ {
++//@     if i >= 0 && i < s.len() { suffix_sum_nonneg(s, i + 1); }
++//@ }
++
++/// How many of the oldest entries to drop (`sizes` oldest first, their total `total`) so that the rest fits in `max`, and the total
++/// left after dropping them.
++pub fn evict(sizes: &Vec<u64>, total: u64, max: u64) -> (usize, u64) //@ret
++//@ ensures
++//@     ret.0 <= sizes.len(),
++//@     ret.1 <= total,
++//@     total as int == suffix_sum(sizes@, 0) ==> (
++//@         ret.1 as int == suffix_sum(sizes@, ret.0 as int)
++//@         && (ret.1 <= max || ret.0 == sizes.len())
++//@         && forall|j: int| 0 <= j < ret.0 ==> suffix_sum(sizes@, j) > max
++//@     ),
++{
++    let mut dropped: usize = 0;
++    let mut left: u64 = total;
++    while dropped < sizes.len() && left > max
++        //@ invariant
++        //@     dropped <= sizes.len(),
++        //@     left <= total,
++        //@     total as int == suffix_sum(sizes@, 0) ==> (
++        //@         left as int == suffix_sum(sizes@, dropped as int)
++        //@         && forall|j: int| 0 <= j < dropped ==> suffix_sum(sizes@, j) > max
++        //@     ),
++        //@ decreases sizes.len() - dropped,
++    {
++        //@ proof { suffix_sum_nonneg(sizes@, dropped as int + 1); }
++        let size = sizes[dropped];
++        left = if left >= size { left - size } else { 0 };
++        dropped = dropped + 1;
++    }
++    (dropped, left)
++}
+diff --git a/components/profile_store/rules/mod.rs b/components/profile_store/rules/mod.rs
+new file mode 100644
+index 000000000..3216567aa
+--- /dev/null
++++ b/components/profile_store/rules/mod.rs
+@@ -0,0 +1,10 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! What must hold whatever is in a file or a page: Verus checks these files themselves (D-011),
++//! their proof being in `//@` lines; LucinaNet `scripts/verify-shipped.sh` runs it, and
++//! `verification/*/mutants.sh` plants bugs that it must refuse.
++
++pub mod bounds;
++pub mod evict;
+diff --git a/components/storage/Cargo.toml b/components/storage/Cargo.toml
+index 2eb40cfca..966cd7274 100644
+--- a/components/storage/Cargo.toml
++++ b/components/storage/Cargo.toml
+@@ -21,6 +21,7 @@ malloc_size_of = { workspace = true }
+ malloc_size_of_derive = { workspace = true }
+ net_traits = { workspace = true }
+ postcard = { workspace = true }
++profile_store = { workspace = true }
+ profile_traits = { workspace = true }
+ rusqlite = { workspace = true }
+ rustc-hash = { workspace = true }
+-- 
+2.53.0
+

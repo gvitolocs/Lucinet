@@ -1,5 +1,5 @@
 {
-  "meta": {"url": "file://<work-dir>/lucinanet/scroll-bench/m4/long-s1-rust-fast-r1/pages/long.html", "steps": 60, "delta_css_px": 120.000, "scale": 1.000, "device_px": [1740, 1090], "css_px": [1740, 1090], "paced": false, "raster": "rust", "raster_threads": "default", "nominal_ms": 16.7, "step_timeout_ms": 2000, "log": "/dev/stderr"},
+  "meta": {"url": "file:///home/nez/scratch/lucinanet/scroll-bench/m4/long-s1-rust-fast-r1/pages/long.html", "steps": 60, "delta_css_px": 120.000, "scale": 1.000, "device_px": [1740, 1090], "css_px": [1740, 1090], "paced": false, "raster": "rust", "raster_threads": "default", "nominal_ms": 16.7, "step_timeout_ms": 2000, "log": "/dev/stderr"},
   "inputs": 60, "merged_steps": 0,
   "summary": {"frames": 60, "display_lists": 0, "stepped_frames": 60, "window_device_px": 1896600, "tiles_redrawn_pct": 11.634, "colour_dirty_pct": 0.569, "full_paint_frames": 60, "layout_diag": true, "async_evidence": "60 frames followed a step and none reported a reflow at all: the compositor moved the scroll tree alone", "swgl_ms": 621.4, "swgl_window_ms": 4019},
   "stats": {

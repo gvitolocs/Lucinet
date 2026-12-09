@@ -118,9 +118,15 @@ impl Source {
         SourceReader { source: self.clone(), id: s.readers.len() - 1 }
     }
 
+    /// The length of the resource. Script says it again for every response, and for a response that stated no length it says
+    /// the bytes that one fetch delivered (`htmlmediaelement.rs`, `process_response_eof`) — including for a fetch this cache
+    /// cancelled at `EnoughData`, which is a stretch of the file and not its length. The length belongs to the resource: it
+    /// never goes back below one that was stated, nor below a byte the cache already holds.
     pub fn set_size(&self, size: u64) {
         let mut s = self.lock();
-        s.size = (size > 0).then_some(size);
+        let held = s.runs.last_key_value().map_or(0, |(at, run)| *at + run.len() as u64);
+        let known = size.max(s.size.unwrap_or(0)).max(held);
+        s.size = (known > 0).then_some(known);
         drop(s);
         self.0.cv.notify_all();
     }
@@ -185,15 +191,24 @@ impl Source {
         Ok(())
     }
 
-    /// Script has nothing more after `fetch_at` for this fetch: the end of the resource.
+    /// Script has nothing more after `fetch_at` for the fetch it is filling: the end of the resource.
+    ///
+    /// The end of a cancelled fetch is not that, and neither is an end short of the length that is known. `EnoughData` makes
+    /// Servo cancel the download (`htmlmediaelement.rs`, `playback_enough_data`) while its net stack still calls
+    /// `process_response_eof`, which reports that fetch's own byte count as the length and enqueues end-of-stream into
+    /// whichever data source is current then — after a seek, the next fetch's. Both demuxers would then read the file as over
+    /// where a stretch of the download stopped, which is what the sound thread reports as "the sound stopped"; and the end is
+    /// taken as reported only for a resource that cannot be fetched from an offset, since for it nothing restarts the download.
     pub fn end_of_stream(&self) {
         let mut s = self.lock();
-        if s.asked.is_none() {
-            s.ended = true;
-            s.live = false;
-            if s.size.is_none() {
-                s.size = Some(s.fetch_at);
-            }
+        let more_comes = s.seekable && (!s.live || s.size.is_some_and(|size| s.fetch_at < size));
+        if s.asked.is_some() || more_comes {
+            return;
+        }
+        s.ended = true;
+        s.live = false;
+        if s.size.is_none() {
+            s.size = Some(s.fetch_at);
         }
         drop(s);
         self.0.cv.notify_all();
@@ -224,6 +239,11 @@ impl Source {
     pub fn close(&self) {
         self.lock().closed = true;
         self.0.cv.notify_all();
+    }
+
+    /// Whether [`Source::close`] happened: these bytes are no longer the media's origin, whatever a reader says about them.
+    pub fn closed(&self) -> bool {
+        self.lock().closed
     }
 
     /// The byte ranges held, for `buffered()`.
@@ -591,5 +611,186 @@ mod tests {
         }
         assert!(s.lock().cached <= MAX_CACHED);
         assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_shorter_length_from_a_later_response_does_not_cut_the_resource() {
+        let (s, rx) = source();
+        s.set_size(1 << 20);
+        let mut r = s.reader();
+        s.push(&[1u8; 512 << 10]).unwrap();
+        // What Servo says for a response that stated no length: the bytes that one fetch delivered, cancel it or not.
+        s.set_size(100 << 10);
+        assert_eq!(s.size(), Some(1 << 20), "a length once stated belongs to the resource, not to a stretch of it");
+        let mut b = [0u8; 4];
+        r.seek(SeekFrom::Start(120 << 10)).unwrap();
+        r.read_exact(&mut b).unwrap();
+        assert!(b.iter().all(|x| *x == 1), "what is held past the shorter length still reads");
+        let (tx, done) = mpsc::channel();
+        let s2 = s.clone();
+        let t = std::thread::spawn(move || {
+            let mut r = s2.reader();
+            r.seek(SeekFrom::Start(600 << 10)).unwrap();
+            let n = r.read(&mut [0u8; 1]);
+            let _ = tx.send(n);
+        });
+        assert!(done.recv_timeout(Duration::from_millis(300)).is_err(), "a reader past the shorter length waits for its bytes");
+        s.push(&[2u8; 90 << 10]).unwrap();
+        assert_eq!(done.recv_timeout(Duration::from_secs(2)).unwrap().unwrap(), 1);
+        t.join().unwrap();
+        assert!(rx.try_recv().is_err(), "nothing asked of script");
+    }
+
+    #[test]
+    fn the_end_of_a_cancelled_fetch_is_not_the_end_of_the_resource() {
+        let (s, rx) = source();
+        let mut r = s.reader();
+        let chunk = vec![0u8; 1 << 20];
+        let mut pushed = 0u64;
+        while s.push(&chunk).is_ok() {
+            pushed += chunk.len() as u64;
+        }
+        assert_eq!(pushed, flow::HIGH);
+        assert_eq!(rx.try_recv().unwrap(), Ask::EnoughData);
+        // On that Servo cancels the download (`htmlmediaelement.rs`, `playback_enough_data`), and its net stack still
+        // reports the end. This cache has 12 MiB of the file and no length: the fetch's end says nothing about the resource.
+        s.end_of_stream();
+        assert!(!s.lock().ended, "the cancelled fetch's end is not the resource's");
+        assert_eq!(s.size(), None, "a cancelled fetch delivered a stretch, not a length");
+        // Draining the cache on to its end asks for the next fetch from where the old one stopped, as before.
+        let mut v = vec![0u8; 1 << 20];
+        while !matches!(rx.try_recv(), Ok(Ask::FetchFrom(x)) if x == flow::HIGH) {
+            r.read_exact(&mut v).expect("the sound is cut short by a cancelled fetch");
+        }
+        s.fetch_started(flow::HIGH, true);
+        assert_eq!(rx.recv().unwrap(), Ask::NeedData);
+        s.push(&[7u8; 1 << 20]).unwrap();
+        r.seek(SeekFrom::Start(flow::HIGH)).unwrap();
+        let mut one = [0u8; 1];
+        r.read_exact(&mut one).unwrap();
+        assert_eq!(one[0], 7, "the next fetch brings what the cancelled one stopped at");
+    }
+
+    /// The chain behind `lucinanet_media::sound: the sound stopped: the file is damaged: malformed stream: isomp4: no atom
+    /// pending read` (LOG-ISSUES #33): the byte count of a cancelled fetch, taken for the length of the file, cuts the sound's
+    /// read of it short, and the seek that follows lands where the demuxer has no atom left to read.
+    #[test]
+    fn a_short_fetch_does_not_stop_the_sound_of_an_mp4() {
+        use std::io::{BufReader, Cursor};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let file = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media/h264-aac.mp4")).unwrap();
+        let total = file.len() as u64;
+        let cut = total * 45 / 100;
+
+        // What the same decoder gives over the whole file at once: what the sound thread owes the mixer.
+        let mut reference = lucina_audio_decode::Decoder::from_reader(BufReader::with_capacity(64 << 10, Cursor::new(file.clone())))
+            .unwrap();
+        let mut want = (0usize, 0usize);
+        let mut out = Vec::new();
+        loop {
+            out.clear();
+            match reference.next_block(&mut out) {
+                Ok(true) => {
+                    want.0 += 1;
+                    want.1 += out.len();
+                },
+                Ok(false) => break,
+                Err(e) => panic!("the whole file does not decode: {e}"),
+            }
+        }
+        assert!(want.0 > 10, "the clip has sound to lose");
+
+        let (s, _rx) = source();
+        s.set_size(total);
+        s.push(&file[..cut as usize]).unwrap();
+        // The download stops here. This is what Servo reports for the fetch it cancelled: its own byte count, then its end.
+        s.set_size(cut);
+        s.end_of_stream();
+        assert_eq!(s.size(), Some(total), "the stretch of a fetch is not the length of the file");
+
+        // The sound thread, as `sound::spawn` is: it reads the same bytes the picture's demuxer reads.
+        let ready = Arc::new(AtomicBool::new(false));
+        let (tx, done) = mpsc::channel();
+        let for_sound = s.clone();
+        let finished = ready.clone();
+        let sound = std::thread::spawn(move || {
+            let mut dec = match lucina_audio_decode::Decoder::from_reader(BufReader::with_capacity(64 << 10, for_sound.reader())) {
+                Ok(d) => d,
+                Err(e) => {
+                    finished.store(true, Ordering::Release);
+                    let _ = tx.send((0, 0, Some(format!("no sound: {e}")), Err(String::from("no decoder"))));
+                    return;
+                },
+            };
+            let duration = dec.duration_ms();
+            let mut out = Vec::new();
+            let mut got = (0usize, 0usize);
+            let mut stopped = None;
+            loop {
+                out.clear();
+                match dec.next_block(&mut out) {
+                    Ok(true) => {
+                        got.0 += 1;
+                        got.1 += out.len();
+                    },
+                    Ok(false) => break,
+                    Err(e) => {
+                        stopped = Some(e.to_string());
+                        break;
+                    },
+                }
+            }
+            // And a seek to the middle, which is what every `play()` after a stop and every seek does.
+            let ms = duration.unwrap_or(2000) / 2;
+            let after = match dec.seek_ms(ms) {
+                Err(e) => Err(e.to_string()),
+                Ok(landed) => match dec.next_block(&mut out) {
+                    Ok(true) if landed <= ms => Ok(()),
+                    Ok(true) => Err(format!("a coarse seek to {ms} ms landed at {landed}")),
+                    Ok(false) => Err(format!("nothing to play after a seek to {ms} ms")),
+                    Err(e) => Err(e.to_string()),
+                },
+            };
+            finished.store(true, Ordering::Release);
+            let _ = tx.send((got.0, got.1, stopped, after));
+        });
+
+        // The next fetch, from where the cache says the download is, once the sound waits for bytes: as the range request is
+        // what answers the player's `NeedData` after a backoff.
+        let mut resumed = false;
+        for _ in 0..400 {
+            let state = s.lock();
+            let (asked, from, parked) = (state.asked, state.fetch_at, state.readers.iter().any(|r| r.active && r.waiting));
+            drop(state);
+            if let Some(at) = asked {
+                s.fetch_started(at, true);
+                continue;
+            }
+            if parked && from < total {
+                resumed = s.push(&file[from as usize..]).is_ok();
+                if resumed {
+                    break;
+                }
+            }
+            if ready.load(Ordering::Acquire) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let (blocks, bytes, stopped, after) = done.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| {
+            s.close();
+            panic!("the sound never got its bytes (resumed: {resumed})");
+        });
+        sound.join().unwrap();
+        if let Some(e) = stopped {
+            panic!("the sound stopped: {e}");
+        }
+        assert_eq!((blocks, bytes), want, "all of a file whose download stopped once");
+        if let Err(e) = after {
+            panic!("the sound past the made-up end: {e}");
+        }
+        assert!(resumed, "the next fetch is asked for, so the file can go on");
     }
 }

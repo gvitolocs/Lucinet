@@ -1,0 +1,179 @@
+lucinanet: engine up in 11 ms, rss 38184 KiB
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-target 1159x72 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 13 borders 0
+wr-target took 0.6 ms
+wr-phases cache 0.3 tiles 17 60.8 ms 5182 kpx, alpha 1.1, color 0.7 ms 83 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1,1 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1,1 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1,1 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1,1 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1,1 scale 1.00
+wr-target 116x20 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 5 borders 0
+wr-target took 0.0 ms
+wr-target 583x56 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 8 borders 0
+wr-target took 0.5 ms
+wr-phases cache 0.0 tiles 3 1.6 ms 565 kpx, alpha 0.0, color 0.6 ms 34 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,136 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1284,100 scale 1.00
+wr-surface Filter::ColorMatrix task 10x10 clipped 10x10 at 1423,105 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1416,136 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 214,21 scale 1.00
+wr-surface Filter::Opacity task 18x18 clipped 18x18 at 497,24 scale 1.00
+wr-surface Filter::ColorMatrix task 18x18 clipped 18x18 at 497,24 scale 1.00
+wr-target 18x18 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1175x130 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 11 borders 0
+wr-target took 0.5 ms
+wr-phases cache 0.0 tiles 12 7.9 ms 3971 kpx, alpha 0.0, color 0.7 ms 153 kpx, composite 0.0 ms
+render: complete true in 1191 ms, rss 241768 KiB
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-target 362x22 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 10 borders 0
+wr-target took 0.1 ms
+wr-phases cache 0.0 tiles 4 0.8 ms 247 kpx, alpha 0.0, color 0.1 ms 7 kpx, composite 0.0 ms
+render: down to frame 292892 us
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,137 scale 1.00
+wr-target 452x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.1 ms
+wr-phases cache 0.0 tiles 2 0.9 ms 834 kpx, alpha 0.0, color 0.1 ms 9 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.6 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.9 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 1.7 ms
+wr-phases cache 0.0 tiles 1 2.6 ms 375 kpx, alpha 0.0, color 1.7 ms 0 kpx, composite 0.0 ms
+render: down to frame 15249 us
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-surface Filter::Opacity task 2x2 clipped 2x2 at 1393,-123 scale 1.00
+swgl-prof window 2089 ms, swgl 127.9 ms
+swgl-prof Composite                                        blend   1 calls    230 inst     230 px   92760992 ms    29.91
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls     26 inst    6221 px     393645 ms    29.11
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls     85 inst     221 px   10891187 ms    28.23
+swgl-prof Composite                                        blend   0 calls    204 inst     204 px   54944734 ms    21.32
+swgl-prof Clear                                            blend   0 calls    115 inst     115 px          0 ms     7.40
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      8 inst      17 px    3236432 ms     5.48
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls     26 inst    2017 px     129469 ms     2.84
+swgl-prof TexSubImage2D                                    blend   0 calls    499 inst     499 px     191231 ms     1.62
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls     30 inst     268 px      23798 ms     0.83
+swgl-prof ps_quad_gradient                                 blend   2 calls      6 inst       6 px      24576 ms     0.43
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls      9 inst      58 px      84770 ms     0.41
+swgl-prof brush_blend_ALPHA_PASS                           blend   2 calls     12 inst      20 px       6344 ms     0.19
+swgl-prof cs_border_solid                                  blend   2 calls      2 inst      49 px        844 ms     0.07
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls      2 inst       2 px      29640 ms     0.04
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls      1 inst       1 px        324 ms     0.02
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls      2 inst       4 px         16 ms     0.01
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   6 calls      1 inst       2 px          8 ms     0.01
+wr-target 44x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.7 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+render: down to frame 405076 us
+wr-target 50x23 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 4 7.0 ms 1476 kpx, alpha 0.0, color 0.1 ms 1 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: down to frame 7992 us
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: down to frame 410001 us
+wr-phases cache 0.0 tiles 4 2.3 ms 1487 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-surface Filter::ColorMatrix task 12x12 clipped 12x12 at 5,5 scale 1.00
+wr-target 202x23 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 3 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 13 14.5 ms 4550 kpx, alpha 0.0, color 0.1 ms 4 kpx, composite 0.0 ms
+render: down to frame 13312 us
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 4 10.4 ms 1494 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: up to frame 422067 us
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: up to frame 5284 us
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: up to frame 424746 us
+wr-target 90x20 at 0,0: batches 0 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 2 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 4 5.9 ms 1489 kpx, alpha 0.0, color 0.1 ms 1 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: up to frame 1235 us
+swgl-prof window 2001 ms, swgl 171.6 ms
+swgl-prof Composite                                        blend   1 calls    818 inst     818 px  307515840 ms    84.59
+swgl-prof Composite                                        blend   0 calls    638 inst     638 px  147096674 ms    46.13
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls     20 inst   10150 px     658488 ms    24.13
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls     13 inst      27 px    9416828 ms    12.84
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls     26 inst      50 px    4107873 ms     2.09
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls      6 inst     704 px      44278 ms     0.66
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls     13 inst     137 px       9400 ms     0.42
+swgl-prof Clear                                            blend   0 calls     89 inst      89 px          0 ms     0.40
+swgl-prof TexSubImage2D                                    blend   0 calls    123 inst     123 px      99118 ms     0.28
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls      4 inst       7 px       5918 ms     0.04
+swgl-prof cs_border_solid                                  blend   2 calls      3 inst      25 px        128 ms     0.03
+swgl-prof brush_blend_ALPHA_PASS                           blend   2 calls      2 inst       5 px        976 ms     0.03
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls      1 inst       1 px          0 ms     0.00
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+wr-phases cache 0.0 tiles 0 0.0 ms 0 kpx, alpha 0.0, color 0.0 ms 0 kpx, composite 0.0 ms
+render: up to frame 415664 us
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 214,-264 scale 1.00
+wr-surface Filter::Opacity task 18x18 clipped 18x18 at 497,-261 scale 1.00
+wr-surface Filter::ColorMatrix task 18x18 clipped 18x18 at 497,-261 scale 1.00
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 18x18 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 0 borders 0
+wr-target took 0.0 ms
+wr-target 1375x90 at 0,0: batches 2 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 9 borders 0
+wr-target took 0.2 ms
+wr-phases cache 0.0 tiles 4 4.2 ms 1799 kpx, alpha 0.0, color 0.3 ms 124 kpx, composite 0.0 ms
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.6 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.7 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.7 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.6 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.8 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+wr-surface Filter::ColorMatrix task 20x20 clipped 20x20 at 1384,-148 scale 1.00
+wr-target 36x20 at 0,0: batches 1 vblur 0 hblur 0 scale 0 svg 0 blits 0 prims 1 borders 0
+wr-target took 0.0 ms
+wr-phases cache 0.0 tiles 1 0.6 ms 375 kpx, alpha 0.0, color 0.1 ms 0 kpx, composite 0.0 ms
+render: up to frame 5383 us

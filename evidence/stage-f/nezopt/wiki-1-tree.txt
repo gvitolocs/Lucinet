@@ -1,0 +1,1293 @@
+lucinanet  [version 3a5ea9a1b424, 1293 nodes, cut to the limits]
+  root_web_area 0000000000000003  actions: click, scroll_into_view
+    link 000000000000004f "Jump to content" -> https://en.wikipedia.org/wiki/Main_Page#bodyContent  actions: click, focus, blur, scroll_into_view
+      text_run 000000000000005a = "Jump to content"
+    banner 000000000000005c
+      navigation 0000000000000064 "Site"  actions: scroll_into_view
+        generic_container 0000000000000069 "Main menu"  actions: scroll_into_view
+          button 000000000000006c "Main menu" unchecked  actions: click, focus, blur, scroll_into_view
+          generic_container 0000000000000070  actions: click, scroll_into_view
+            text_run 000000000000008c = "Main menu"
+            button 0000000000000088 "Move Main menu to sidebar"  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000008d = "move to sidebar"
+            list 0000000000000096
+              list_item 0000000000000099
+                link 00000000000000a0 "Main page" -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000a2 = "Main page"
+              list_item 000000000000009a
+                link 00000000000000a3 "Contents" -> https://en.wikipedia.org/wiki/Wikipedia:Contents  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000a5 = "Contents"
+              list_item 000000000000009b
+                link 00000000000000a6 "Current events" -> https://en.wikipedia.org/wiki/Portal:Current_events  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000a8 = "Current events"
+              list_item 000000000000009c
+                link 00000000000000a9 "Random article" -> https://en.wikipedia.org/wiki/Special:Random  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000ab = "Random article"
+              list_item 000000000000009d
+                link 00000000000000ac "About Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:About  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000ae = "About Wikipedia"
+              list_item 000000000000009e
+                link 00000000000000af "Contact us" -> https://en.wikipedia.org/wiki/Wikipedia:Contact_us  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000b1 = "Contact us"
+            text_run 00000000000000b7 = "\n\t\tContribute\n\t"
+            list 00000000000000b9
+              list_item 00000000000000bc
+                link 00000000000000c3 "Help" -> https://en.wikipedia.org/wiki/Help:Contents  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000c5 = "Help"
+              list_item 00000000000000bd
+                link 00000000000000c6 "Learn to edit" -> https://en.wikipedia.org/wiki/Help:Introduction  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000c8 = "Learn to edit"
+              list_item 00000000000000be
+                link 00000000000000c9 "Community portal" -> https://en.wikipedia.org/wiki/Wikipedia:Community_portal  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000cb = "Community portal"
+              list_item 00000000000000bf
+                link 00000000000000cc "Recent changes" -> https://en.wikipedia.org/wiki/Special:RecentChanges  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000ce = "Recent changes"
+              list_item 00000000000000c0
+                link 00000000000000cf "Upload file" -> https://en.wikipedia.org/wiki/Wikipedia:File_upload_wizard  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000d1 = "Upload file"
+              list_item 00000000000000c1
+                link 00000000000000d2 "Special pages" -> https://en.wikipedia.org/wiki/Special:SpecialPages  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000000d4 = "Special pages"
+      link 0000000000000066 -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+        image 00000000000000db "Wikipedia"  actions: scroll_into_view
+        image 00000000000000dd "The Free Encyclopedia"  actions: scroll_into_view
+      search 00000000000000e0
+        form 00000000000000f2
+          search_input 00000000000000ff "Search Wikipedia" = "" hint "Search Wikipedia"  actions: click, focus, blur, set_value, scroll_into_view
+          button 00000000000000f7 "Search"  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000103 = "Search"
+      navigation 00000000000000e2 "Personal tools"  actions: scroll_into_view
+        list 0000000000000141
+          list_item 0000000000000144
+            link 000000000000014a "Donate" -> https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000014d = "Donate"
+          list_item 0000000000000146
+            link 000000000000014e "Create account" -> https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Main+Page  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000151 = "Create account"
+          list_item 0000000000000148
+            link 0000000000000152 "Log in" -> https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Main+Page  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000155 = "Log in"
+    main 00000000000001a2
+      navigation 00000000000001bf "Namespaces"  actions: scroll_into_view
+        list 00000000000001ca
+          list_item 00000000000001cd
+            link 00000000000001d1 "Main Page" -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000001d4 = "Main Page"
+          list_item 00000000000001cf
+            link 00000000000001d5 "Talk" -> https://en.wikipedia.org/wiki/Talk:Main_Page  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000001d8 = "Talk"
+      navigation 00000000000001ef "Views"  actions: scroll_into_view
+        list 00000000000001fa
+          list_item 00000000000001fd
+            link 0000000000000205 "Read" -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000208 = "Read"
+          list_item 00000000000001ff
+            link 0000000000000209 "View source" -> https://en.wikipedia.org/w/index.php?title=Main_Page&action=edit  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000020c = "View source"
+          list_item 0000000000000201
+            link 000000000000020d "View history" -> https://en.wikipedia.org/w/index.php?title=Main_Page&action=history  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000210 = "View history"
+          list_item 0000000000000203  actions: click, scroll_into_view
+            link 0000000000000211 "Save" -> https://en.wikipedia.org/wiki/Main_Page#  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000217 = "Save"
+      navigation 00000000000001f1 "Page tools"  actions: scroll_into_view
+        button 000000000000021c "Tools" unchecked  actions: click, focus, blur, scroll_into_view
+        generic_container 0000000000000220  actions: click, scroll_into_view
+          text_run 0000000000000240 = "Tools"
+          button 000000000000023c "Move Tools to sidebar"  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000241 = "move to sidebar"
+          text_run 0000000000000272 = "\n\t\tGeneral\n\t"
+          list 0000000000000274
+            list_item 0000000000000277
+              link 0000000000000280 "What links here" -> https://en.wikipedia.org/wiki/Special:WhatLinksHere/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000000282 = "What links here"
+            list_item 0000000000000278
+              link 0000000000000283 "Related changes" -> https://en.wikipedia.org/wiki/Special:RecentChangesLinked/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000000285 = "Related changes"
+            list_item 000000000000027a
+              link 0000000000000289 "Permanent link" -> https://en.wikipedia.org/w/index.php?title=Main_Page&oldid=1383522990  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000028b = "Permanent link"
+            list_item 000000000000027b
+              link 000000000000028c "Page information" -> https://en.wikipedia.org/w/index.php?title=Main_Page&action=info  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000028e = "Page information"
+            list_item 000000000000027d
+              link 0000000000000292 "Get shortened URL" -> https://en.wikipedia.org/w/index.php?title=Special:UrlShortener&url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FMain_Page  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000000294 = "Get shortened URL"
+            list_item 000000000000027e
+              link 0000000000000295 "Switch to legacy parser" -> https://en.wikipedia.org/w/index.php?title=Main_Page&useparsoid=0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000000297 = "Switch to legacy parser"
+            list_item 0000000000001010  actions: click, scroll_into_view
+              link 0000000000001011 "Edit interlanguage links" -> https://www.wikidata.org/wiki/Special:EntityPage/Q5296#sitelinks-wikipedia  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001013 = "Edit interlanguage links"
+          text_run 000000000000029d = "\n\t\tPrint/export\n\t"
+          list 000000000000029f
+            list_item 00000000000002a2
+              link 00000000000002a5 "Download as PDF" -> https://en.wikipedia.org/w/index.php?title=Special:DownloadAsPdf&page=Main_Page&action=show-download-screen  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002a7 = "Download as PDF"
+            list_item 00000000000002a3
+              link 00000000000002a8 "Printable version" -> javascript:print();  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002aa = "Printable version"
+          text_run 00000000000002b0 = "\n\t\tIn other projects\n\t"
+          list 00000000000002b2
+            list_item 00000000000002b5
+              link 00000000000002c9 "Abstract Wikipedia" -> https://abstract.wikipedia.org/wiki/Abstract_Wikipedia:Main_page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002cb = "Abstract Wikipedia"
+            list_item 00000000000002b6
+              link 00000000000002cc "Wikimedia Commons" -> https://commons.wikimedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002ce = "Wikimedia Commons"
+            list_item 00000000000002b7
+              link 00000000000002cf "Wikimedia Foundation" -> https://foundation.wikimedia.org/wiki/Home  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002d1 = "Wikimedia Foundation"
+            list_item 00000000000002b8
+              link 00000000000002d2 "MediaWiki" -> https://www.mediawiki.org/wiki/MediaWiki  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002d4 = "MediaWiki"
+            list_item 00000000000002b9
+              link 00000000000002d5 "Meta-Wiki" -> https://meta.wikimedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002d7 = "Meta-Wiki"
+            list_item 00000000000002ba
+              link 00000000000002d8 "Wikimedia Outreach" -> https://outreach.wikimedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002da = "Wikimedia Outreach"
+            list_item 00000000000002bb
+              link 00000000000002db "Multilingual Wikisource" -> https://wikisource.org/wiki/Wikisource:Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002dd = "Multilingual Wikisource"
+            list_item 00000000000002bc
+              link 00000000000002de "Wikispecies" -> https://species.wikimedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002e0 = "Wikispecies"
+            list_item 00000000000002bd
+              link 00000000000002e1 "Wikibooks" -> https://en.wikibooks.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002e3 = "Wikibooks"
+            list_item 00000000000002be
+              link 00000000000002e4 "Wikidata" -> https://www.wikidata.org/wiki/Wikidata:Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002e6 = "Wikidata"
+            list_item 00000000000002bf
+              link 00000000000002e7 "Wikifunctions" -> https://www.wikifunctions.org/wiki/Wikifunctions:Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002e9 = "Wikifunctions"
+            list_item 00000000000002c0  actions: scroll_into_view
+              link 00000000000002ea "Wikimania" -> https://wikimania.wikimedia.org/wiki/Wikimania  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002ec = "Wikimania"
+            list_item 00000000000002c1
+              link 00000000000002ed "Wikinews" -> https://en.wikinews.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002ef = "Wikinews"
+            list_item 00000000000002c2
+              link 00000000000002f0 "Wikiquote" -> https://en.wikiquote.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002f2 = "Wikiquote"
+            list_item 00000000000002c3
+              link 00000000000002f3 "Wikisource" -> https://en.wikisource.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002f5 = "Wikisource"
+            list_item 00000000000002c4
+              link 00000000000002f6 "Wikiversity" -> https://en.wikiversity.org/wiki/Wikiversity:Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002f8 = "Wikiversity"
+            list_item 00000000000002c5
+              link 00000000000002f9 "Wikivoyage" -> https://en.wikivoyage.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002fb = "Wikivoyage"
+            list_item 00000000000002c6
+              link 00000000000002fc "Wiktionary" -> https://en.wiktionary.org/wiki/Wiktionary:Main_Page  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000002fe = "Wiktionary"
+            list_item 00000000000002c7
+              link 00000000000002ff "Wikidata item" -> https://www.wikidata.org/wiki/Special:EntityPage/Q5296  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000000301 = "Wikidata item"
+      navigation 0000000000000308 "Appearance"  actions: scroll_into_view
+        text_run 000000000000031e = "Appearance"
+        button 000000000000031c "Hide Appearance"  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000000320 = "hide"
+        text_run 000000000000101f = "Text"
+        list 0000000000001020
+          list_item 0000000000001022
+            form 0000000000001024
+              radio_button 0000000000001028 "Small" unchecked  actions: click, focus, blur, scroll_into_view
+              label 000000000000102a "Small"  actions: click, scroll_into_view
+                text_run 000000000000102d = "Small"
+              radio_button 000000000000102e "Standard" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001030 "Standard"  actions: click, scroll_into_view
+                text_run 0000000000001033 = "Standard"
+              radio_button 0000000000001034 "Large" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001036 "Large"  actions: click, scroll_into_view
+                text_run 0000000000001039 = "Large"
+        text_run 000000000000103d = "Width"
+        list 000000000000103e
+          list_item 0000000000001040
+            form 0000000000001042
+              radio_button 0000000000001045 "Standard" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001047 "Standard"  actions: click, scroll_into_view
+                text_run 000000000000104a = "Standard"
+              radio_button 000000000000104b "Wide" unchecked  actions: click, focus, blur, scroll_into_view
+              label 000000000000104d "Wide"  actions: click, scroll_into_view
+                text_run 0000000000001050 = "Wide"
+        text_run 0000000000001054 = "Color "
+        list 0000000000001057
+          list_item 0000000000001059
+            form 000000000000105b
+              radio_button 0000000000001060 "Automatic" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001062 "Automatic"  actions: click, scroll_into_view
+                text_run 0000000000001065 = "Automatic"
+              radio_button 0000000000001066 "Light" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001068 "Light"  actions: click, scroll_into_view
+                text_run 000000000000106b = "Light"
+              radio_button 000000000000106c "Dark" unchecked  actions: click, focus, blur, scroll_into_view
+              label 000000000000106e "Dark"  actions: click, scroll_into_view
+                text_run 0000000000001071 = "Dark"
+      generic_container 00000000000001ab "Main Page"  actions: scroll_into_view
+        heading 000000000000035c "Welcome to Wikipedia" level 1  actions: scroll_into_view
+          text_run 000000000000035e = "Welcome to "
+          link 000000000000035f "Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000360 = "Wikipedia"
+        text_run 000000000000035d = ","
+        text_run 0000000000000361 = "the "
+        link 0000000000000362 "free" -> https://en.wikipedia.org/wiki/Free_content  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000000366 = "free"
+        text_run 0000000000000363 = " encyclopedia that "
+        link 0000000000000364 "anyone can edit" -> https://en.wikipedia.org/wiki/Help:Introduction_to_Wikipedia  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000000367 = "anyone can edit"
+        text_run 0000000000000365 = "."
+        list 0000000000000368
+          list_item 0000000000000369
+            link 000000000000036c "267,006" -> https://en.wikipedia.org/wiki/Special:Statistics  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000036f = "267,006"
+            text_run 000000000000036d = " active editors"
+          list_item 000000000000036b
+            link 0000000000000370 "7,259,225" -> https://en.wikipedia.org/wiki/Special:Statistics  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000374 = "7,259,225"
+            text_run 0000000000000371 = " articles in "
+            link 0000000000000372 "English" -> https://en.wikipedia.org/wiki/English_language  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000375 = "English"
+        heading 000000000000037c "From today's featured article" level 2  actions: scroll_into_view
+          text_run 0000000000000385 = "From today's featured article"
+        link 0000000000000392 "Exterior of Eunos MRT station" -> https://en.wikipedia.org/wiki/File:EW7_Eunos_MRT_Station_exterior_202412.jpg  actions: click, focus, blur, scroll_into_view
+          image 0000000000000393 "Exterior of Eunos MRT station"  actions: scroll_into_view
+        text_run 0000000000000394 = "Exterior of Eunos MRT station"
+        paragraph 0000000000000388
+          link 00000000000003bb "Eunos MRT station" -> https://en.wikipedia.org/wiki/Eunos_MRT_station  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003bc = "Eunos MRT station"
+          text_run 0000000000000397 = " is a "
+          link 0000000000000398 "Mass Rapid Transit" -> https://en.wikipedia.org/wiki/Mass_Rapid_Transit_(Singapore)  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003bd = "Mass Rapid Transit"
+          text_run 0000000000000399 = " (MRT) station on the "
+          link 000000000000039a "East–West Line" -> https://en.wikipedia.org/wiki/East%E2%80%93West_Line_(Singapore)  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003be = "East–West Line"
+          text_run 000000000000039b = " (EWL) in "
+          link 000000000000039c "Geylang" -> https://en.wikipedia.org/wiki/Geylang  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003bf = "Geylang"
+          text_run 000000000000039d = ", Singapore. Operated by "
+          link 000000000000039e "SMRT Trains" -> https://en.wikipedia.org/wiki/SMRT_Trains  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c0 = "SMRT Trains"
+          text_run 000000000000039f = ", the station is connected to the "
+          link 00000000000003a0 "Eunos Bus Interchange" -> https://en.wikipedia.org/wiki/Eunos_Bus_Interchange  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c1 = "Eunos Bus Interchange"
+          text_run 00000000000003a1 = " and provides access to nearby landmarks such as the "
+          link 00000000000003a2 "Masjid Darul Aman" -> https://en.wikipedia.org/wiki/Masjid_Darul_Aman  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c2 = "Masjid Darul Aman"
+          text_run 00000000000003a3 = " and the Mangala Vihara Buddhist Temple. Eunos appeared in plans for the "
+          link 00000000000003a4 "initial MRT system" -> https://en.wikipedia.org/wiki/History_of_the_Mass_Rapid_Transit_(Singapore)#Construction_of_backbone_network  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c3 = "initial MRT system"
+          text_run 00000000000003a5 = " in May"
+          text_run 00000000000003a7 = "1982, and construction of the station began in January 1986 under a "
+          link 00000000000003a8 "joint venture" -> https://en.wikipedia.org/wiki/Joint_venture  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c5 = "joint venture"
+          text_run 00000000000003a9 = " between Oh Teck Thye and Okumura Corporation. Oh Teck Thye was placed under "
+          link 00000000000003aa "receivership" -> https://en.wikipedia.org/wiki/Receivership  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c6 = "receivership"
+          text_run 00000000000003ab = " in December"
+          text_run 00000000000003ad = "1986, terminating the joint venture, with Okumura continuing the project alone. Eunos, along with nine other stations from "
+          link 00000000000003ae "Marina Bay" -> https://en.wikipedia.org/wiki/Marina_Bay_MRT_station  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c8 = "Marina Bay"
+          text_run 00000000000003af = " to "
+          link 00000000000003b0 "Tanah Merah" -> https://en.wikipedia.org/wiki/Tanah_Merah_MRT_station  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003c9 = "Tanah Merah"
+          text_run 00000000000003b1 = ", opened on 4"
+          text_run 00000000000003b3 = "November 1989. "
+          link 00000000000003b4 "Platform screen doors" -> https://en.wikipedia.org/wiki/Platform_screen_doors  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003cb = "Platform screen doors"
+          text_run 00000000000003b5 = " were installed at Eunos in 2011. Unlike adjacent EWL elevated stations, which have domed roofs, Eunos has a traditional "
+          link 00000000000003b6 "Malay roof" -> https://en.wikipedia.org/wiki/Malay_house#Roof  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003cc = "Malay roof"
+          text_run 00000000000003b7 = ". The station also has two murals as part of SMRT's heritage-themed "
+          text_run 00000000000003cd = "Comic Connect"
+          text_run 00000000000003b9 = " public art display. "
+          text_run 00000000000003ce = "("
+          link 00000000000003d1 "Full\u{a0}article..." -> https://en.wikipedia.org/wiki/Eunos_MRT_station  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000003d2 = "Full"
+            text_run 00000000000003d4 = "article..."
+          text_run 00000000000003d0 = ")"
+        text_run 00000000000003d7 = "\nRecently featured: "
+        list 00000000000003dd
+          list_item 00000000000003df
+            link 00000000000003e4 "Ich geh und suche mit Verlangen, BWV\u{a0}49" -> https://en.wikipedia.org/wiki/Ich_geh_und_suche_mit_Verlangen,_BWV_49  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000003e9 = "Ich geh und suche mit Verlangen"
+              text_run 00000000000003e6 = ", BWV"
+              text_run 00000000000003e8 = "49"
+          list_item 00000000000003e1
+            link 00000000000003eb "Sovetsky Soyuz-class battleship" -> https://en.wikipedia.org/wiki/Sovetsky_Soyuz-class_battleship  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000003ee = "Sovetsky Soyuz"
+              text_run 00000000000003ed = "-class battleship"
+          list_item 00000000000003e3
+            link 00000000000003f0 "Europejara" -> https://en.wikipedia.org/wiki/Europejara  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000003f1 = "Europejara"
+        list 00000000000003f4
+          list_item 00000000000003f6
+            link 00000000000003fe "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Today's_featured_article/November_2026  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000003ff = "Archive"
+          list_item 00000000000003f8
+            link 0000000000000401 "By email" -> https://lists.wikimedia.org/postorius/lists/daily-article-l.lists.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000402 = "By email"
+          list_item 00000000000003fa
+            link 0000000000000404 "More featured articles" -> https://en.wikipedia.org/wiki/Wikipedia:Featured_articles_(linked_from_TFAfooter)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000405 = "More featured articles"
+          list_item 00000000000003fc
+            link 0000000000000407 "About" -> https://en.wikipedia.org/wiki/Wikipedia:About_Today's_featured_article  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000408 = "About"
+        heading 0000000000000380 "Did you know\u{a0}..." level 2  actions: scroll_into_view
+          text_run 0000000000000409 = "Did you know"
+          text_run 000000000000040b = "..."
+        link 0000000000000418 "Artist's conception of Pioneer 10" -> https://en.wikipedia.org/wiki/File:An_artist's_impression_of_a_Pioneer_spacecraft_on_its_way_to_interstellar_space.jpg  actions: click, focus, blur, scroll_into_view
+          image 0000000000000419 "Artist's conception of Pioneer 10"  actions: scroll_into_view
+        text_run 000000000000041a = "Artist's conception of "
+        text_run 000000000000041c = "Pioneer 10"
+        list 000000000000040f
+          list_item 000000000000041d
+            text_run 000000000000042e = "... that the "
+            link 000000000000042f "radioisotope thermoelectric generators" -> https://en.wikipedia.org/wiki/Radioisotope_thermoelectric_generator  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000435 = "radioisotope thermoelectric generators"
+            text_run 0000000000000430 = " on the "
+            link 0000000000000437 "Pioneer 10" -> https://en.wikipedia.org/wiki/Pioneer_10  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000438 = "Pioneer 10"
+            text_run 0000000000000439 = "(conception pictured)"
+            text_run 0000000000000434 = " spacecraft were designed to last for at least two years, but continued operating for over thirty?"
+          list_item 000000000000041f
+            text_run 000000000000043a = "... that a \"Gong Show\" tryout led to football running back "
+            link 000000000000043d "Vince Thompson" -> https://en.wikipedia.org/wiki/Vince_Thompson  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000043e = "Vince Thompson"
+            text_run 000000000000043c = " becoming an NFL leader?"
+          list_item 0000000000000421
+            text_run 000000000000043f = "... that, after literary agents described "
+            link 0000000000000445 "Your Name Here" -> https://en.wikipedia.org/wiki/Your_Name_Here_(novel)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000446 = "Your Name Here"
+            text_run 0000000000000441 = " as difficult to follow, co-author "
+            link 0000000000000442 "Helen DeWitt" -> https://en.wikipedia.org/wiki/Helen_DeWitt  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000447 = "Helen DeWitt"
+            text_run 0000000000000443 = " responded by adding more material?"
+          list_item 0000000000000423
+            text_run 0000000000000448 = "... that "
+            link 000000000000044b "Antonio Peña y Goñi" -> https://en.wikipedia.org/wiki/Antonio_Pe%C3%B1a_y_Go%C3%B1i  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000044c = "Antonio Peña y Goñi"
+            text_run 000000000000044a = " has been described as the founder of modern music criticism in Spain?"
+          list_item 0000000000000425
+            text_run 000000000000044d = "... that the "
+            link 000000000000044e "Canadian Space Agency" -> https://en.wikipedia.org/wiki/Canadian_Space_Agency  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000452 = "Canadian Space Agency"
+            text_run 000000000000044f = " developed "
+            link 0000000000000453 "Canasnack" -> https://en.wikipedia.org/wiki/Canasnack  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000454 = "Canasnack"
+            text_run 0000000000000451 = ", an oatmeal cookie made solely out of Canadian ingredients?"
+          list_item 0000000000000427
+            text_run 0000000000000455 = "... that "
+            link 000000000000045a "Christopher H. Bidmead" -> https://en.wikipedia.org/wiki/Christopher_H._Bidmead  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000045b = "Christopher H. Bidmead"
+            text_run 0000000000000457 = " became the script editor for "
+            text_run 000000000000045c = "Doctor Who"
+            text_run 0000000000000459 = " after writing a \"fan letter\"?"
+          list_item 0000000000000429
+            text_run 000000000000045d = "... that "
+            link 0000000000000462 "Faker" -> https://en.wikipedia.org/wiki/Faker_(gamer)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000463 = "Faker"
+            text_run 000000000000045f = " celebrated winning the 2015 "
+            text_run 0000000000000464 = "League of Legends"
+            text_run 0000000000000461 = " World Championship by eating a raw broccoli stalk on stage?"
+          list_item 000000000000042b
+            text_run 0000000000000465 = "... that "
+            link 000000000000046b "Rewind" -> https://en.wikipedia.org/wiki/Rewind_(2023_film)  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000046c = "Rewind"
+            text_run 0000000000000467 = " became the first Philippine film to gross 900"
+            text_run 0000000000000469 = "million pesos at the worldwide box office?"
+          list_item 000000000000042d
+            text_run 000000000000046e = "... that there are generally no age restrictions for "
+            link 0000000000000471 "lotteries in Japan" -> https://en.wikipedia.org/wiki/Lotteries_in_Japan  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000472 = "lotteries in Japan"
+            text_run 0000000000000470 = "?"
+        list 0000000000000475
+          list_item 0000000000000477
+            link 000000000000047d "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Did_you_know_archive  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000047e = "Archive"
+          list_item 0000000000000479
+            link 0000000000000480 "Start a new article" -> https://en.wikipedia.org/wiki/Help:Your_first_article  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000481 = "Start a new article"
+          list_item 000000000000047b
+            link 0000000000000483 "Nominate an article" -> https://en.wikipedia.org/wiki/Template_talk:Did_you_know  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000484 = "Nominate an article"
+        heading 0000000000000486 "Help us improve this article!" level 2  actions: scroll_into_view
+          text_run 0000000000000492 = "Help us improve this article!"
+        link 00000000000004a3 "Blueberry-flavored frozen yogurt" -> https://en.wikipedia.org/wiki/File:Blueberry_frozen_yoghurt_(4937999312).jpg  actions: click, focus, blur, scroll_into_view
+          image 00000000000004a4 "Blueberry-flavored frozen yogurt"  actions: scroll_into_view
+        text_run 00000000000004a5 = "Blueberry-flavored frozen yogurt"
+        text_run 00000000000004a6 = "This week's article for improvement is "
+        strong 00000000000004a7
+          link 00000000000004a9 "frozen yogurt" -> https://en.wikipedia.org/wiki/Frozen_yogurt  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000004aa = "frozen yogurt"
+        text_run 00000000000004a8 = ", a dessert similar to ice cream made with yogurt and sometimes other dairy and non-dairy products."
+        paragraph 0000000000000496
+          text_run 00000000000004ad = "You can improve this article by:"
+        list 00000000000004b0
+          list_item 00000000000004b1
+            text_run 00000000000004b4 = "Expanding the \"Types\", \"Health\", and \"Retailing\" sections"
+          list_item 00000000000004b3
+            text_run 00000000000004b5 = "Finding "
+            link 00000000000004b6 "reliable sources" -> https://en.wikipedia.org/wiki/Wikipedia:Reliable_sources  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004b8 = "reliable sources"
+            text_run 00000000000004b7 = " about production"
+        paragraph 000000000000049a
+          text_run 00000000000004ba = "You can "
+          link 00000000000004bb "be bold" -> https://en.wikipedia.org/wiki/Wikipedia:Be_bold  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000004c3 = "be bold"
+          text_run 00000000000004bc = " and "
+          strong 00000000000004bd
+            link 00000000000004c4 "start editing the article" -> https://en.wikipedia.org/w/index.php?title=Frozen_yogurt&action=edit  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004c5 = "start editing the article"
+          text_run 00000000000004be = ". Have questions or suggestions? Visit "
+          link 00000000000004bf "the article's talk page" -> https://en.wikipedia.org/wiki/Talk:Frozen_yogurt  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000004c6 = "the article's talk page"
+          text_run 00000000000004c0 = ", or post at the "
+          link 00000000000004c1 "Teahouse" -> https://en.wikipedia.org/wiki/Wikipedia:Teahouse  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000004c7 = "Teahouse"
+          text_run 00000000000004c2 = " for general discussion."
+        list 00000000000004ca
+          list_item 00000000000004cc
+            link 00000000000004d2 "For new editors" -> https://en.wikipedia.org/wiki/Help:Introduction  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004d3 = "For new editors"
+          list_item 00000000000004ce
+            link 00000000000004d5 "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Articles_for_improvement/Archives/Schedule  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004d6 = "Archive"
+          list_item 00000000000004d0
+            link 00000000000004d8 "What is this?" -> https://en.wikipedia.org/wiki/Wikipedia:Articles_for_improvement  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004d9 = "What is this?"
+        heading 000000000000048a "In the news" level 2  actions: scroll_into_view
+          text_run 00000000000004da = "In the news"
+        figure 00000000000004dc
+          link 00000000000004ea "Dolores Huerta in 1999" -> https://en.wikipedia.org/wiki/File:Dolores_Huerta_1999.jpg  actions: click, focus, blur, scroll_into_view
+            image 00000000000004eb "Dolores Huerta in 1999"  actions: scroll_into_view
+          text_run 00000000000004ec = "Dolores Huerta in 1999"
+        list 00000000000004dd
+          list_item 00000000000004ed
+            link 00000000000004f6 "Digital currency" -> https://en.wikipedia.org/wiki/Digital_currency  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000004fe = "Digital currency"
+            text_run 00000000000004f7 = " worth US$6.3 billion "
+            link 00000000000004ff "is stolen" -> https://en.wikipedia.org/wiki/2026_Binance_hack  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000500 = "is stolen"
+            text_run 00000000000004f9 = " from "
+            link 00000000000004fa "cryptocurrency" -> https://en.wikipedia.org/wiki/Cryptocurrency  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000501 = "cryptocurrency"
+            text_run 00000000000004fb = " exchange "
+            link 00000000000004fc "Binance" -> https://en.wikipedia.org/wiki/Binance  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000502 = "Binance"
+            text_run 00000000000004fd = "."
+          list_item 00000000000004ef
+            text_run 0000000000000503 = "American labor activist "
+            link 000000000000050a "Dolores Huerta" -> https://en.wikipedia.org/wiki/Dolores_Huerta  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000050b = "Dolores Huerta"
+            text_run 000000000000050c = "(pictured)"
+            text_run 0000000000000507 = " dies at the "
+            text_run 000000000000050d = "age of 96"
+            text_run 0000000000000509 = "."
+          list_item 00000000000004f1
+            text_run 000000000000050e = "In "
+            link 000000000000050f "baseball" -> https://en.wikipedia.org/wiki/Baseball  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000517 = "baseball"
+            text_run 0000000000000510 = ", the "
+            link 0000000000000511 "Milwaukee Brewers" -> https://en.wikipedia.org/wiki/Milwaukee_Brewers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000518 = "Milwaukee Brewers"
+            text_run 0000000000000512 = " defeat the "
+            link 0000000000000513 "Tampa Bay Rays" -> https://en.wikipedia.org/wiki/Tampa_Bay_Rays  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000519 = "Tampa Bay Rays"
+            text_run 0000000000000514 = " to win "
+            link 000000000000051a "the World Series" -> https://en.wikipedia.org/wiki/2026_World_Series  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000051b = "the World Series"
+            text_run 0000000000000516 = "."
+          list_item 00000000000004f3
+            text_run 000000000000051c = "Mexican politician "
+            link 0000000000000521 "Cuauhtémoc Cárdenas" -> https://en.wikipedia.org/wiki/Cuauht%C3%A9moc_C%C3%A1rdenas  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000522 = "Cuauhtémoc Cárdenas"
+            text_run 000000000000051e = " dies at the "
+            text_run 0000000000000523 = "age of 92"
+            text_run 0000000000000520 = "."
+          list_item 00000000000004f5
+            text_run 0000000000000524 = "British actor "
+            link 0000000000000529 "Patrick Stewart" -> https://en.wikipedia.org/wiki/Patrick_Stewart  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000052a = "Patrick Stewart"
+            text_run 0000000000000526 = " dies at the "
+            text_run 000000000000052b = "age of 86"
+            text_run 0000000000000528 = "."
+        text_run 0000000000000535 = "Ongoing"
+        text_run 0000000000000532 = ": "
+        list 0000000000000537
+          list_item 0000000000000538
+            link 000000000000053d "Iran war" -> https://en.wikipedia.org/wiki/2026_Iran_war  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000053e = "Iran war"
+          list_item 000000000000053a
+            link 000000000000053f "Russo-Ukrainian war" -> https://en.wikipedia.org/wiki/Russo-Ukrainian_war_(2022%E2%80%93present)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000542 = "Russo-Ukrainian war"
+            list 0000000000000541
+              list_item 0000000000000543
+                link 0000000000000544 "timeline" -> https://en.wikipedia.org/wiki/Timeline_of_the_Russo-Ukrainian_war_(1_September_2026_%E2%80%93_present)  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000000545 = "timeline"
+          list_item 000000000000053c
+            link 0000000000000546 "Yemen offensives" -> https://en.wikipedia.org/wiki/2026_Yemen_offensives  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000547 = "Yemen offensives"
+        link 000000000000054d "Recent deaths" -> https://en.wikipedia.org/wiki/Deaths_in_2026  actions: click, focus, blur, scroll_into_view
+          text_run 000000000000054e = "Recent deaths"
+        text_run 000000000000054f = ":"
+        list 0000000000000551
+          list_item 0000000000000552
+            link 000000000000055d "William Nordhaus" -> https://en.wikipedia.org/wiki/William_Nordhaus  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000055e = "William Nordhaus"
+          list_item 0000000000000554
+            link 000000000000055f "Marisa Manchado" -> https://en.wikipedia.org/wiki/Marisa_Manchado  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000560 = "Marisa Manchado"
+          list_item 0000000000000556
+            link 0000000000000561 "Stephen Kovacevich" -> https://en.wikipedia.org/wiki/Stephen_Kovacevich  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000562 = "Stephen Kovacevich"
+          list_item 0000000000000558
+            link 0000000000000563 "John Leeson" -> https://en.wikipedia.org/wiki/John_Leeson  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000564 = "John Leeson"
+          list_item 000000000000055a
+            link 0000000000000565 "Fátima Báñez" -> https://en.wikipedia.org/wiki/F%C3%A1tima_B%C3%A1%C3%B1ez  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000566 = "Fátima Báñez"
+          list_item 000000000000055c
+            link 0000000000000568 "Alfredo Sánchez Monteseirín" -> https://en.wikipedia.org/wiki/Alfredo_S%C3%A1nchez_Monteseir%C3%ADn  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000569 = "Alfredo Sánchez Monteseirín"
+        list 000000000000056c
+          list_item 000000000000056e
+            link 0000000000000572 "More current events" -> https://en.wikipedia.org/wiki/Portal:Current_events  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000573 = "More current events"
+          list_item 0000000000000570
+            link 0000000000000575 "Nominate an article" -> https://en.wikipedia.org/wiki/Wikipedia:In_the_news/Candidates  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000576 = "Nominate an article"
+        heading 000000000000048e "On this day" level 2  actions: scroll_into_view
+          text_run 0000000000000577 = "On this day"
+        paragraph 0000000000000579
+          link 0000000000000588 "November 4" -> https://en.wikipedia.org/wiki/November_4  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000589 = "November 4"
+          text_run 0000000000000585 = ": "
+          link 000000000000058a "National Unity and Armed Forces Day" -> https://en.wikipedia.org/wiki/National_Unity_and_Armed_Forces_Day  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000058b = "National Unity and Armed Forces Day"
+          text_run 0000000000000587 = " in Italy"
+        link 0000000000000592 "Altare della Patria" -> https://en.wikipedia.org/wiki/File:2014-03-29_Altare_della_Patria.jpg  actions: click, focus, blur, scroll_into_view
+          image 0000000000000593 "Altare della Patria"  actions: scroll_into_view
+        text_run 0000000000000594 = "Altare della Patria"
+        list 000000000000057c
+          list_item 0000000000000595
+            link 000000000000059c "1864" -> https://en.wikipedia.org/wiki/1864  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005a8 = "1864"
+            text_run 000000000000059d = " – "
+            link 000000000000059e "American Civil War" -> https://en.wikipedia.org/wiki/American_Civil_War  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005a9 = "American Civil War"
+            text_run 000000000000059f = ": "
+            link 00000000000005a0 "Nathan Bedford Forrest" -> https://en.wikipedia.org/wiki/Nathan_Bedford_Forrest  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005aa = "Nathan Bedford Forrest"
+            text_run 00000000000005a1 = " led a cavalry division in "
+            link 00000000000005ab "an attack" -> https://en.wikipedia.org/wiki/Battle_of_Johnsonville  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005ac = "an attack"
+            text_run 00000000000005a3 = " on a "
+            link 00000000000005a4 "Union army" -> https://en.wikipedia.org/wiki/Union_army  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005ad = "Union army"
+            text_run 00000000000005a5 = " supply base at "
+            link 00000000000005a6 "Johnsonville, Tennessee" -> https://en.wikipedia.org/wiki/New_Johnsonville,_Tennessee  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005ae = "Johnsonville, Tennessee"
+            text_run 00000000000005a7 = ", resulting in the capture of 150 prisoners."
+          list_item 0000000000000597
+            link 00000000000005af "1921" -> https://en.wikipedia.org/wiki/1921  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005b9 = "1921"
+            text_run 00000000000005b0 = " – The remains of "
+            link 00000000000005ba "an unknown soldier" -> https://en.wikipedia.org/wiki/Tomb_of_the_Unknown_Soldier_(Italy)  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005bb = "an unknown soldier"
+            text_run 00000000000005b2 = " were buried with an "
+            link 00000000000005b3 "eternal flame" -> https://en.wikipedia.org/wiki/Eternal_flame  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005bc = "eternal flame"
+            text_run 00000000000005b4 = " at the "
+            link 00000000000005bd "Altare della Patria" -> https://en.wikipedia.org/wiki/Victor_Emmanuel_II_Monument  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005be = "Altare della Patria"
+            text_run 00000000000005bf = "(pictured)"
+            text_run 00000000000005b8 = " in Rome."
+          list_item 0000000000000599
+            link 00000000000005c0 "1964" -> https://en.wikipedia.org/wiki/1964  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005ca = "1964"
+            text_run 00000000000005c1 = " – "
+            link 00000000000005c2 "Ruhollah Khomeini" -> https://en.wikipedia.org/wiki/Ruhollah_Khomeini  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005cb = "Ruhollah Khomeini"
+            text_run 00000000000005c3 = ", an influential "
+            link 00000000000005c4 "Shia cleric" -> https://en.wikipedia.org/wiki/Shia_clergy  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005cc = "Shia cleric"
+            text_run 00000000000005c5 = ", was arrested by the "
+            link 00000000000005c6 "Iranian secret police" -> https://en.wikipedia.org/wiki/SAVAK  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005cd = "Iranian secret police"
+            text_run 00000000000005c7 = " and "
+            link 00000000000005ce "exiled to Turkey" -> https://en.wikipedia.org/wiki/Ruhollah_Khomeini's_life_in_exile  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005cf = "exiled to Turkey"
+            text_run 00000000000005c9 = "."
+          list_item 000000000000059b
+            link 00000000000005d0 "2016" -> https://en.wikipedia.org/wiki/2016  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005d6 = "2016"
+            text_run 00000000000005d1 = " – The "
+            link 00000000000005d7 "Paris Agreement" -> https://en.wikipedia.org/wiki/Paris_Agreement  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005d8 = "Paris Agreement"
+            text_run 00000000000005d3 = ", under the "
+            link 00000000000005d4 "United Nations Framework Convention on Climate Change" -> https://en.wikipedia.org/wiki/United_Nations_Framework_Convention_on_Climate_Change  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005d9 = "United Nations Framework Convention on Climate Change"
+            text_run 00000000000005d5 = ", came into effect."
+        list 00000000000005db
+          list_item 00000000000005dc
+            link 00000000000005e5 "John Benbow" -> https://en.wikipedia.org/wiki/John_Benbow  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005e6 = "John Benbow"
+            text_run 00000000000005e1 = " ("
+            abbr 00000000000005e2 "died"  actions: scroll_into_view
+              text_run 00000000000005e7 = "d."
+            text_run 00000000000005e4 = "1702)"
+          list_item 00000000000005dd
+            link 00000000000005ee "Tabu" -> https://en.wikipedia.org/wiki/Tabu_(actress)  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005ef = "Tabu"
+            text_run 00000000000005ea = " ("
+            abbr 00000000000005eb "born"  actions: scroll_into_view
+              text_run 00000000000005f0 = "b."
+            text_run 00000000000005ed = "1971)"
+          list_item 00000000000005de
+            link 00000000000005f7 "Luisa Moreno" -> https://en.wikipedia.org/wiki/Luisa_Moreno  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000005f8 = "Luisa Moreno"
+            text_run 00000000000005f3 = " ("
+            abbr 00000000000005f4 "died"  actions: scroll_into_view
+              text_run 00000000000005f9 = "d."
+            text_run 00000000000005f6 = "1992)"
+          list_item 00000000000005df
+            link 0000000000000600 "Michael Crichton" -> https://en.wikipedia.org/wiki/Michael_Crichton  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000601 = "Michael Crichton"
+            text_run 00000000000005fc = " ("
+            abbr 00000000000005fd "died"  actions: scroll_into_view
+              text_run 0000000000000602 = "d."
+            text_run 00000000000005ff = "2008)"
+        text_run 0000000000000604 = "\nMore anniversaries: "
+        list 0000000000000609
+          list_item 000000000000060b
+            link 0000000000000610 "November 3" -> https://en.wikipedia.org/wiki/November_3  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000611 = "November 3"
+          list_item 000000000000060d
+            link 0000000000000613 "November 4" -> https://en.wikipedia.org/wiki/November_4  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000614 = "November 4"
+          list_item 000000000000060f
+            link 0000000000000615 "November 5" -> https://en.wikipedia.org/wiki/November_5  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000616 = "November 5"
+        list 0000000000000619
+          list_item 000000000000061b
+            link 0000000000000623 "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Selected_anniversaries/November  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000624 = "Archive"
+          list_item 000000000000061d
+            link 0000000000000626 "By email" -> https://lists.wikimedia.org/postorius/lists/daily-article-l.lists.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000627 = "By email"
+          list_item 000000000000061f
+            link 0000000000000629 "List of days of the year" -> https://en.wikipedia.org/wiki/List_of_days_of_the_year  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000062a = "List of days of the year"
+          list_item 0000000000000621
+            link 000000000000062c "About" -> https://en.wikipedia.org/wiki/Wikipedia:Selected_anniversaries  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000062d = "About"
+        heading 000000000000062f "From today's featured list" level 2  actions: scroll_into_view
+          text_run 0000000000000633 = "From today's featured list"
+        link 0000000000000640 "Map of the Hebrides, with the Outer Hebrides in orange" -> https://en.wikipedia.org/wiki/File:Hebridesmap.png  actions: click, focus, blur, scroll_into_view
+          image 0000000000000641 "Map of the Hebrides, with the Outer Hebrides in orange"  actions: scroll_into_view
+        text_run 0000000000000642 = "Map of the Hebrides, with the Outer Hebrides in orange"
+        paragraph 0000000000000636
+          link 0000000000000669 "There are more than 100 islands and skerries" -> https://en.wikipedia.org/wiki/List_of_Outer_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066a = "There are more than 100 islands and skerries"
+          text_run 0000000000000644 = " in the "
+          link 0000000000000645 "Outer Hebrides" -> https://en.wikipedia.org/wiki/Outer_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066b = "Outer Hebrides"
+          text_run 0000000000000646 = ", a chain of islands and "
+          link 0000000000000647 "skerries" -> https://en.wikipedia.org/wiki/Skerry  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066c = "skerries"
+          text_run 0000000000000648 = " located off the west coast of mainland "
+          link 0000000000000649 "Scotland" -> https://en.wikipedia.org/wiki/Scotland  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066d = "Scotland"
+          text_run 000000000000064a = ". "
+          link 000000000000064b "Lewis and Harris" -> https://en.wikipedia.org/wiki/Lewis_and_Harris  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066e = "Lewis and Harris"
+          text_run 000000000000064c = " is the largest island in Scotland and the third-largest in the "
+          link 000000000000064d "British Isles" -> https://en.wikipedia.org/wiki/British_Isles  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000066f = "British Isles"
+          text_run 000000000000064e = " (after "
+          link 000000000000064f "Great Britain" -> https://en.wikipedia.org/wiki/Great_Britain  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000670 = "Great Britain"
+          text_run 0000000000000650 = " and "
+          link 0000000000000651 "Ireland" -> https://en.wikipedia.org/wiki/Ireland  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000671 = "Ireland"
+          text_run 0000000000000652 = "), and incorporates "
+          link 0000000000000653 "Lewis" -> https://en.wikipedia.org/wiki/Isle_of_Lewis  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000672 = "Lewis"
+          text_run 0000000000000654 = " in the north and "
+          link 0000000000000655 "Harris" -> https://en.wikipedia.org/wiki/Harris,_Outer_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000673 = "Harris"
+          text_run 0000000000000656 = " in the south. To the south, across the "
+          link 0000000000000657 "Sound of Harris" -> https://en.wikipedia.org/wiki/Sound_of_Harris  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000674 = "Sound of Harris"
+          text_run 0000000000000658 = ", lie the "
+          link 0000000000000659 "Uists" -> https://en.wikipedia.org/wiki/Uist  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000675 = "Uists"
+          text_run 000000000000065a = " and "
+          link 000000000000065b "Benbecula" -> https://en.wikipedia.org/wiki/Benbecula  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000676 = "Benbecula"
+          text_run 000000000000065c = ", which were joined by a series of causeways constructed between 1940 and 1960 to improve transport links. The 19 inhabited islands in the Outer Hebrides had an estimated population of 26,020 in 2024. The islands of Scotland's west coast are known collectively as the "
+          link 000000000000065d "Hebrides" -> https://en.wikipedia.org/wiki/Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000677 = "Hebrides"
+          text_run 0000000000000678 = "(map pictured)"
+          text_run 0000000000000660 = "; the Outer Hebrides are separated from the "
+          link 0000000000000661 "Inner Hebrides" -> https://en.wikipedia.org/wiki/Inner_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000679 = "Inner Hebrides"
+          text_run 0000000000000662 = " by "
+          link 0000000000000663 "the Minch" -> https://en.wikipedia.org/wiki/The_Minch  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000067a = "the Minch"
+          text_run 0000000000000664 = " to the north and the "
+          link 0000000000000665 "Sea of the Hebrides" -> https://en.wikipedia.org/wiki/Sea_of_the_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000067b = "Sea of the Hebrides"
+          text_run 0000000000000666 = " to the south. In addition to the inhabited islands, there are 58 uninhabited islands with an area greater than 25 hectares (37 acres) in the Outer Hebrides, as well as dozens of smaller islets and skerries. ("
+          link 000000000000067c "Full\u{a0}list..." -> https://en.wikipedia.org/wiki/List_of_Outer_Hebrides  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000067d = "Full"
+            text_run 000000000000067f = "list..."
+          text_run 0000000000000668 = ")"
+        text_run 0000000000000681 = "\nRecently featured: "
+        list 0000000000000686
+          list_item 0000000000000688
+            link 000000000000068d "Hugo Award for Best Novella" -> https://en.wikipedia.org/wiki/Hugo_Award_for_Best_Novella  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000068e = "Hugo Award for Best Novella"
+          list_item 000000000000068a
+            link 000000000000068f "National Film Award for Best Actress in a Supporting Role" -> https://en.wikipedia.org/wiki/National_Film_Award_for_Best_Actress_in_a_Supporting_Role  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000690 = "National Film Award for Best Actress in a Supporting Role"
+          list_item 000000000000068c
+            link 0000000000000691 "Hot R&B Sides number ones of 1960" -> https://en.wikipedia.org/wiki/List_of_Hot_R&B_Sides_number_ones_of_1960  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000692 = "Hot R&B Sides number ones of 1960"
+        list 0000000000000695
+          list_item 0000000000000697
+            link 000000000000069b "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Today's_featured_list/November_2026  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000069c = "Archive"
+          list_item 0000000000000699
+            link 000000000000069e "More featured lists" -> https://en.wikipedia.org/wiki/Wikipedia:Featured_lists  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000069f = "More featured lists"
+        heading 00000000000006a1 "Today's featured picture" level 2  actions: scroll_into_view
+          text_run 00000000000006a6 = "Today's featured picture"
+        row_group 00000000000006a9
+          row 00000000000006aa "Laura Bush (born November\u{a0}4, 1946) is an American educator who was the first lady of the United States from 2001 to 2009 as the wife of George W. Bush, the 43rd president of the United States. Bush was previously the first lady of Texas from 1995 to 2000 when her husband was the state's governor. Polled by Gallup as one of the most popular first ladies, Bush was involved in national and global concerns during her tenure. She continued to advance her trademark interests of education and literacy by establishing the annual National Book Festival in 2001. Bush also advanced women's causes through the organizations The Heart Truth and Susan G. Komen for the Cure, and represented the United States during her foreign trips, which tended to focus on HIV/AIDS and malaria awareness. This official portrait of Bush as first lady was taken by the White House photographer Krisanne Johnson in 2005.\nPhotograph credit: Krisanne Johnson\n\nRecently featured: \nBalkan fritillary\nMõdriku\nAfrican blue flycatcher\n\n\nArchive\nMore feat"
+            cell 00000000000006ac
+              link 00000000000006b0 "Laura Bush" -> https://en.wikipedia.org/wiki/File:Laura_Bush_portrait.jpg  actions: click, focus, blur, scroll_into_view
+                image 00000000000006b1 "Laura Bush"  actions: scroll_into_view
+            cell 00000000000006ae "Laura Bush (born November\u{a0}4, 1946) is an American educator who was the first lady of the United States from 2001 to 2009 as the wife of George W. Bush, the 43rd president of the United States. Bush was previously the first lady of Texas from 1995 to 2000 when her husband was the state's governor. Polled by Gallup as one of the most popular first ladies, Bush was involved in national and global concerns during her tenure. She continued to advance her trademark interests of education and literacy by establishing the annual National Book Festival in 2001. Bush also advanced women's causes through the organizations The Heart Truth and Susan G. Komen for the Cure, and represented the United States during her foreign trips, which tended to focus on HIV/AIDS and malaria awareness. This official portrait of Bush as first lady was taken by the White House photographer Krisanne Johnson in 2005.\nPhotograph credit: Krisanne Johnson\n\nRecently featured: \nBalkan fritillary\nMõdriku\nAfrican blue flycatcher\n\n\nArchive\nMore feat"
+              paragraph 00000000000006b3
+                link 00000000000006d9 "Laura Bush" -> https://en.wikipedia.org/wiki/Laura_Bush  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006da = "Laura Bush"
+                text_run 00000000000006bc = " (born November"
+                text_run 00000000000006be = "4, 1946) is an American educator who was the "
+                link 00000000000006bf "first lady of the United States" -> https://en.wikipedia.org/wiki/First_Lady_of_the_United_States  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006dc = "first lady of the United States"
+                text_run 00000000000006c0 = " from 2001 to 2009 as the wife of "
+                link 00000000000006c1 "George W. Bush" -> https://en.wikipedia.org/wiki/George_W._Bush  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006dd = "George W. Bush"
+                text_run 00000000000006c2 = ", the 43rd "
+                link 00000000000006c3 "president of the United States" -> https://en.wikipedia.org/wiki/President_of_the_United_States  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006de = "president of the United States"
+                text_run 00000000000006c4 = ". Bush was previously the "
+                link 00000000000006c5 "first lady of Texas" -> https://en.wikipedia.org/wiki/First_ladies_and_gentlemen_of_Texas  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006df = "first lady of Texas"
+                text_run 00000000000006c6 = " from 1995 to 2000 when her husband was "
+                link 00000000000006c7 "the state's governor" -> https://en.wikipedia.org/wiki/Governor_of_Texas  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e0 = "the state's governor"
+                text_run 00000000000006c8 = ". Polled by "
+                link 00000000000006c9 "Gallup" -> https://en.wikipedia.org/wiki/Gallup,_Inc.  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e1 = "Gallup"
+                text_run 00000000000006ca = " as one of the most popular first ladies, Bush was involved in national and global concerns during her tenure. She continued to advance her trademark interests of education and literacy by establishing the annual "
+                link 00000000000006cb "National Book Festival" -> https://en.wikipedia.org/wiki/National_Book_Festival  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e2 = "National Book Festival"
+                text_run 00000000000006cc = " in 2001. Bush also advanced women's causes through the organizations "
+                link 00000000000006cd "The Heart Truth" -> https://en.wikipedia.org/wiki/The_Heart_Truth  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e3 = "The Heart Truth"
+                text_run 00000000000006ce = " and "
+                link 00000000000006cf "Susan G. Komen for the Cure" -> https://en.wikipedia.org/wiki/Susan_G._Komen  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e4 = "Susan G. Komen for the Cure"
+                text_run 00000000000006d0 = ", and represented the United States during her foreign trips, which tended to focus on "
+                link 00000000000006d1 "HIV/AIDS" -> https://en.wikipedia.org/wiki/HIV/AIDS  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e5 = "HIV/AIDS"
+                text_run 00000000000006d2 = " and "
+                link 00000000000006d3 "malaria" -> https://en.wikipedia.org/wiki/Malaria  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e6 = "malaria"
+                text_run 00000000000006d4 = " awareness. This official portrait of Bush as first lady was taken by the "
+                link 00000000000006d5 "White House" -> https://en.wikipedia.org/wiki/White_House  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e7 = "White House"
+                text_run 00000000000006d6 = " photographer "
+                link 00000000000006d7 "Krisanne Johnson" -> https://en.wikipedia.org/wiki/Krisanne_Johnson  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006e8 = "Krisanne Johnson"
+                text_run 00000000000006d8 = " in 2005."
+              paragraph 00000000000006b5
+                text_run 00000000000006ea = "Photograph credit: "
+                link 00000000000006eb "Krisanne Johnson" -> https://en.wikipedia.org/wiki/Krisanne_Johnson  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000006ec = "Krisanne Johnson"
+              text_run 00000000000006ed = "\nRecently featured: "
+              list 00000000000006f2
+                list_item 00000000000006f4
+                  link 00000000000006f9 "Balkan fritillary" -> https://en.wikipedia.org/wiki/Template:POTD/2026-11-03  actions: click, focus, blur, scroll_into_view
+                    text_run 00000000000006fa = "Balkan fritillary"
+                list_item 00000000000006f6
+                  link 00000000000006fb "Mõdriku" -> https://en.wikipedia.org/wiki/Template:POTD/2026-11-02  actions: click, focus, blur, scroll_into_view
+                    text_run 00000000000006fc = "Mõdriku"
+                list_item 00000000000006f8
+                  link 00000000000006fd "African blue flycatcher" -> https://en.wikipedia.org/wiki/Template:POTD/2026-11-01  actions: click, focus, blur, scroll_into_view
+                    text_run 00000000000006fe = "African blue flycatcher"
+              list 0000000000000701
+                list_item 0000000000000703
+                  link 0000000000000707 "Archive" -> https://en.wikipedia.org/wiki/Wikipedia:Picture_of_the_day/Archive  actions: click, focus, blur, scroll_into_view
+                    text_run 0000000000000708 = "Archive"
+                list_item 0000000000000705
+                  link 000000000000070a "More featured pictures" -> https://en.wikipedia.org/wiki/Wikipedia:Featured_pictures  actions: click, focus, blur, scroll_into_view
+                    text_run 000000000000070b = "More featured pictures"
+        heading 000000000000070d "Other areas of Wikipedia" level 2  actions: scroll_into_view
+          text_run 0000000000000719 = "Other areas of Wikipedia"
+        list 000000000000071a
+          list_item 000000000000071c
+            link 000000000000072b "Community portal" -> https://en.wikipedia.org/wiki/Wikipedia:Community_portal  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000072c = "Community portal"
+            text_run 000000000000072a = " – The central hub for editors, with resources, links, tasks, and announcements."
+          list_item 000000000000071e
+            link 000000000000072f "Village pump" -> https://en.wikipedia.org/wiki/Wikipedia:Village_pump  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000730 = "Village pump"
+            text_run 000000000000072e = " – Forum for discussions about Wikipedia itself, including policies and technical issues."
+          list_item 0000000000000720
+            link 0000000000000733 "Site news" -> https://en.wikipedia.org/wiki/Wikipedia:News  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000734 = "Site news"
+            text_run 0000000000000732 = " – Sources of news about Wikipedia and the broader Wikimedia movement."
+          list_item 0000000000000722
+            link 0000000000000737 "Teahouse" -> https://en.wikipedia.org/wiki/Wikipedia:Teahouse  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000738 = "Teahouse"
+            text_run 0000000000000736 = " – Ask basic questions about using or editing Wikipedia."
+          list_item 0000000000000724
+            link 000000000000073b "Help desk" -> https://en.wikipedia.org/wiki/Wikipedia:Help_desk  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000073c = "Help desk"
+            text_run 000000000000073a = " – Ask questions about using or editing Wikipedia."
+          list_item 0000000000000726
+            link 000000000000073f "Reference desk" -> https://en.wikipedia.org/wiki/Wikipedia:Reference_desk  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000740 = "Reference desk"
+            text_run 000000000000073e = " – Ask research questions about encyclopedic topics."
+          list_item 0000000000000728
+            link 0000000000000743 "Content portals" -> https://en.wikipedia.org/wiki/Wikipedia:Contents/Portals  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000744 = "Content portals"
+            text_run 0000000000000742 = " – A unique way to navigate the encyclopedia."
+        heading 0000000000000711 "Wikipedia's sister projects" level 2  actions: scroll_into_view
+          text_run 0000000000000746 = "Wikipedia's sister projects"
+        paragraph 0000000000000749
+          text_run 000000000000074f = "Wikipedia is written by volunteer editors and hosted by the "
+          link 0000000000000750 "Wikimedia Foundation" -> https://en.wikipedia.org/wiki/Wikimedia_Foundation  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000754 = "Wikimedia Foundation"
+          text_run 0000000000000751 = ", a non-profit organization that also hosts a range of other volunteer "
+          link 0000000000000752 "projects" -> https://wikimediafoundation.org/what-we-do/wikimedia-projects/  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000755 = "projects"
+          text_run 0000000000000753 = ":"
+        list 0000000000000759
+          list_item 000000000000075c
+            link 000000000000077a -> https://en.wikipedia.org/wiki/File:Commons-logo.svg  actions: click, focus, blur, scroll_into_view
+              image 000000000000077b "Wikimedia Commons logo"  actions: scroll_into_view
+            link 000000000000077f "Commons" -> https://commons.wikimedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000780 = "Commons"
+            line_break 000000000000077d
+            text_run 000000000000077e = "Free media repository"
+          list_item 000000000000075e
+            link 0000000000000787 -> https://en.wikipedia.org/wiki/File:MediaWiki-2020-icon.svg  actions: click, focus, blur, scroll_into_view
+              image 0000000000000788 "MediaWiki logo"  actions: scroll_into_view
+            link 000000000000078c "MediaWiki" -> https://www.mediawiki.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000078d = "MediaWiki"
+            line_break 000000000000078a
+            text_run 000000000000078b = "Wiki software development"
+          list_item 0000000000000760
+            link 0000000000000799 "Meta-Wiki" -> https://meta.wikimedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000079a = "Meta-Wiki"
+            line_break 0000000000000797
+            text_run 0000000000000798 = "Wikimedia project coordination"
+          list_item 0000000000000762
+            link 00000000000007a1 -> https://en.wikipedia.org/wiki/File:Wikibooks-logo.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007a2 "Wikibooks logo"  actions: scroll_into_view
+            link 00000000000007a6 "Wikibooks" -> https://en.wikibooks.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007a7 = "Wikibooks"
+            line_break 00000000000007a4
+            text_run 00000000000007a5 = "Free textbooks and manuals"
+          list_item 0000000000000764
+            link 00000000000007b3 "Wikidata" -> https://www.wikidata.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007b4 = "Wikidata"
+            line_break 00000000000007b1
+            text_run 00000000000007b2 = "Free knowledge base"
+          list_item 0000000000000766
+            link 00000000000007bb -> https://en.wikipedia.org/wiki/File:Wikifunctions-logo.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007bc "Wikifunctions logo"  actions: scroll_into_view
+            link 00000000000007c0 "Wikifunctions" -> https://www.wikifunctions.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007c1 = "Wikifunctions"
+            line_break 00000000000007be
+            text_run 00000000000007bf = "Catalog of computer functions"
+          list_item 0000000000000768
+            link 00000000000007cd "Wikiquote" -> https://en.wikiquote.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007ce = "Wikiquote"
+            line_break 00000000000007cb
+            text_run 00000000000007cc = "Collection of quotations"
+          list_item 000000000000076a
+            link 00000000000007d5 -> https://en.wikipedia.org/wiki/File:Wikisource-logo.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007d6 "Wikisource logo"  actions: scroll_into_view
+            link 00000000000007da "Wikisource" -> https://en.wikisource.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007db = "Wikisource"
+            line_break 00000000000007d8
+            text_run 00000000000007d9 = "Free-content library"
+          list_item 000000000000076c
+            link 00000000000007e2 -> https://en.wikipedia.org/wiki/File:Wikispecies-logo.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007e3 "Wikispecies logo"  actions: scroll_into_view
+            link 00000000000007e7 "Wikispecies" -> https://species.wikimedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007e8 = "Wikispecies"
+            line_break 00000000000007e5
+            text_run 00000000000007e6 = "Directory of species"
+          list_item 000000000000076e
+            link 00000000000007ef -> https://en.wikipedia.org/wiki/File:Wikiversity_logo_2017.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007f0 "Wikiversity logo"  actions: scroll_into_view
+            link 00000000000007f4 "Wikiversity" -> https://en.wikiversity.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000007f5 = "Wikiversity"
+            line_break 00000000000007f2
+            text_run 00000000000007f3 = "Free learning tools"
+          list_item 0000000000000770
+            link 00000000000007fc -> https://en.wikipedia.org/wiki/File:Wikivoyage-Logo-v3-icon.svg  actions: click, focus, blur, scroll_into_view
+              image 00000000000007fd "Wikivoyage logo"  actions: scroll_into_view
+            link 0000000000000801 "Wikivoyage" -> https://en.wikivoyage.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000000802 = "Wikivoyage"
+            line_break 00000000000007ff
+            text_run 0000000000000800 = "Free travel guide"
+          list_item 0000000000000772
+            link 0000000000000809 -> https://en.wikipedia.org/wiki/File:Wiktionary-logo-en-v2.svg  actions: click, focus, blur, scroll_into_view
+              image 000000000000080a "Wiktionary logo"  actions: scroll_into_view
+            link 000000000000080e "Wiktionary" -> https://en.wiktionary.org/wiki/  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000080f = "Wiktionary"
+            line_break 000000000000080c
+            text_run 000000000000080d = "Dictionary and thesaurus"
+        heading 0000000000000715 "Wikipedia languages" level 2  actions: scroll_into_view
+          text_run 0000000000000810 = "Wikipedia languages"
+        paragraph 0000000000000816
+          text_run 000000000000081a = "This Wikipedia is written in "
+          link 000000000000081b "English" -> https://en.wikipedia.org/wiki/English_language  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000081f = "English"
+          text_run 000000000000081c = ". Many "
+          link 000000000000081d "other Wikipedias are available" -> https://meta.wikimedia.org/wiki/List%20of%20Wikipedias  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000820 = "other Wikipedias are available"
+          text_run 000000000000081e = "; some of the largest are listed below."
+        list 0000000000000818
+          list_item 0000000000000822
+            heading 0000000000000831 "1,000,000+ articles" level 3  actions: scroll_into_view
+              text_run 0000000000000835 = "1,000,000+ articles"
+            list 0000000000000838
+              list_item 000000000000083a
+                link 0000000000000857 "العربية" -> https://ar.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000858 "Arabic (ar:)"  actions: scroll_into_view
+                    text_run 0000000000000859 = "العربية"
+              list_item 000000000000083c
+                link 000000000000085a "Deutsch" -> https://de.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000085b "German (de:)"  actions: scroll_into_view
+                    text_run 000000000000085c = "Deutsch"
+              list_item 000000000000083e
+                link 000000000000085d "Español" -> https://es.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000085e "Spanish (es:)"  actions: scroll_into_view
+                    text_run 000000000000085f = "Español"
+              list_item 0000000000000840
+                link 0000000000000860 "فارسی" -> https://fa.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000862 "Persian (fa:)"  actions: scroll_into_view
+                    text_run 0000000000000863 = "فارسی"
+                text_run 0000000000000864 = "\u{200e}"
+              list_item 0000000000000842
+                link 0000000000000865 "Français" -> https://fr.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000866 "French (fr:)"  actions: scroll_into_view
+                    text_run 0000000000000867 = "Français"
+              list_item 0000000000000844
+                link 0000000000000868 "Italiano" -> https://it.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000869 "Italian (it:)"  actions: scroll_into_view
+                    text_run 000000000000086a = "Italiano"
+              list_item 0000000000000846
+                link 000000000000086b "Nederlands" -> https://nl.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000086c "Dutch (nl:)"  actions: scroll_into_view
+                    text_run 000000000000086d = "Nederlands"
+              list_item 0000000000000848
+                link 000000000000086e "日本語" -> https://ja.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000086f "Japanese (ja:)"  actions: scroll_into_view
+                    text_run 0000000000000870 = "日本語"
+              list_item 000000000000084a
+                link 0000000000000871 "Polski" -> https://pl.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000872 "Polish (pl:)"  actions: scroll_into_view
+                    text_run 0000000000000873 = "Polski"
+              list_item 000000000000084c
+                link 0000000000000874 "Português" -> https://pt.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000875 "Portuguese (pt:)"  actions: scroll_into_view
+                    text_run 0000000000000876 = "Português"
+              list_item 000000000000084e
+                link 0000000000000877 "Русский" -> https://ru.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000878 "Russian (ru:)"  actions: scroll_into_view
+                    text_run 0000000000000879 = "Русский"
+              list_item 0000000000000850
+                link 000000000000087a "Svenska" -> https://sv.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000087b "Swedish (sv:)"  actions: scroll_into_view
+                    text_run 000000000000087c = "Svenska"
+              list_item 0000000000000852
+                link 000000000000087d "Українська" -> https://uk.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000087e "Ukrainian (uk:)"  actions: scroll_into_view
+                    text_run 000000000000087f = "Українська"
+              list_item 0000000000000854
+                link 0000000000000880 "Tiếng Việt" -> https://vi.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000881 "Vietnamese (vi:)"  actions: scroll_into_view
+                    text_run 0000000000000882 = "Tiếng Việt"
+              list_item 0000000000000856
+                link 0000000000000883 "中文" -> https://zh.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000884 "Chinese (zh:)"  actions: scroll_into_view
+                    text_run 0000000000000885 = "中文"
+          list_item 0000000000000824
+            heading 000000000000088f "250,000+ articles" level 3  actions: scroll_into_view
+              text_run 0000000000000893 = "250,000+ articles"
+            list 0000000000000896
+              list_item 0000000000000898
+                link 00000000000008c7 "Bahasa Indonesia" -> https://id.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008c8 "Indonesian (id:)"  actions: scroll_into_view
+                    text_run 00000000000008c9 = "Bahasa Indonesia"
+              list_item 000000000000089a
+                link 00000000000008ca "Bahasa Melayu" -> https://ms.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008cb "Malay (ms:)"  actions: scroll_into_view
+                    text_run 00000000000008cc = "Bahasa Melayu"
+              list_item 000000000000089c
+                link 00000000000008cd "Bân-lâm-gú" -> https://zh-min-nan.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008ce "Minnan (nan:)"  actions: scroll_into_view
+                    text_run 00000000000008cf = "Bân-lâm-gú"
+              list_item 000000000000089e
+                link 00000000000008d0 "Български" -> https://bg.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008d1 "Bulgarian (bg:)"  actions: scroll_into_view
+                    text_run 00000000000008d2 = "Български"
+              list_item 00000000000008a0
+                link 00000000000008d3 "Català" -> https://ca.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008d4 "Catalan (ca:)"  actions: scroll_into_view
+                    text_run 00000000000008d5 = "Català"
+              list_item 00000000000008a2
+                link 00000000000008d6 "Čeština" -> https://cs.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008d7 "Czech (cs:)"  actions: scroll_into_view
+                    text_run 00000000000008d8 = "Čeština"
+              list_item 00000000000008a4
+                link 00000000000008d9 "Dansk" -> https://da.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008da "Danish (da:)"  actions: scroll_into_view
+                    text_run 00000000000008db = "Dansk"
+              list_item 00000000000008a6
+                link 00000000000008dc "Eesti" -> https://et.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008dd "Estonian (et:)"  actions: scroll_into_view
+                    text_run 00000000000008de = "Eesti"
+              list_item 00000000000008a8
+                link 00000000000008df "Ελληνικά" -> https://el.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008e0 "Greek (el:)"  actions: scroll_into_view
+                    text_run 00000000000008e1 = "Ελληνικά"
+              list_item 00000000000008aa
+                link 00000000000008e2 "Esperanto" -> https://eo.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008e3 "Esperanto (eo:)"  actions: scroll_into_view
+                    text_run 00000000000008e4 = "Esperanto"
+              list_item 00000000000008ac
+                link 00000000000008e5 "Euskara" -> https://eu.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008e6 "Basque (eu:)"  actions: scroll_into_view
+                    text_run 00000000000008e7 = "Euskara"
+              list_item 00000000000008ae
+                link 00000000000008e8 "עברית" -> https://he.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008e9 "Hebrew (he:)"  actions: scroll_into_view
+                    text_run 00000000000008ea = "עברית"
+              list_item 00000000000008b0
+                link 00000000000008eb "Հայերեն" -> https://hy.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008ec "Armenian (hy:)"  actions: scroll_into_view
+                    text_run 00000000000008ed = "Հայերեն"
+              list_item 00000000000008b2
+                link 00000000000008ee "한국어" -> https://ko.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008ef "Korean (ko:)"  actions: scroll_into_view
+                    text_run 00000000000008f0 = "한국어"
+              list_item 00000000000008b4
+                link 00000000000008f1 "Magyar" -> https://hu.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008f2 "Hungarian (hu:)"  actions: scroll_into_view
+                    text_run 00000000000008f3 = "Magyar"
+              list_item 00000000000008b6
+                link 00000000000008f4 "Norsk bokmål" -> https://no.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008f5 "Norwegian (no:)"  actions: scroll_into_view
+                    text_run 00000000000008f6 = "Norsk bokmål"
+              list_item 00000000000008b8
+                link 00000000000008f7 "Română" -> https://ro.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008f8 "Romanian (ro:)"  actions: scroll_into_view
+                    text_run 00000000000008f9 = "Română"
+              list_item 00000000000008ba
+                link 00000000000008fa "Simple English" -> https://simple.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008fb "Simple English (simple:)"  actions: scroll_into_view
+                    text_run 00000000000008fc = "Simple English"
+              list_item 00000000000008bc
+                link 00000000000008fd "Slovenčina" -> https://sk.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 00000000000008fe "Slovak (sk:)"  actions: scroll_into_view
+                    text_run 00000000000008ff = "Slovenčina"
+              list_item 00000000000008be
+                link 0000000000000900 "Srpski" -> https://sr.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000901 "Serbian (sr:)"  actions: scroll_into_view
+                    text_run 0000000000000902 = "Srpski"
+              list_item 00000000000008c0
+                link 0000000000000903 "Srpskohrvatski" -> https://sh.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000904 "Serbo-Croatian (sh:)"  actions: scroll_into_view
+                    text_run 0000000000000905 = "Srpskohrvatski"
+              list_item 00000000000008c2
+                link 0000000000000906 "Suomi" -> https://fi.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000907 "Finnish (fi:)"  actions: scroll_into_view
+                    text_run 0000000000000908 = "Suomi"
+              list_item 00000000000008c4
+                link 0000000000000909 "Türkçe" -> https://tr.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000090a "Turkish (tr:)"  actions: scroll_into_view
+                    text_run 000000000000090b = "Türkçe"
+              list_item 00000000000008c6
+                link 000000000000090c "Oʻzbekcha" -> https://uz.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000090d "Uzbek (uz:)"  actions: scroll_into_view
+                    text_run 000000000000090e = "Oʻzbekcha"
+          list_item 0000000000000826
+            heading 0000000000000918 "50,000+ articles" level 3  actions: scroll_into_view
+              text_run 000000000000091c = "50,000+ articles"
+            list 000000000000091f
+              list_item 0000000000000921
+                link 000000000000094e "Asturianu" -> https://ast.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000094f "Asturian (ast:)"  actions: scroll_into_view
+                    text_run 0000000000000950 = "Asturianu"
+              list_item 0000000000000923
+                link 0000000000000951 "Azərbaycanca" -> https://az.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000952 "Azerbaijani (az:)"  actions: scroll_into_view
+                    text_run 0000000000000953 = "Azərbaycanca"
+              list_item 0000000000000925
+                link 0000000000000954 "ব\u{9be}ংল\u{9be}" -> https://bn.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000955 "Bangla (bn:)"  actions: scroll_into_view
+                    text_run 0000000000000956 = "ব\u{9be}ংল\u{9be}"
+              list_item 0000000000000927
+                link 0000000000000957 "Bosanski" -> https://bs.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000958 "Bosnian (bs:)"  actions: scroll_into_view
+                    text_run 0000000000000959 = "Bosanski"
+              list_item 0000000000000929
+                link 000000000000095a "کوردی" -> https://ckb.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000095b "Central Kurdish (ckb:)"  actions: scroll_into_view
+                    text_run 000000000000095c = "کوردی"
+              list_item 000000000000092b
+                link 000000000000095d "Frysk" -> https://fy.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000095e "Western Frisian (fy:)"  actions: scroll_into_view
+                    text_run 000000000000095f = "Frysk"
+              list_item 000000000000092d
+                link 0000000000000960 "Gaeilge" -> https://ga.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000961 "Irish (ga:)"  actions: scroll_into_view
+                    text_run 0000000000000962 = "Gaeilge"
+              list_item 000000000000092f
+                link 0000000000000963 "Galego" -> https://gl.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000964 "Galician (gl:)"  actions: scroll_into_view
+                    text_run 0000000000000965 = "Galego"
+              list_item 0000000000000931
+                link 0000000000000966 "Hrvatski" -> https://hr.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000967 "Croatian (hr:)"  actions: scroll_into_view
+                    text_run 0000000000000968 = "Hrvatski"
+              list_item 0000000000000933
+                link 0000000000000969 "ქართული" -> https://ka.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000096a "Georgian (ka:)"  actions: scroll_into_view
+                    text_run 000000000000096b = "ქართული"
+              list_item 0000000000000935
+                link 000000000000096c "Kurdî" -> https://ku.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000096d "Kurdish (ku:)"  actions: scroll_into_view
+                    text_run 000000000000096e = "Kurdî"
+              list_item 0000000000000937
+                link 000000000000096f "Latviešu" -> https://lv.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000970 "Latvian (lv:)"  actions: scroll_into_view
+                    text_run 0000000000000971 = "Latviešu"
+              list_item 0000000000000939
+                link 0000000000000972 "Lietuvių" -> https://lt.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000973 "Lithuanian (lt:)"  actions: scroll_into_view
+                    text_run 0000000000000974 = "Lietuvių"
+              list_item 000000000000093b
+                link 0000000000000975 "മലയ\u{d3e}ളം" -> https://ml.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000976 "Malayalam (ml:)"  actions: scroll_into_view
+                    text_run 0000000000000977 = "മലയ\u{d3e}ളം"
+              list_item 000000000000093d
+                link 0000000000000978 "Македонски" -> https://mk.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000979 "Macedonian (mk:)"  actions: scroll_into_view
+                    text_run 000000000000097a = "Македонски"
+              list_item 000000000000093f
+                link 000000000000097b "မြန\u{103a}မာဘာသာ" -> https://my.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000097c "Burmese (my:)"  actions: scroll_into_view
+                    text_run 000000000000097d = "မြန\u{103a}မာဘာသာ"
+              list_item 0000000000000941
+                link 000000000000097e "Norsk nynorsk" -> https://nn.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000097f "Norwegian Nynorsk (nn:)"  actions: scroll_into_view
+                    text_run 0000000000000980 = "Norsk nynorsk"
+              list_item 0000000000000943
+                link 0000000000000981 "ਪ\u{a70}ਜਾਬੀ" -> https://pa.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000982 "Punjabi (pa:)"  actions: scroll_into_view
+                    text_run 0000000000000983 = "ਪ\u{a70}ਜਾਬੀ"
+              list_item 0000000000000945
+                link 0000000000000984 "Shqip" -> https://sq.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000985 "Albanian (sq:)"  actions: scroll_into_view
+                    text_run 0000000000000986 = "Shqip"
+              list_item 0000000000000947
+                link 0000000000000987 "Slovenščina" -> https://sl.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000988 "Slovenian (sl:)"  actions: scroll_into_view
+                    text_run 0000000000000989 = "Slovenščina"
+              list_item 0000000000000949
+                link 000000000000098a "ไทย" -> https://th.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000098b "Thai (th:)"  actions: scroll_into_view
+                    text_run 000000000000098c = "ไทย"
+              list_item 000000000000094b
+                link 000000000000098d "త\u{c46}లుగు" -> https://te.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 000000000000098e "Telugu (te:)"  actions: scroll_into_view
+                    text_run 000000000000098f = "త\u{c46}లుగు"
+              list_item 000000000000094d
+                link 0000000000000990 "اردو" -> https://ur.wikipedia.org/wiki/  actions: click, focus, blur, scroll_into_view
+                  generic_container 0000000000000991 "Urdu (ur:)"  actions: scroll_into_view
+                    text_run 0000000000000992 = "اردو"
+        button 0000000000000999 "349 languages" unchecked  actions: click, focus, blur, scroll_into_view
+    content_info 0000000000000f27
+      list 0000000000000f2a
+        list_item 0000000000000f33
+          text_run 0000000000000f3b = "Page was rendered with "
+          link 0000000000000f3c "Parsoid" -> https://www.mediawiki.org/wiki/Special:MyLanguage/Parsoid  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f3e = "Parsoid"
+          text_run 0000000000000f3d = "."
+        list_item 0000000000000f35
+          text_run 0000000000000f3f = "Text is available under the "
+          link 0000000000000f40 "Creative Commons Attribution-ShareAlike 4.0 License" -> https://en.wikipedia.org/wiki/Wikipedia:Text_of_the_Creative_Commons_Attribution-ShareAlike_4.0_International_License  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f48 = "Creative Commons Attribution-ShareAlike 4.0 License"
+          text_run 0000000000000f41 = ";\nadditional terms may apply. By using this site, you agree to the "
+          link 0000000000000f42 "Terms of Use" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Terms_of_Use  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f49 = "Terms of Use"
+          text_run 0000000000000f43 = " and "
+          link 0000000000000f44 "Privacy Policy" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Privacy_policy  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f4a = "Privacy Policy"
+          text_run 0000000000000f45 = ". Wikipedia® is a registered trademark of the "
+          link 0000000000000f46 "Wikimedia Foundation, Inc." -> https://wikimediafoundation.org/  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f4b = "Wikimedia Foundation, Inc."
+          text_run 0000000000000f47 = ", a non-profit organization."
+      list 0000000000000f2c
+        list_item 0000000000000f4d
+          link 0000000000000f61 "Privacy policy" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Privacy_policy  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f62 = "Privacy policy"
+        list_item 0000000000000f4f
+          link 0000000000000f63 "About Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:About  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f64 = "About Wikipedia"
+        list_item 0000000000000f51
+          link 0000000000000f65 "Disclaimers" -> https://en.wikipedia.org/wiki/Wikipedia:General_disclaimer  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f66 = "Disclaimers"
+        list_item 0000000000000f53
+          link 0000000000000f67 "Contact Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:Contact_us  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f68 = "Contact Wikipedia"
+        list_item 0000000000000f55
+          link 0000000000000f69 "Legal & safety contacts" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Legal:Wikimedia_Foundation_Legal_and_Safety_Contact_Information  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f6a = "Legal & safety contacts"
+        list_item 0000000000000f57
+          link 0000000000000f6b "Code of Conduct" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Universal_Code_of_Conduct  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f6c = "Code of Conduct"
+        list_item 0000000000000f59
+          link 0000000000000f6d "Developers" -> https://developer.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f6e = "Developers"
+        list_item 0000000000000f5b
+          link 0000000000000f6f "Statistics" -> https://stats.wikimedia.org/#/en.wikipedia.org  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f70 = "Statistics"
+        list_item 0000000000000f5d
+          link 0000000000000f71 "Cookie statement" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Cookie_statement  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f72 = "Cookie statement"
+        list_item 0000000000000f5f
+          link 0000000000000f73 "Mobile view" -> https://en.wikipedia.org/w/index.php?title=Main_Page&mobileaction=toggle_view_mobile  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000000f74 = "Mobile view"
+      list 0000000000000f2e
+        list_item 0000000000000f76
+          link 0000000000000f7a -> https://www.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+            image 0000000000000f7d "Wikimedia Foundation"  actions: scroll_into_view
+        list_item 0000000000000f78
+          link 0000000000000f7e -> https://www.mediawiki.org/  actions: click, focus, blur, scroll_into_view
+            image 0000000000000f81 "Powered by MediaWiki"  actions: scroll_into_view

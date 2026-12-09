@@ -1,0 +1,33 @@
+From b26a7d92ba5caa4f5e6ce8785a9b5e378f4cc173 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 11 Nov 2026 13:42:00 +0000
+Subject: [PATCH] layout: content alt text (the items after the / in content:
+ <items> / <alt>) is not rendered
+
+With layout.css.content.alt-text.enabled on, Stylo parses the alt text into ContentItems after alt_start, and layout rendered it as content.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ components/layout/dom_traversal.rs | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/components/layout/dom_traversal.rs b/components/layout/dom_traversal.rs
+index f555caa08..22bccca2b 100644
+--- a/components/layout/dom_traversal.rs
++++ b/components/layout/dom_traversal.rs
+@@ -349,9 +349,12 @@ pub(crate) fn generate_pseudo_element_content(
+ ) -> Vec<PseudoElementContentItem> {
+     match &pseudo_element_info.style.get_counters().content {
+         Content::Items(items) => {
++            // `content: <items> / <alt text>`: the items after `alt_start` are the alternative text for assistive technology
++            // and are never rendered. (Rendering them printed MDN's visually hidden "(external)" over the text.)
+             items
+                 .items
+                 .iter()
++                .take(items.alt_start)
+                 .filter_map(|item| {
+                     match item {
+                         ContentItem::String(s) => {
+-- 
+2.53.0
+

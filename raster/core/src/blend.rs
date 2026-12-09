@@ -23,6 +23,7 @@ use crate::state::RasterState;
 use crate::texture::{
     pack, unpack, HalfRGBA8, PackedR8, PackedRGBA32F, PackedRGBA8, WideR8, WideRG8, WideRGBA32F, WideRGBA8,
 };
+use lucinanet_raster_rules as rules;
 
 // ---- gl.cc: BlendKey ----------------------------------------------------------------------------------------
 
@@ -64,6 +65,20 @@ pub const BLEND_HSL_COLOR_KHR: BlendKey = 27;
 pub const BLEND_HSL_LUMINOSITY_KHR: BlendKey = 28;
 pub const SWGL_BLEND_DROP_SHADOW: BlendKey = 29;
 pub const SWGL_BLEND_SUBPIXEL_TEXT: BlendKey = 30;
+
+/// WebRender's `BlendMode::MultiplyDualSource` (CSS `mix-blend-mode: multiply`, LucinaNet-webrender
+/// `src/device/gl.rs:4061`): `(GL_ONE_MINUS_DST_ALPHA, GL_ONE_MINUS_SRC1_COLOR, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)`, i.e.
+/// `src * (1 - dst.a) + dst * (1 - src1)` over rgb and plain source-over over alpha. gl.cc has no entry for it and
+/// blends it as source-over (`LOG-ISSUES.md` class 38), so this key is the port's own, and it sits past the C++'s four
+/// groups: `tests/oracle_blend.rs` compares only `0..4 * BLEND_KEY_COUNT`, and adding the state to
+/// `rules::BLEND_TABLE` would make swgl's hash alias it (`raster/rules/tests/blend_hash.rs`). The clip-mask and AA
+/// offsets of the C++ keys (`+31`, `+62`) keep working on it.
+pub const BLEND_MULTIPLY_DUAL_SOURCE: BlendKey = 4 * BLEND_KEY_COUNT;
+
+/// The four factors of [`BLEND_MULTIPLY_DUAL_SOURCE`], as a row of `rules::BLEND_TABLE` would spell them (the state
+/// `gl::Context::hash_blend_key` recognises).
+pub const MULTIPLY_DUAL_SOURCE: (u32, u32, u32, u32) =
+    (rules::GL_ONE_MINUS_DST_ALPHA, rules::GL_ONE_MINUS_SRC1_COLOR, rules::GL_ONE, rules::GL_ONE_MINUS_SRC_ALPHA);
 
 pub const BLEND_KEY_NONE: BlendKey = BLEND_ONE_ZERO;
 pub const MASK_BLEND_KEY_NONE: BlendKey = BLEND_KEY_COUNT;
@@ -938,6 +953,38 @@ pub unsafe fn blend_pixels_RGBA8(
                     m = muldiv256(m, aa);
                 }
                 muldiv255(src, m) + dst - muldiv255(secondary, m)
+            }
+        };
+    }
+
+    if key >= BLEND_MULTIPLY_DUAL_SOURCE {
+        // `src * (1 - dst.a) + dst * (1 - src1)` over rgb, source-over over alpha. As for the C++'s dual-source key,
+        // the secondary color carries the pixel's coverage too, and the group is the key's distance from
+        // `BLEND_MULTIPLY_DUAL_SOURCE` (`+31` = clip mask, `+62` = anti-aliasing).
+        let group = (key - BLEND_MULTIPLY_DUAL_SOURCE) / BLEND_KEY_COUNT;
+        let src1 = pack_pixels_RGBA8(fs.gl_SecondaryFragColor, 255.0);
+        // `muldiv255(x, _) <= x` for the 0..255 lanes here, so no lane of either subtraction wraps below zero.
+        let multiply = |src: WideRGBA8, src1: WideRGBA8| {
+            src + dst
+                - ((muldiv255(src, alphas(dst)) + muldiv255(src1, dst)) & RGB_MASK)
+                - (muldiv255(dst, alphas(src)) & ALPHA_MASK)
+        };
+        return match group {
+            0 => multiply(src, src1),
+            1 => {
+                let m = mask();
+                multiply(muldiv255(src, m), muldiv255(src1, m))
+            }
+            2 => match aa() {
+                Some(aa) => multiply(muldiv256(src, aa), muldiv256(src1, aa)),
+                None => multiply(src, src1),
+            },
+            _ => {
+                let mut m = mask();
+                if let Some(aa) = aa() {
+                    m = muldiv256(m, aa);
+                }
+                multiply(muldiv255(src, m), muldiv255(src1, m))
             }
         };
     }

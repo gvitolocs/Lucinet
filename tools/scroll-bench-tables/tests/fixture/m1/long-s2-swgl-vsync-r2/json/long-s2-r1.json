@@ -1,5 +1,5 @@
 {
-  "meta": {"url": "file://<work-dir>/lucinanet/scroll-bench/m1/long-s2-swgl-vsync-r2/pages/long.html", "steps": 60, "delta_css_px": 120.000, "scale": 2.000, "device_px": [3480, 2180], "css_px": [1740, 1090], "paced": true, "raster": "swgl", "raster_threads": "default", "nominal_ms": 16.7, "step_timeout_ms": 2000, "log": "/dev/stderr"},
+  "meta": {"url": "file:///home/nez/scratch/lucinanet/scroll-bench/m1/long-s2-swgl-vsync-r2/pages/long.html", "steps": 60, "delta_css_px": 120.000, "scale": 2.000, "device_px": [3480, 2180], "css_px": [1740, 1090], "paced": true, "raster": "swgl", "raster_threads": "default", "nominal_ms": 16.7, "step_timeout_ms": 2000, "log": "/dev/stderr"},
   "steps_without_frame": 42,
   "summary": {"frames": 21, "display_lists": 0, "stepped_frames": 18, "window_device_px": 7586400, "tiles_redrawn_pct": 33.370, "colour_dirty_pct": 1.718, "full_paint_frames": 20, "layout_diag": true, "async_evidence": "18 frames followed a step and none reported a reflow at all: the compositor moved the scroll tree alone", "swgl_ms": 181.8, "swgl_window_ms": 2861},
   "stats": {

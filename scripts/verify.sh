@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs LucinaNet's Verus proofs (verification/*.rs) with the Verus LucinaOS pins. Run it through the
-# verification script, one verification at a time. VERIFY_ONLY names one file, including a model.
+# Runs LucinaNet's Verus proofs (verification/*.rs) with the Verus LucinaOS pins. Run it through
+# `verify-gate` (one verification at a time). VERIFY_ONLY names one file, including a model.
 #
 # verification/servo-ax.rs proves our Servo fork's accessibility rules where the fork is checked out
 # next to LucinaNet (../LucinaNet-servo). LUCINANET_SERVO points it at another checkout (a worktree).

@@ -1,6 +1,6 @@
 # sitejs
 
-Saves the JavaScript that real pages load, for engine tests outside a browser (written for the Perry vs
+Saves the JavaScript that real pages load, for engine tests outside a browser (written by Mistral Vibe for the Perry vs
 Brimstone test, `docs/research/perry-vs-brimstone.md`). Standalone crate, not a member of the LucinaNet workspace.
 
 ```
@@ -13,4 +13,4 @@ script (`ext-NN-*.js`, `inline-NN.js`, `pre-NN-*.js`), and `manifest.json` (url,
 Preload and external entries can be the same file; dedupe by `sha256`. Files are renamed, so ES modules' relative imports
 between captured chunks don't resolve.
 
-The 2026-11-04 capture is on the build host in `<work-dir>/lucinanet/site-scripts-2026-11-04/`.
+The 2026-11-04 capture is on nezopt in `~/scratch/lucinanet/site-scripts-2026-11-04/`.

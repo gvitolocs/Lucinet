@@ -3,24 +3,21 @@
 # (built with SWGL_STRICT_FP=1: --backend cxx is strict swgl, --backend rust is lucinanet-raster), then diff frames.
 set -uo pipefail
 
-# Set WORK_DIR to a scratch directory holding the recorded traces and the built binaries.
-WORK_DIR=${WORK_DIR:-$(mktemp -d)}
-
-TRACES_DIR=$WORK_DIR/lucinanet-raster/traces
+TRACES_DIR=/home/nez/scratch/lucinanet-raster/traces
 OUT_DIR=
 THREADS=
 TOLERANCE=0
 PAGES=()
 
-GLTRACE=${GLTRACE:-$WORK_DIR/lucinanet-raster/target-s-strict/release/gltrace}
-PIXDIFF=${PIXDIFF:-$WORK_DIR/lucinanet-raster/target-pixdiff/release/pixdiff}
+GLTRACE=${GLTRACE:-/home/nez/scratch/lucinanet-raster/target-s-strict/release/gltrace}
+PIXDIFF=${PIXDIFF:-/home/nez/scratch/lucinanet-raster/target-pixdiff/release/pixdiff}
 
 usage() {
   cat <<'EOF'
 Usage: raster/compare.sh [--traces DIR] [--out DIR] [--threads N] [--tolerance N] [page ...]
 
-  --traces DIR       directory of trace pages (default: $WORK_DIR/lucinanet-raster/traces)
-  --out DIR          output directory (default: $WORK_DIR/lucinanet-raster/compare/<UTC timestamp>)
+  --traces DIR       directory of trace pages (default: /home/nez/scratch/lucinanet-raster/traces)
+  --out DIR          output directory (default: /home/nez/scratch/lucinanet-raster/compare/<UTC timestamp>)
   --threads N        the Rust replay draws with N threads on CPUs 4..3+N (the C++ oracle has one thread)
   --tolerance N      pixdiff tolerance (default: 0)
   page ...           pages to run (default: every subdirectory of --traces, sorted)
@@ -63,7 +60,7 @@ if [[ ${#PAGES[@]} -eq 0 ]]; then
 fi
 
 if [[ -z $OUT_DIR ]]; then
-  OUT_DIR="$WORK_DIR/lucinanet-raster/compare/$(date -u +%Y%m%d-%H%M%S)"
+  OUT_DIR="/home/nez/scratch/lucinanet-raster/compare/$(date -u +%Y%m%d-%H%M%S)"
 fi
 mkdir -p "$OUT_DIR"
 SUMMARY="$OUT_DIR/summary.txt"

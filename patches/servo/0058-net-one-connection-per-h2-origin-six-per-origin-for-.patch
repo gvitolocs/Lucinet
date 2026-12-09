@@ -1,0 +1,2563 @@
+From b32a84e5f317b0da206800f282366494743334c0 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 11 Nov 2026 14:12:53 +0000
+Subject: [PATCH 58/59] net: one connection per h2 origin, six per origin for
+ HTTP/1.1, a name cache, TLS session store, preconnect
+
+LucinaNet 0058. hyper-util starts a connect for every request without an idle connection and drops all but one after ALPN
+says h2 (bbc.com: 138 connections to 9 hosts). OriginGate makes the first request to an origin the probe; the others wait for
+its headers. Connections per origin are first come first served, limit 6, freed on error and cancel. DnsCache: one lookup per
+name, 60 s positive, 5 s failures (ours), 800 entries. Session store 1024. CoreResourceMsg::Preconnect and DnsPrefetch;
+a preconnected stream waits 60 s. The rules are the Verus-checked crate components/net_policy (verify.sh, mutants.sh).
+Constants from Chromium c75b41dc and Firefox 5836a062: LucinaNet docs/specs/connector.md.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ components/net/Cargo.toml             |   3 +-
+ components/net/async_runtime.rs       |  10 +
+ components/net/connector.rs           | 433 +++++++++++++++++---
+ components/net/dns_cache.rs           | 396 +++++++++++++++++++
+ components/net/lib.rs                 |   2 +
+ components/net/origin_gate.rs         | 548 ++++++++++++++++++++++++++
+ components/net/resource_thread.rs     |   2 +
+ components/net/test_util.rs           | 115 ++++++
+ components/net/tests/connector.rs     | 189 +++++++++
+ components/net/tests/main.rs          |   1 +
+ components/net_policy/Cargo.toml      |  10 +
+ components/net_policy/mutants.sh      |  76 ++++
+ components/net_policy/src/dns.rs      |  77 ++++
+ components/net_policy/src/lib.rs      |   9 +
+ components/net_policy/src/slots.rs    |  48 +++
+ components/net_policy/tests/policy.rs | 217 ++++++++++
+ components/net_policy/verify.sh       |  28 ++
+ components/shared/net/lib.rs          |   4 +
+ 18 files changed, 2115 insertions(+), 53 deletions(-)
+ create mode 100644 components/net/dns_cache.rs
+ create mode 100644 components/net/origin_gate.rs
+ create mode 100644 components/net/tests/connector.rs
+ create mode 100644 components/net_policy/Cargo.toml
+ create mode 100755 components/net_policy/mutants.sh
+ create mode 100644 components/net_policy/src/dns.rs
+ create mode 100644 components/net_policy/src/lib.rs
+ create mode 100644 components/net_policy/src/slots.rs
+ create mode 100644 components/net_policy/tests/policy.rs
+ create mode 100755 components/net_policy/verify.sh
+
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index 0106f09fc..8d613ae5a 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -52,6 +52,7 @@ imsz = { workspace = true }
+ ipc-channel = { workspace = true }
+ itertools = { workspace = true }
+ libc = { workspace = true }
++lucinanet-net-policy = { path = "../net_policy" }
+ log = { workspace = true }
+ malloc_size_of = { workspace = true }
+ malloc_size_of_derive = { workspace = true }
+@@ -85,7 +86,7 @@ servo_arc = { workspace = true }
+ smallvec = { workspace = true }
+ tempfile = { workspace = true }
+ time = { workspace = true }
+-tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread", "sync"] }
++tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread", "sync", "time"] }
+ tokio-rustls = { workspace = true }
+ tokio-stream = { workspace = true }
+ tokio-util = { workspace = true, features = ["codec", "io"] }
+diff --git a/components/net/async_runtime.rs b/components/net/async_runtime.rs
+index f8b89791a..7bf452cd5 100644
+--- a/components/net/async_runtime.rs
++++ b/components/net/async_runtime.rs
+@@ -69,6 +69,16 @@ pub fn async_runtime_initialized() -> bool {
+     ASYNC_RUNTIME_HANDLE.get().is_some()
+ }
+ 
++/// LucinaNet: the runtime of the calling task, or the net runtime from any other thread (the resource thread).
++pub fn runtime_handle() -> Handle {
++    Handle::try_current().unwrap_or_else(|_| {
++        ASYNC_RUNTIME_HANDLE
++            .get()
++            .expect("Runtime handle should be initialized on start-up")
++            .clone()
++    })
++}
++
+ /// Spawn a task using the handle to the runtime.
+ pub fn spawn_task<F>(task: F)
+ where
+diff --git a/components/net/connector.rs b/components/net/connector.rs
+index 73b61595d..ba06ab279 100644
+--- a/components/net/connector.rs
++++ b/components/net/connector.rs
+@@ -8,7 +8,7 @@ use std::convert::TryFrom;
+ use std::error::Error;
+ use std::net::SocketAddr;
+ use std::sync::{Arc, LazyLock};
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ use std::{fmt, io};
+ 
+ use futures::task::{Context, Poll};
+@@ -28,7 +28,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
+ use log::warn;
+ use parking_lot::Mutex;
+ use rustls::client::danger::ServerCertVerifier;
+-use rustls::client::{ClientConnection, EchStatus};
++use rustls::client::{ClientConnection, EchStatus, Resumption};
+ use rustls::crypto::CryptoProvider;
+ use rustls::{CipherSuite, ClientConfig, NamedGroup, ProtocolVersion};
+ use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
+@@ -37,7 +37,9 @@ use tokio::net::TcpStream;
+ use tower::Service;
+ 
+ use crate::async_runtime::spawn_task;
++use crate::dns_cache::{BoxFuture, DnsCache, NameLookup, Resolver};
+ use crate::hosts::replace_host;
++use crate::origin_gate::{ConnSlot, OriginGate, OriginKey};
+ 
+ pub const BUF_SIZE: usize = 32768;
+ 
+@@ -48,8 +50,19 @@ pub const ALPN_H2: &str = "h2";
+ /// so that a host with no IPv6 asks for A records only. hyper's `GaiResolver` asks for every family:
+ /// one more query and one more answer to wait for, for addresses that cannot be reached. On Juno,
+ /// which has no IPv6, that second answer is sometimes lost and musl waits 2.5 s to ask again.
++///
++/// LucinaNet: the answers come from a [`Resolver`] (by default a [`DnsCache`] over `getaddrinfo`), so a name is
++/// asked once a minute and once at a time.
+ #[derive(Clone)]
+-pub struct AddrConfigResolver;
++pub struct AddrConfigResolver {
++    resolver: Arc<dyn Resolver>,
++}
++
++impl AddrConfigResolver {
++    pub fn new(resolver: Arc<dyn Resolver>) -> Self {
++        Self { resolver }
++    }
++}
+ 
+ impl Service<Name> for AddrConfigResolver {
+     type Response = std::vec::IntoIter<SocketAddr>;
+@@ -62,28 +75,38 @@ impl Service<Name> for AddrConfigResolver {
+ 
+     fn call(&mut self, name: Name) -> Self::Future {
+         let host = name.as_str().to_owned();
++        let answer = self.resolver.resolve(&host);
+         Box::pin(async move {
+-            let started = std::time::Instant::now();
+-            let found = tokio::task::spawn_blocking(move || {
+-                let queued = started.elapsed();
+-                let found = lookup_host(&host);
+-                net_phase(&format!("dns {host} (queued {} ms)", queued.as_millis()), started);
+-                found
+-            })
+-            .await
+-            .map_err(io::Error::other)?;
+-            found
++            let started = Instant::now();
++            let answer = answer.await;
++            net_phase(&format!("dns-wait {host}"), started);
++            match answer {
++                Ok(addrs) => Ok(addrs.to_vec().into_iter()),
++                Err(error) => Err(error.to_io()),
++            }
+         })
+     }
+ }
+ 
++/// The blocking lookup under the cache: `getaddrinfo` with `AI_ADDRCONFIG`.
++pub struct GetAddrInfo;
++
++impl NameLookup for GetAddrInfo {
++    fn lookup(&self, host: &str) -> io::Result<Vec<SocketAddr>> {
++        lookup_host(host).map(Iterator::collect)
++    }
++}
++
+ /// LucinaNet: with `LUCINANET_TIMING`, one line per step of a connection (`netphase <uptime> <step> <ms>`), the
+ /// steps Servo's navigation timing leaves at zero (domain lookup, connect, secure connection).
+ pub fn net_phase(step: &str, started: std::time::Instant) {
+     static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LUCINANET_TIMING").is_some());
+     if *ON {
+         // CLOCK_MONOTONIC to the microsecond, the clock LucinaNet's own `phase` lines use.
+-        let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
++        let mut now = libc::timespec {
++            tv_sec: 0,
++            tv_nsec: 0,
++        };
+         // SAFETY: a valid clock id and a timespec to fill.
+         #[allow(unsafe_code)]
+         unsafe {
+@@ -152,8 +175,8 @@ pub struct ServoHttpConnector {
+ }
+ 
+ impl ServoHttpConnector {
+-    fn new() -> ServoHttpConnector {
+-        let mut inner = HyperHttpConnector::new_with_resolver(AddrConfigResolver);
++    fn new(resolver: Arc<dyn Resolver>) -> ServoHttpConnector {
++        let mut inner = HyperHttpConnector::new_with_resolver(AddrConfigResolver::new(resolver));
+         inner.enforce_http(false);
+         inner.set_happy_eyeballs_timeout(None);
+         inner.set_connect_timeout(Some(Duration::from_secs(pref!(network_connection_timeout))));
+@@ -208,26 +231,147 @@ impl Service<Destination> for ServoHttpConnector {
+ 
+ type BoxError = Box<dyn std::error::Error + Send + Sync>;
+ 
+-#[derive(Clone)]
+-pub struct InstrumentedConnector<T> {
++/// A connection made ahead of any request (`rel=preconnect`): the TLS stream, and its share of the origin.
++type PrewarmedConnection<R> = (MaybeHttpsStream<R>, ConnSlot);
++
++/// How long a connection nobody asked for is kept: Chromium `ClientSocketPoolManager::unused_idle_socket_timeout`
++/// (`kPreconnectIntervalSec` = 60, net/socket/client_socket_pool_manager.cc at c75b41dc).
++pub const PRECONNECT_IDLE: Duration = Duration::from_secs(60);
++
++struct PrewarmEntry<S> {
++    ready: Vec<(Instant, S)>,
++    connecting: usize,
++    changed: tokio::sync::watch::Sender<u64>,
++}
++
++/// Connections opened ahead of requests, by origin, waiting for the connect that wants them.
++pub struct Prewarmed<S> {
++    entries: Mutex<HashMap<String, PrewarmEntry<S>>>,
++}
++
++impl<S> Default for Prewarmed<S> {
++    fn default() -> Self {
++        Self {
++            entries: Mutex::new(HashMap::new()),
++        }
++    }
++}
++
++impl<S> Prewarmed<S> {
++    /// Claim the right to open one connection for `key`; none if there is one open or opening already.
++    fn begin(&self, key: &str) -> bool {
++        let mut entries = self.entries.lock();
++        let entry = entries
++            .entry(key.to_owned())
++            .or_insert_with(|| PrewarmEntry {
++                ready: Vec::new(),
++                connecting: 0,
++                changed: tokio::sync::watch::channel(0).0,
++            });
++        let now = Instant::now();
++        entry
++            .ready
++            .retain(|(made, _)| now.duration_since(*made) < PRECONNECT_IDLE);
++        if entry.ready.is_empty() && entry.connecting == 0 {
++            entry.connecting = 1;
++            true
++        } else {
++            false
++        }
++    }
++
++    fn finish(&self, key: &str, made: Option<S>) {
++        let mut entries = self.entries.lock();
++        if let Some(entry) = entries.get_mut(key) {
++            entry.connecting = entry.connecting.saturating_sub(1);
++            if let Some(stream) = made {
++                entry.ready.push((Instant::now(), stream));
++            }
++            entry.changed.send_modify(|n| *n += 1);
++            if entry.ready.is_empty() && entry.connecting == 0 {
++                entries.remove(key);
++            }
++        }
++    }
++
++    /// Drop connections that waited too long.
++    fn sweep(&self, key: &str) {
++        let mut entries = self.entries.lock();
++        if let Some(entry) = entries.get_mut(key) {
++            let now = Instant::now();
++            entry
++                .ready
++                .retain(|(made, _)| now.duration_since(*made) < PRECONNECT_IDLE);
++            if entry.ready.is_empty() && entry.connecting == 0 {
++                entries.remove(key);
++            }
++        }
++    }
++
++    /// A connection for `key`: one already made, or the one being made. `None` when there is none.
++    async fn take(&self, key: &str) -> Option<S> {
++        loop {
++            let mut changed;
++            {
++                let mut entries = self.entries.lock();
++                let entry = entries.get_mut(key)?;
++                let now = Instant::now();
++                entry
++                    .ready
++                    .retain(|(made, _)| now.duration_since(*made) < PRECONNECT_IDLE);
++                if let Some((_, stream)) = entry.ready.pop() {
++                    if entry.ready.is_empty() && entry.connecting == 0 {
++                        entries.remove(key);
++                    }
++                    return Some(stream);
++                }
++                if entry.connecting == 0 {
++                    entries.remove(key);
++                    return None;
++                }
++                changed = entry.changed.subscribe();
++            }
++            let _ = changed.changed().await;
++        }
++    }
++}
++
++/// `scheme://authority`, what the pool and the connector both key a connection by.
++fn origin_string(dst: &Destination) -> Option<String> {
++    Some(format!("{}://{}", dst.scheme_str()?, dst.authority()?))
++}
++
++pub struct InstrumentedConnector<T, R = TokioIo<TcpStream>> {
+     inner: HyperRustlsHttpsConnector<T>,
++    gate: Arc<OriginGate>,
++    prewarmed: Arc<Prewarmed<PrewarmedConnection<R>>>,
+ }
+ 
+-impl<T> InstrumentedConnector<T> {
+-    fn new(inner: HyperRustlsHttpsConnector<T>) -> Self {
+-        Self { inner }
++impl<T: Clone, R> Clone for InstrumentedConnector<T, R> {
++    fn clone(&self) -> Self {
++        Self {
++            inner: self.inner.clone(),
++            gate: self.gate.clone(),
++            prewarmed: self.prewarmed.clone(),
++        }
+     }
+ }
+ 
+-impl<T> From<HyperRustlsHttpsConnector<T>> for InstrumentedConnector<T> {
+-    fn from(inner: HyperRustlsHttpsConnector<T>) -> Self {
+-        Self::new(inner)
++impl<T, R> InstrumentedConnector<T, R> {
++    fn new(inner: HyperRustlsHttpsConnector<T>, gate: Arc<OriginGate>) -> Self {
++        Self {
++            inner,
++            gate,
++            prewarmed: Arc::new(Prewarmed::default()),
++        }
+     }
+ }
+ 
+ pub struct InstrumentedStream<T> {
+     inner: MaybeHttpsStream<T>,
+     tls_info: RefCell<Option<TlsHandshakeInfo>>,
++    /// LucinaNet: this stream's share of its origin's connection limit, given back when it closes.
++    _slot: Option<ConnSlot>,
+ }
+ 
+ impl<T: Unpin> Unpin for InstrumentedStream<T> {}
+@@ -249,6 +393,8 @@ pub struct TlsHandshakeInfo {
+     pub alpn_protocol: Option<String>,
+     pub certificate_chain_der: Vec<Vec<u8>>,
+     pub used_ech: bool,
++    /// LucinaNet: the handshake resumed an earlier session (a TLS ticket), saving the certificate exchange.
++    pub resumed: bool,
+ }
+ 
+ impl TlsHandshakeInfo {
+@@ -266,6 +412,7 @@ impl TlsHandshakeInfo {
+             .alpn_protocol()
+             .map(|proto| String::from_utf8_lossy(proto).into_owned());
+         let used_ech = matches!(conn.ech_status(), EchStatus::Accepted);
++        let resumed = matches!(conn.handshake_kind(), Some(rustls::HandshakeKind::Resumed));
+ 
+         Self {
+             protocol_version,
+@@ -275,6 +422,7 @@ impl TlsHandshakeInfo {
+             alpn_protocol,
+             certificate_chain_der,
+             used_ech,
++            resumed,
+         }
+     }
+ }
+@@ -283,19 +431,29 @@ impl<T> InstrumentedStream<T>
+ where
+     T: Connection + hyper::rt::Read + hyper::rt::Write + Unpin,
+ {
+-    fn from_maybe_https_stream(stream: MaybeHttpsStream<T>) -> Self {
++    fn from_maybe_https_stream(stream: MaybeHttpsStream<T>, slot: Option<ConnSlot>) -> Self {
+         match stream {
+-            MaybeHttpsStream::Http(inner) => Self {
+-                inner: MaybeHttpsStream::Http(inner),
+-                tls_info: RefCell::new(None),
++            MaybeHttpsStream::Http(inner) => {
++                if let Some(slot) = &slot {
++                    slot.negotiated(false);
++                }
++                Self {
++                    inner: MaybeHttpsStream::Http(inner),
++                    tls_info: RefCell::new(None),
++                    _slot: slot,
++                }
+             },
+             MaybeHttpsStream::Https(tls_stream) => {
+                 let (_tcp, tls) = tls_stream.inner().get_ref();
+                 let tls_info = TlsHandshakeInfo::from_connection(tls);
++                if let Some(slot) = &slot {
++                    slot.negotiated(tls.alpn_protocol() == Some(ALPN_H2.as_bytes()));
++                }
+ 
+                 Self {
+                     inner: MaybeHttpsStream::Https(tls_stream),
+                     tls_info: RefCell::new(Some(tls_info)),
++                    _slot: slot,
+                 }
+             },
+         }
+@@ -378,35 +536,94 @@ where
+     }
+ }
+ 
+-impl<T> Service<Destination> for InstrumentedConnector<T>
++impl<T, R> Service<Destination> for InstrumentedConnector<T, R>
+ where
+-    T: Service<Destination>,
+-    T::Response: Connection + hyper::rt::Read + hyper::rt::Write + Send + Unpin + 'static,
++    T: Service<Destination, Response = R> + Clone + Send + 'static,
++    R: Connection + hyper::rt::Read + hyper::rt::Write + Send + Unpin + 'static,
+     T::Future: Send + 'static,
+     T::Error: Into<BoxError>,
+ {
+-    type Response = InstrumentedStream<T::Response>;
++    type Response = InstrumentedStream<R>;
+     type Error = BoxError;
+-    type Future = std::pin::Pin<
+-        Box<dyn Future<Output = Result<InstrumentedStream<T::Response>, BoxError>> + Send>,
+-    >;
++    type Future =
++        std::pin::Pin<Box<dyn Future<Output = Result<InstrumentedStream<R>, BoxError>> + Send>>;
+ 
+     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+         self.inner.poll_ready(cx).map_err(Into::into)
+     }
+ 
+     fn call(&mut self, dst: Destination) -> Self::Future {
+-        let started = std::time::Instant::now();
+         let target = dst.to_string();
+-        let future = self.inner.call(dst);
++        let origin = OriginKey::from_uri(&dst);
++        let pool_key = origin_string(&dst);
++        let mut inner = self.inner.clone();
++        let gate = self.gate.clone();
++        let prewarmed = self.prewarmed.clone();
+         Box::pin(async move {
+-            let stream = future.await.map_err(|error| -> BoxError { error })?;
++            let started = Instant::now();
++            // A connection opened ahead for this origin (rel=preconnect) goes first.
++            if let Some(key) = &pool_key
++                && let Some((stream, slot)) = prewarmed.take(key).await
++            {
++                net_phase(&format!("preconnected {target} (used)"), started);
++                return Ok(InstrumentedStream::from_maybe_https_stream(
++                    stream,
++                    Some(slot),
++                ));
++            }
++            // At most six connections for an origin: wait for a share before opening one.
++            let slot = match &origin {
++                Some(key) => Some(gate.acquire(key).await),
++                None => None,
++            };
++            let stream = inner
++                .call(dst)
++                .await
++                .map_err(|error| -> BoxError { error })?;
+             net_phase(&format!("connected {target} (dns+tcp+tls)"), started);
+-            Ok(InstrumentedStream::from_maybe_https_stream(stream))
++            Ok(InstrumentedStream::from_maybe_https_stream(stream, slot))
+         })
+     }
+ }
+ 
++impl<T, R> InstrumentedConnector<T, R>
++where
++    T: Service<Destination, Response = R> + Clone + Send + 'static,
++    R: Connection + hyper::rt::Read + hyper::rt::Write + Send + Unpin + 'static,
++    T::Future: Send + 'static,
++    T::Error: Into<BoxError>,
++{
++    /// Open the connection (name, TCP, TLS) for `dst` ahead of the request that will want it. Does nothing if
++    /// the origin has a connection already or one is being made.
++    pub async fn preconnect(&self, dst: Destination) {
++        let (Some(origin), Some(key)) = (OriginKey::from_uri(&dst), origin_string(&dst)) else {
++            return;
++        };
++        if self.gate.live(&origin) > 0 || !self.prewarmed.begin(&key) {
++            return;
++        }
++        let started = Instant::now();
++        let target = dst.to_string();
++        let slot = self.gate.acquire(&origin).await;
++        let mut inner = self.inner.clone();
++        match inner.call(dst).await {
++            Ok(stream) => {
++                net_phase(&format!("preconnected {target} (made)"), started);
++                self.prewarmed.finish(&key, Some((stream, slot)));
++                // A connection nobody wants within the idle time is closed.
++                let prewarmed = self.prewarmed.clone();
++                tokio::time::sleep(PRECONNECT_IDLE + Duration::from_millis(100)).await;
++                prewarmed.sweep(&key);
++            },
++            Err(error) => {
++                let error: BoxError = error.into();
++                log::debug!("preconnect to {target} failed: {error}");
++                self.prewarmed.finish(&key, None);
++            },
++        }
++    }
++}
++
+ pub type Connector = InstrumentedConnector<ServoHttpConnector>;
+ pub type TlsConfig = ClientConfig;
+ 
+@@ -477,6 +694,28 @@ pub fn create_tls_config(
+     ca_certificates: CACertificates<'static>,
+     ignore_certificate_errors: bool,
+     override_manager: CertificateErrorOverrideManager,
++) -> TlsConfig {
++    create_tls_config_with_sessions(
++        ca_certificates,
++        ignore_certificate_errors,
++        override_manager,
++        Resumption::in_memory_sessions(TLS_SESSIONS_KEPT),
++    )
++}
++
++/// How many TLS sessions (tickets) one client keeps. rustls' default is 256; Chromium keeps 1024 in its
++/// `SSLClientSessionCache`.
++pub const TLS_SESSIONS_KEPT: usize = 1024;
++
++/// [`create_tls_config`] with the session store given: a [`Resumption`] over any
++/// `rustls::client::ClientSessionStore`, so a Juno system service can hold the tickets for every app and a
++/// second connection to a host, from any of them, skips the certificate exchange.
++#[servo_tracing::instrument(skip_all)]
++pub fn create_tls_config_with_sessions(
++    ca_certificates: CACertificates<'static>,
++    ignore_certificate_errors: bool,
++    override_manager: CertificateErrorOverrideManager,
++    resumption: Resumption,
+ ) -> TlsConfig {
+     let verifier = CertificateVerificationOverrideVerifier::new(
+         ca_certificates,
+@@ -485,10 +724,12 @@ pub fn create_tls_config(
+     );
+     // TODO: After <https://github.com/rustls/rustls-platform-verifier/pull/204> is merged,
+     // `dangerous` can be removed.
+-    rustls::ClientConfig::builder()
++    let mut config = rustls::ClientConfig::builder()
+         .dangerous()
+         .with_custom_certificate_verifier(Arc::new(verifier))
+-        .with_no_client_auth()
++        .with_no_client_auth();
++    config.resumption = resumption;
++    config
+ }
+ 
+ #[derive(Clone)]
+@@ -728,13 +969,13 @@ pub struct ProxyConnector {
+ }
+ 
+ impl ProxyConnector {
+-    fn new() -> Self {
++    fn new(resolver: Arc<dyn Resolver>) -> Self {
+         let matcher_builder = hyper_util::client::proxy::matcher::Matcher::builder()
+             .http(servo_config::pref!(network_http_proxy_uri))
+             .https(servo_config::pref!(network_https_proxy_uri))
+             .no(servo_config::pref!(network_http_no_proxy));
+         ProxyConnector {
+-            client: ServoHttpConnector::new(),
++            client: ServoHttpConnector::new(resolver),
+             matcher: std::sync::Arc::new(matcher_builder.build()),
+         }
+     }
+@@ -775,17 +1016,100 @@ impl Service<Destination> for ProxyConnector {
+     }
+ }
+ 
+-pub type ServoClient = Client<InstrumentedConnector<ProxyConnector>, BoxedBody>;
++pub type HyperClient = Client<InstrumentedConnector<ProxyConnector>, BoxedBody>;
++
++/// hyper's client behind the origin gate: what the fetch code sends requests through.
++#[derive(Clone)]
++pub struct ServoClient {
++    client: HyperClient,
++    gate: Arc<OriginGate>,
++    connector: InstrumentedConnector<ProxyConnector>,
++    resolver: Arc<dyn Resolver>,
++}
++
++type ClientResponse = http::Response<hyper::body::Incoming>;
++type ClientError = hyper_util::client::legacy::Error;
++
++impl ServoClient {
++    /// Send a request. A request to an origin with no connection yet waits for the first request of that origin
++    /// to make one (see [`OriginGate`]); the rest go straight to hyper.
++    pub fn request(
++        &self,
++        request: http::Request<BoxedBody>,
++    ) -> BoxFuture<Result<ClientResponse, ClientError>> {
++        let client = self.client.clone();
++        let gate = self.gate.clone();
++        Box::pin(async move {
++            let probe = match OriginKey::from_uri(request.uri()) {
++                Some(key) => gate.enter(&key).await,
++                None => None,
++            };
++            let result = client.request(request).await;
++            // Headers are in (or the request failed): the connection is in hyper's pool for the others.
++            drop(probe);
++            result
++        })
++    }
++
++    /// `rel=preconnect`: name, TCP and TLS for `url`'s origin now, for the first request to use.
++    pub fn preconnect(&self, url: &url::Url) {
++        let Some(dst) = origin_uri(url) else { return };
++        let connector = self.connector.clone();
++        crate::async_runtime::runtime_handle().spawn(async move {
++            connector.preconnect(dst).await;
++        });
++    }
++
++    /// `rel=dns-prefetch`: the address of `url`'s host, into the cache.
++    pub fn dns_prefetch(&self, url: &url::Url) {
++        if let Some(host) = url.host_str() {
++            self.resolver.prefetch(&replace_host(host));
++        }
++    }
++
++    /// The gate, for tests and for the memory report.
++    pub fn gate(&self) -> &Arc<OriginGate> {
++        &self.gate
++    }
++}
++
++/// `scheme://host[:port]/` as the connector is asked for it.
++fn origin_uri(url: &url::Url) -> Option<Destination> {
++    if !matches!(url.scheme(), "http" | "https") {
++        return None;
++    }
++    let host = url.host_str()?;
++    let authority = match url.port() {
++        Some(port) => format!("{host}:{port}"),
++        None => host.to_owned(),
++    };
++    Destination::builder()
++        .scheme(url.scheme())
++        .authority(authority)
++        .path_and_query("/")
++        .build()
++        .ok()
++}
+ 
+ pub fn create_http_client(tls_config: TlsConfig) -> ServoClient {
++    create_http_client_with_resolver(tls_config, Arc::new(DnsCache::system()))
++}
++
++/// [`create_http_client`] with the name service given, for a system-wide resolver or a test.
++pub fn create_http_client_with_resolver(
++    tls_config: TlsConfig,
++    resolver: Arc<dyn Resolver>,
++) -> ServoClient {
+     let connector = hyper_rustls::HttpsConnectorBuilder::new()
+         .with_tls_config(tls_config)
+         .https_or_http()
+         .enable_http1()
+         .enable_http2()
+-        .wrap_connector(ProxyConnector::new());
++        .wrap_connector(ProxyConnector::new(resolver.clone()));
++    let gate = Arc::new(OriginGate::default());
++    let connector = InstrumentedConnector::new(connector, gate.clone());
+ 
+-    Client::builder(TokioExecutor {})
++    let client = Client::builder(TokioExecutor {})
+         .http1_title_case_headers(true)
+         // LucinaNet: hyper allows 16 KiB of response headers and resets the stream above that as a
+         // protocol error. YouTube sends more. Chromium allows 256 KiB.
+@@ -794,10 +1118,15 @@ pub fn create_http_client(tls_config: TlsConfig) -> ServoClient {
+         .timer(TokioTimer::new())
+         // This is necessary for hyper to reap unused idle keep-alive connections.
+         .pool_timer(TokioTimer::new())
+-        // Other browsers control the maximum connections per host, tyipcally set to 6, but hyper
+-        // does not allow controlling this directly. Until we have code to manually do that, this
+-        // limit controls the maximum idle connections per host, which we still don't want to grow
+-        // without bound.
+-        .pool_max_idle_per_host(6)
+-        .build(InstrumentedConnector::from(connector))
++        // Other browsers control the maximum connections per host, typically set to 6, but hyper
++        // does not allow controlling this directly. LucinaNet: the origin gate holds that limit
++        // (`MAX_CONNECTIONS_PER_ORIGIN`); this one bounds the idle ones kept.
++        .pool_max_idle_per_host(crate::origin_gate::MAX_CONNECTIONS_PER_ORIGIN)
++        .build(connector.clone());
++    ServoClient {
++        client,
++        gate,
++        connector,
++        resolver,
++    }
+ }
+diff --git a/components/net/dns_cache.rs b/components/net/dns_cache.rs
+new file mode 100644
+index 000000000..f7f49f9ad
+--- /dev/null
++++ b/components/net/dns_cache.rs
+@@ -0,0 +1,396 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! LucinaNet: a host name cache with one lookup in flight per name. The rules (lifetimes, when a lookup starts, how many
++//! entries) are the Verus-checked functions of `lucinanet-net-policy`; this file is the glue: the map, the blocking
++//! lookup, the wakeups. Numbers and their sources: `docs/specs/connector.md` (LucinaNet).
++//!
++//! The cache sits behind [`Resolver`], the interface a lower layer (a Juno system service) can implement in its place: the key is
++//! a plain host name, the answer a list of addresses, both `serde`-able.
++
++use std::collections::HashMap;
++use std::io;
++use std::net::SocketAddr;
++use std::panic::AssertUnwindSafe;
++use std::pin::Pin;
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use lucinanet_net_policy::dns::{
++    Action, MAX_ENTRIES, Slot as PolicySlot, decide, evict_count, is_fresh,
++};
++use parking_lot::Mutex;
++use serde::{Deserialize, Serialize};
++use tokio::sync::watch;
++
++/// The addresses for one name, or why there are none.
++pub type DnsAnswer = Result<Arc<[SocketAddr]>, Arc<DnsError>>;
++pub type BoxFuture<T> = Pin<Box<dyn std::future::Future<Output = T> + Send>>;
++
++/// A failed lookup, cloneable so every waiter gets it.
++#[derive(Clone, Debug, Serialize, Deserialize)]
++pub struct DnsError {
++    pub message: String,
++}
++
++impl DnsError {
++    pub fn to_io(&self) -> io::Error {
++        io::Error::other(self.message.clone())
++    }
++}
++
++/// The key of a cache entry: a host name as the URL parser wrote it, lower case.
++#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
++pub struct DnsKey(pub String);
++
++/// What the connector needs from a name service. The default is [`DnsCache`] in this process; a Juno system
++/// service can implement the same two calls over a socket.
++pub trait Resolver: Send + Sync + 'static {
++    /// The addresses of `host` (ports are 0), from a cache when one is fresh.
++    fn resolve(&self, host: &str) -> BoxFuture<DnsAnswer>;
++    /// Start a lookup for `host` and keep the answer (`rel=dns-prefetch`). Returns at once.
++    fn prefetch(&self, host: &str);
++}
++
++/// The blocking lookup behind the cache (`getaddrinfo` by default). Tests give it a counting fake.
++pub trait NameLookup: Send + Sync + 'static {
++    fn lookup(&self, host: &str) -> io::Result<Vec<SocketAddr>>;
++}
++
++/// A monotonic clock as the time since some start, so tests can move it.
++pub trait Clock: Send + Sync + 'static {
++    fn now(&self) -> Duration;
++}
++
++pub struct SystemClock {
++    start: Instant,
++}
++
++impl SystemClock {
++    pub fn new() -> Self {
++        Self {
++            start: Instant::now(),
++        }
++    }
++}
++
++impl Default for SystemClock {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
++impl Clock for SystemClock {
++    fn now(&self) -> Duration {
++        self.start.elapsed()
++    }
++}
++
++enum Entry {
++    Ready { answer: DnsAnswer, stored: Duration },
++    InFlight(u64, watch::Receiver<Option<DnsAnswer>>),
++}
++
++struct Inner {
++    entries: HashMap<DnsKey, Entry>,
++    next_id: u64,
++}
++
++pub struct DnsCache {
++    inner: Arc<Mutex<Inner>>,
++    lookup: Arc<dyn NameLookup>,
++    clock: Arc<dyn Clock>,
++    max_entries: usize,
++}
++
++fn failure(answer: &DnsAnswer) -> bool {
++    answer.is_err()
++}
++
++fn age_ms(now: Duration, stored: Duration) -> u64 {
++    now.saturating_sub(stored).as_millis().min(u64::MAX as u128) as u64
++}
++
++impl DnsCache {
++    pub fn new(lookup: Arc<dyn NameLookup>, clock: Arc<dyn Clock>) -> Self {
++        Self::with_capacity(lookup, clock, MAX_ENTRIES)
++    }
++
++    pub fn with_capacity(
++        lookup: Arc<dyn NameLookup>,
++        clock: Arc<dyn Clock>,
++        max_entries: usize,
++    ) -> Self {
++        Self {
++            inner: Arc::new(Mutex::new(Inner {
++                entries: HashMap::new(),
++                next_id: 0,
++            })),
++            lookup,
++            clock,
++            max_entries: max_entries.max(1),
++        }
++    }
++
++    /// `getaddrinfo` with the default numbers and the real clock.
++    pub fn system() -> Self {
++        Self::new(
++            Arc::new(crate::connector::GetAddrInfo),
++            Arc::new(SystemClock::new()),
++        )
++    }
++
++    /// Entries held now (fresh or not yet swept).
++    pub fn len(&self) -> usize {
++        self.inner.lock().entries.len()
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.len() == 0
++    }
++
++    /// Drop expired entries, then the oldest ones, until one more fits (`evict_count` says how many).
++    fn make_room(inner: &mut Inner, now: Duration, cap: usize) {
++        if evict_count(inner.entries.len(), cap) == 0 {
++            return;
++        }
++        inner.entries.retain(|_, entry| match entry {
++            Entry::Ready { answer, stored } => is_fresh(age_ms(now, *stored), failure(answer)),
++            Entry::InFlight(..) => true,
++        });
++        let mut drop_n = evict_count(inner.entries.len(), cap);
++        while drop_n > 0 {
++            let oldest = inner
++                .entries
++                .iter()
++                .filter_map(|(key, entry)| match entry {
++                    Entry::Ready { stored, .. } => Some((key.clone(), *stored)),
++                    Entry::InFlight(..) => None,
++                })
++                .min_by_key(|(_, stored)| *stored)
++                .map(|(key, _)| key);
++            match oldest {
++                Some(key) => {
++                    inner.entries.remove(&key);
++                },
++                None => break,
++            }
++            drop_n -= 1;
++        }
++    }
++
++    fn resolve_shared(&self, host: &str) -> Result<DnsAnswer, watch::Receiver<Option<DnsAnswer>>> {
++        let key = DnsKey(host.to_ascii_lowercase());
++        let now = self.clock.now();
++        let mut inner = self.inner.lock();
++        let slot = match inner.entries.get(&key) {
++            None => PolicySlot::Absent,
++            Some(Entry::InFlight(..)) => PolicySlot::InFlight,
++            Some(Entry::Ready { answer, stored }) => PolicySlot::Ready {
++                age_ms: age_ms(now, *stored),
++                failure: failure(answer),
++            },
++        };
++        match decide(&slot) {
++            Action::Hit => {
++                if let Some(Entry::Ready { answer, .. }) = inner.entries.get(&key) {
++                    return Ok(answer.clone());
++                }
++            },
++            Action::Attach => {
++                if let Some(Entry::InFlight(_, receiver)) = inner.entries.get(&key) {
++                    return Err(receiver.clone());
++                }
++            },
++            Action::Start => {},
++        }
++        // Nothing usable: one lookup for everyone who asks while it runs.
++        inner.entries.remove(&key);
++        Self::make_room(&mut inner, now, self.max_entries);
++        let id = inner.next_id;
++        inner.next_id += 1;
++        let state = self.inner.clone();
++        let lookup = self.lookup.clone();
++        let clock = self.clock.clone();
++        let name = key.0.clone();
++        let stored_key = key.clone();
++        let (sender, receiver) = watch::channel(None);
++        crate::async_runtime::runtime_handle().spawn_blocking(move || {
++            let started = Instant::now();
++            let found = std::panic::catch_unwind(AssertUnwindSafe(|| lookup.lookup(&name)))
++                .unwrap_or_else(|_| Err(io::Error::other("the name lookup panicked")));
++            crate::connector::net_phase(&format!("dns {name}"), started);
++            let answer: DnsAnswer = match found {
++                Ok(addrs) if !addrs.is_empty() => Ok(Arc::from(addrs)),
++                Ok(_) => Err(Arc::new(DnsError {
++                    message: format!("no addresses for {name}"),
++                })),
++                Err(error) => Err(Arc::new(DnsError {
++                    message: error.to_string(),
++                })),
++            };
++            let mut inner = state.lock();
++            // Store only if this lookup still owns the slot.
++            if matches!(inner.entries.get(&stored_key), Some(Entry::InFlight(slot_id, _)) if *slot_id == id)
++            {
++                inner.entries.insert(
++                    stored_key,
++                    Entry::Ready {
++                        answer: answer.clone(),
++                        stored: clock.now(),
++                    },
++                );
++            }
++            drop(inner);
++            sender.send_replace(Some(answer));
++        });
++        inner
++            .entries
++            .insert(key, Entry::InFlight(id, receiver.clone()));
++        Err(receiver)
++    }
++}
++
++async fn wait_for_answer(mut receiver: watch::Receiver<Option<DnsAnswer>>) -> DnsAnswer {
++    match receiver.wait_for(Option::is_some).await {
++        Ok(answer) => answer.clone().expect("waited for a value"),
++        Err(_) => Err(Arc::new(DnsError {
++            message: "the name lookup did not finish".into(),
++        })),
++    }
++}
++
++impl Resolver for DnsCache {
++    fn resolve(&self, host: &str) -> BoxFuture<DnsAnswer> {
++        match self.resolve_shared(host) {
++            Ok(answer) => Box::pin(std::future::ready(answer)),
++            Err(receiver) => Box::pin(wait_for_answer(receiver)),
++        }
++    }
++
++    fn prefetch(&self, host: &str) {
++        // A started lookup finishes and stores its answer even when nobody waits for it.
++        let _ = self.resolve_shared(host);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
++
++    use super::*;
++
++    struct FakeClock(AtomicU64);
++    impl FakeClock {
++        fn advance(&self, by: Duration) {
++            self.0.fetch_add(by.as_millis() as u64, Ordering::SeqCst);
++        }
++    }
++    impl Clock for Arc<FakeClock> {
++        fn now(&self) -> Duration {
++            Duration::from_millis(self.0.load(Ordering::SeqCst))
++        }
++    }
++
++    struct CountingLookup {
++        calls: AtomicUsize,
++        fail: bool,
++        delay: Duration,
++    }
++    impl NameLookup for CountingLookup {
++        fn lookup(&self, _host: &str) -> io::Result<Vec<SocketAddr>> {
++            self.calls.fetch_add(1, Ordering::SeqCst);
++            std::thread::sleep(self.delay);
++            if self.fail {
++                Err(io::Error::other("nxdomain"))
++            } else {
++                Ok(vec!["192.0.2.1:0".parse().unwrap()])
++            }
++        }
++    }
++
++    fn cache(fail: bool, delay_ms: u64) -> (DnsCache, Arc<CountingLookup>, Arc<FakeClock>) {
++        let lookup = Arc::new(CountingLookup {
++            calls: AtomicUsize::new(0),
++            fail,
++            delay: Duration::from_millis(delay_ms),
++        });
++        let clock = Arc::new(FakeClock(AtomicU64::new(0)));
++        let cache = DnsCache::new(lookup.clone(), Arc::new(clock.clone()));
++        (cache, lookup, clock)
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_hit_and_an_expiry() {
++        let (cache, lookup, clock) = cache(false, 0);
++        assert!(cache.resolve("Example.org").await.is_ok());
++        assert!(cache.resolve("example.org").await.is_ok());
++        assert_eq!(
++            lookup.calls.load(Ordering::SeqCst),
++            1,
++            "second ask is a hit"
++        );
++        clock.advance(Duration::from_secs(59));
++        assert!(cache.resolve("example.org").await.is_ok());
++        assert_eq!(
++            lookup.calls.load(Ordering::SeqCst),
++            1,
++            "still fresh at 59 s"
++        );
++        clock.advance(Duration::from_secs(2));
++        assert!(cache.resolve("example.org").await.is_ok());
++        assert_eq!(lookup.calls.load(Ordering::SeqCst), 2, "expired at 61 s");
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn failures_are_kept_a_few_seconds() {
++        let (cache, lookup, clock) = cache(true, 0);
++        assert!(cache.resolve("dead.invalid").await.is_err());
++        assert!(cache.resolve("dead.invalid").await.is_err());
++        assert_eq!(lookup.calls.load(Ordering::SeqCst), 1);
++        clock.advance(Duration::from_secs(6));
++        assert!(cache.resolve("dead.invalid").await.is_err());
++        assert_eq!(lookup.calls.load(Ordering::SeqCst), 2);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn many_askers_share_one_lookup() {
++        let (cache, lookup, _clock) = cache(false, 100);
++        let cache = Arc::new(cache);
++        let tasks: Vec<_> = (0..32)
++            .map(|_| {
++                let cache = cache.clone();
++                tokio::spawn(async move { cache.resolve("shared.example").await })
++            })
++            .collect();
++        for task in tasks {
++            assert!(task.await.unwrap().is_ok());
++        }
++        assert_eq!(lookup.calls.load(Ordering::SeqCst), 1);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_prefetch_fills_the_cache_for_the_next_ask() {
++        let (cache, lookup, _clock) = cache(false, 20);
++        cache.prefetch("prefetched.example");
++        assert!(cache.resolve("prefetched.example").await.is_ok());
++        assert_eq!(lookup.calls.load(Ordering::SeqCst), 1);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn the_cache_does_not_grow_past_its_limit() {
++        let lookup = Arc::new(CountingLookup {
++            calls: AtomicUsize::new(0),
++            fail: false,
++            delay: Duration::ZERO,
++        });
++        let clock = Arc::new(FakeClock(AtomicU64::new(0)));
++        let cache = DnsCache::with_capacity(lookup, Arc::new(clock.clone()), 3);
++        for n in 0..10 {
++            clock.advance(Duration::from_millis(10));
++            assert!(cache.resolve(&format!("h{n}.example")).await.is_ok());
++        }
++        assert!(cache.len() <= 3, "held {}", cache.len());
++    }
++}
+diff --git a/components/net/lib.rs b/components/net/lib.rs
+index c5ca178e8..95903bc38 100644
+--- a/components/net/lib.rs
++++ b/components/net/lib.rs
+@@ -10,6 +10,7 @@ pub mod cookie;
+ pub mod cookie_storage;
+ mod decoder;
+ mod devtools;
++pub mod dns_cache;
+ mod disk_cache;
+ pub mod embedder;
+ pub mod filemanager_thread;
+@@ -19,6 +20,7 @@ pub mod http_cache;
+ pub mod http_loader;
+ pub mod image_cache;
+ pub mod local_directory_listing;
++pub mod origin_gate;
+ pub mod protocols;
+ pub mod request_interceptor;
+ pub mod resource_thread;
+diff --git a/components/net/origin_gate.rs b/components/net/origin_gate.rs
+new file mode 100644
+index 000000000..ccca9b4fb
+--- /dev/null
++++ b/components/net/origin_gate.rs
+@@ -0,0 +1,548 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! LucinaNet: one connection per HTTP/2 origin, and at most six per origin for HTTP/1.1.
++//!
++//! hyper-util's legacy client starts a connect for every request that finds no idle connection and, when the
++//! first of them turns out to speak h2, throws the others away after their TCP and TLS handshakes (bbc.com: 138
++//! connections to 9 hosts). The gate sits in front of it:
++//!
++//! * A request to an origin with no connection waits while one request of that origin, the *probe*, makes the first
++//!   one. The probe's connection is in the pool once its response headers are in, so the others find it there and
++//!   multiplex on it. If the origin turned out to speak HTTP/1.1 they are let go as soon as that is known (the
++//!   connect), and open their own connections.
++//! * Every connect takes a [`ConnSlot`] first, from a first-come-first-served queue; an origin has at most
++//!   [`MAX_CONNECTIONS_PER_ORIGIN`] of them. A slot lives as long as the stream and is given back whenever the stream
++//!   drops (success, error or cancel); a waiter that is dropped leaves the queue. When the last stream of an origin is
++//!   gone the gate forgets what it learned.
++//!
++//! The rules are the Verus-checked functions of `lucinanet-net-policy` (`slots::may_take`, `taken`, `released`); this file
++//! is the glue. The key is [`OriginKey`], plain data a system-wide network service can use unchanged.
++
++use std::collections::{HashMap, VecDeque};
++use std::sync::Arc;
++
++use lucinanet_net_policy::slots::{self, MAX_PER_ORIGIN};
++use parking_lot::Mutex;
++use serde::{Deserialize, Serialize};
++use tokio::sync::watch;
++
++pub const MAX_CONNECTIONS_PER_ORIGIN: usize = MAX_PER_ORIGIN;
++
++/// Scheme, host and port: what a connection is for.
++#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
++pub struct OriginKey {
++    pub secure: bool,
++    pub host: String,
++    pub port: u16,
++}
++
++impl OriginKey {
++    pub fn from_uri(uri: &http::Uri) -> Option<OriginKey> {
++        let secure = match uri.scheme_str()? {
++            "https" => true,
++            "http" => false,
++            _ => return None,
++        };
++        let authority = uri.authority()?;
++        Some(OriginKey {
++            secure,
++            host: authority.host().to_ascii_lowercase(),
++            port: authority
++                .port_u16()
++                .unwrap_or(if secure { 443 } else { 80 }),
++        })
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Protocol {
++    Unknown,
++    Http1,
++    Http2,
++}
++
++/// What a request has to do before it goes to the client. Pure: the whole policy is this function.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Step {
++    /// Send the request.
++    Go,
++    /// Send it, and keep the others waiting until its headers are in.
++    Probe,
++    /// Wait for the state to change and decide again.
++    Wait,
++}
++
++pub fn next_step(secure: bool, protocol: Protocol, probing: bool) -> Step {
++    if !secure {
++        // Cleartext has no ALPN: HTTP/1.1 only, every request on its own.
++        return Step::Go;
++    }
++    match (protocol, probing) {
++        (Protocol::Http1, _) => Step::Go,
++        (Protocol::Http2, false) => Step::Go,
++        (Protocol::Unknown, false) => Step::Probe,
++        (Protocol::Http2, true) | (Protocol::Unknown, true) => Step::Wait,
++    }
++}
++
++struct State {
++    protocol: Protocol,
++    probing: bool,
++    live: usize,
++    /// Waiters for a slot, in the order they came.
++    queue: VecDeque<u64>,
++    changed: watch::Sender<u64>,
++}
++
++impl State {
++    fn new() -> State {
++        State {
++            protocol: Protocol::Unknown,
++            probing: false,
++            live: 0,
++            queue: VecDeque::new(),
++            changed: watch::channel(0).0,
++        }
++    }
++
++    fn idle(&self) -> bool {
++        self.live == 0 && !self.probing && self.queue.is_empty()
++    }
++}
++
++pub struct OriginGate {
++    states: Mutex<HashMap<OriginKey, State>>,
++    next_ticket: Mutex<u64>,
++    max_per_origin: usize,
++}
++
++impl Default for OriginGate {
++    fn default() -> Self {
++        Self::new(MAX_CONNECTIONS_PER_ORIGIN)
++    }
++}
++
++/// Held by the request that makes the first connection of an origin. Others wait until it is dropped (or the
++/// origin turns out to be HTTP/1.1).
++pub struct ProbeGuard {
++    gate: Arc<OriginGate>,
++    key: OriginKey,
++}
++
++impl Drop for ProbeGuard {
++    fn drop(&mut self) {
++        let mut states = self.gate.states.lock();
++        if let Some(state) = states.get_mut(&self.key) {
++            state.probing = false;
++            state.changed.send_modify(|n| *n += 1);
++            if state.idle() {
++                states.remove(&self.key);
++            }
++        }
++    }
++}
++
++/// One connection's share of its origin. Dropping it frees the share.
++pub struct ConnSlot {
++    gate: Arc<OriginGate>,
++    key: OriginKey,
++}
++
++impl ConnSlot {
++    /// The connection's ALPN result: h2 keeps the others waiting for the probe's headers, anything else lets them go.
++    pub fn negotiated(&self, h2: bool) {
++        let mut states = self.gate.states.lock();
++        if let Some(state) = states.get_mut(&self.key) {
++            state.protocol = if h2 { Protocol::Http2 } else { Protocol::Http1 };
++            state.changed.send_modify(|n| *n += 1);
++        }
++    }
++}
++
++impl Drop for ConnSlot {
++    fn drop(&mut self) {
++        let mut states = self.gate.states.lock();
++        if let Some(state) = states.get_mut(&self.key) {
++            state.live = slots::released(state.live);
++            if state.live == 0 {
++                // Nothing is open: the next request starts from nothing, as after a restart of the origin.
++                state.protocol = Protocol::Unknown;
++            }
++            state.changed.send_modify(|n| *n += 1);
++            if state.idle() {
++                states.remove(&self.key);
++            }
++        }
++    }
++}
++
++/// A place in an origin's queue; if the waiting request is dropped, the place is given up.
++struct Ticket<'a> {
++    gate: &'a Arc<OriginGate>,
++    key: &'a OriginKey,
++    id: u64,
++    queued: bool,
++}
++
++impl Drop for Ticket<'_> {
++    fn drop(&mut self) {
++        if !self.queued {
++            return;
++        }
++        let mut states = self.gate.states.lock();
++        if let Some(state) = states.get_mut(self.key) {
++            if let Some(at) = state.queue.iter().position(|id| *id == self.id) {
++                state.queue.remove(at);
++            }
++            // The waiters behind move up; the new front may now take a slot.
++            state.changed.send_modify(|n| *n += 1);
++            if state.idle() {
++                states.remove(self.key);
++            }
++        }
++    }
++}
++
++impl OriginGate {
++    pub fn new(max_per_origin: usize) -> Self {
++        Self {
++            states: Mutex::new(HashMap::new()),
++            next_ticket: Mutex::new(0),
++            max_per_origin: max_per_origin.max(1),
++        }
++    }
++
++    /// Decide for a request. `None` sends it; `Some(guard)` sends it as the probe.
++    pub async fn enter(self: &Arc<Self>, key: &OriginKey) -> Option<ProbeGuard> {
++        loop {
++            let mut changed;
++            {
++                let mut states = self.states.lock();
++                let state = states.entry(key.clone()).or_insert_with(State::new);
++                match next_step(key.secure, state.protocol, state.probing) {
++                    Step::Go => {
++                        if state.idle() {
++                            states.remove(key);
++                        }
++                        return None;
++                    },
++                    Step::Probe => {
++                        state.probing = true;
++                        return Some(ProbeGuard {
++                            gate: self.clone(),
++                            key: key.clone(),
++                        });
++                    },
++                    Step::Wait => {
++                        // Subscribed while the lock is held, so a change after it is not missed.
++                        changed = state.changed.subscribe();
++                    },
++                }
++            }
++            let _ = changed.changed().await;
++        }
++    }
++
++    /// A share of the origin for a connection about to be made. Waiters are served first come, first served and
++    /// only while the origin has room.
++    pub async fn acquire(self: &Arc<Self>, key: &OriginKey) -> ConnSlot {
++        let id = {
++            let mut next = self.next_ticket.lock();
++            *next += 1;
++            *next
++        };
++        {
++            let mut states = self.states.lock();
++            let state = states.entry(key.clone()).or_insert_with(State::new);
++            state.queue.push_back(id);
++        }
++        let mut ticket = Ticket {
++            gate: self,
++            key,
++            id,
++            queued: true,
++        };
++        loop {
++            let mut changed;
++            {
++                let mut states = self.states.lock();
++                let state = states.entry(key.clone()).or_insert_with(State::new);
++                let position = state.queue.iter().position(|queued| *queued == id);
++                if let Some(position) = position
++                    && slots::may_take(position, state.live, self.max_per_origin)
++                {
++                    state.queue.pop_front();
++                    state.live = slots::taken(state.live, self.max_per_origin);
++                    ticket.queued = false;
++                    // The next waiter is now at the front.
++                    state.changed.send_modify(|n| *n += 1);
++                    return ConnSlot {
++                        gate: self.clone(),
++                        key: key.clone(),
++                    };
++                }
++                changed = state.changed.subscribe();
++            }
++            let _ = changed.changed().await;
++        }
++    }
++
++    /// Connections held by `key` now.
++    pub fn live(&self, key: &OriginKey) -> usize {
++        self.states.lock().get(key).map_or(0, |state| state.live)
++    }
++
++    /// Requests waiting for a slot of `key`.
++    pub fn waiting(&self, key: &OriginKey) -> usize {
++        self.states
++            .lock()
++            .get(key)
++            .map_or(0, |state| state.queue.len())
++    }
++
++    pub fn protocol(&self, key: &OriginKey) -> Protocol {
++        self.states
++            .lock()
++            .get(key)
++            .map_or(Protocol::Unknown, |state| state.protocol)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    use std::time::Duration;
++
++    use super::*;
++
++    fn key(host: &str) -> OriginKey {
++        OriginKey {
++            secure: true,
++            host: host.into(),
++            port: 443,
++        }
++    }
++
++    #[test]
++    fn next_step_covers_every_state() {
++        use Protocol::*;
++        use Step::*;
++        for (secure, protocol, probing, want) in [
++            (false, Unknown, false, Go),
++            (false, Unknown, true, Go),
++            (false, Http1, false, Go),
++            (false, Http2, true, Go),
++            (true, Unknown, false, Probe),
++            (true, Unknown, true, Wait),
++            (true, Http1, false, Go),
++            (true, Http1, true, Go),
++            (true, Http2, false, Go),
++            (true, Http2, true, Wait),
++        ] {
++            assert_eq!(
++                next_step(secure, protocol, probing),
++                want,
++                "{secure} {protocol:?} {probing}"
++            );
++        }
++    }
++
++    #[test]
++    fn keys_come_from_uris() {
++        let k = OriginKey::from_uri(&"https://Example.org/a?b".parse().unwrap()).unwrap();
++        assert_eq!(k, key("example.org"));
++        let k = OriginKey::from_uri(&"http://example.org:8080/".parse().unwrap()).unwrap();
++        assert_eq!((k.secure, k.port), (false, 8080));
++        assert!(OriginKey::from_uri(&"ftp://example.org/".parse().unwrap()).is_none());
++        let json = serde_json::to_string(&k).unwrap();
++        assert_eq!(serde_json::from_str::<OriginKey>(&json).unwrap(), k);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn many_requests_make_one_connect_when_the_origin_speaks_h2() {
++        let gate = Arc::new(OriginGate::default());
++        let connects = Arc::new(AtomicUsize::new(0));
++        let k = key("h2.example");
++        let mut tasks = Vec::new();
++        for _ in 0..40 {
++            let (gate, connects, k) = (gate.clone(), connects.clone(), k.clone());
++            tasks.push(tokio::spawn(async move {
++                let probe = gate.enter(&k).await;
++                if probe.is_some() {
++                    // The probe connects, learns h2, and answers some time later.
++                    let slot = gate.acquire(&k).await;
++                    connects.fetch_add(1, Ordering::SeqCst);
++                    tokio::time::sleep(Duration::from_millis(30)).await;
++                    slot.negotiated(true);
++                    tokio::time::sleep(Duration::from_millis(30)).await;
++                    drop(probe);
++                    // The connection stays open.
++                    tokio::time::sleep(Duration::from_millis(300)).await;
++                    drop(slot);
++                } else {
++                    // A request that went on after the probe: finds the connection, no connect.
++                    assert_eq!(gate.protocol(&k), Protocol::Http2);
++                    tokio::time::sleep(Duration::from_millis(10)).await;
++                }
++            }));
++        }
++        for task in tasks {
++            task.await.unwrap();
++        }
++        assert_eq!(connects.load(Ordering::SeqCst), 1);
++        assert_eq!(gate.live(&k), 0);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn h1_origins_are_released_at_the_connect_and_capped_at_six() {
++        let gate = Arc::new(OriginGate::default());
++        let k = key("h1.example");
++        let open = Arc::new(AtomicUsize::new(0));
++        let peak = Arc::new(AtomicUsize::new(0));
++        let mut tasks = Vec::new();
++        for _ in 0..30 {
++            let (gate, k, open, peak) = (gate.clone(), k.clone(), open.clone(), peak.clone());
++            tasks.push(tokio::spawn(async move {
++                let probe = gate.enter(&k).await;
++                let slot = gate.acquire(&k).await;
++                let now = open.fetch_add(1, Ordering::SeqCst) + 1;
++                peak.fetch_max(now, Ordering::SeqCst);
++                slot.negotiated(false);
++                // Held until the response is in.
++                tokio::time::sleep(Duration::from_millis(20)).await;
++                drop(probe);
++                open.fetch_sub(1, Ordering::SeqCst);
++                drop(slot);
++            }));
++        }
++        for task in tasks {
++            task.await.unwrap();
++        }
++        assert!(peak.load(Ordering::SeqCst) <= MAX_CONNECTIONS_PER_ORIGIN);
++        assert!(
++            peak.load(Ordering::SeqCst) > 1,
++            "HTTP/1.1 requests ran in parallel"
++        );
++        assert_eq!(gate.live(&k), 0);
++        assert_eq!(gate.waiting(&k), 0);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn waiters_get_slots_in_the_order_they_came() {
++        let gate = Arc::new(OriginGate::new(1));
++        let k = key("fifo.example");
++        let first = gate.acquire(&k).await;
++        let order = Arc::new(Mutex::new(Vec::new()));
++        let mut tasks = Vec::new();
++        for n in 0..8u32 {
++            let (task_gate, task_key, order) = (gate.clone(), k.clone(), order.clone());
++            tasks.push(tokio::spawn(async move {
++                let slot = task_gate.acquire(&task_key).await;
++                order.lock().push(n);
++                tokio::time::sleep(Duration::from_millis(5)).await;
++                drop(slot);
++            }));
++            // Let each waiter reach the queue before the next one starts.
++            while gate.waiting(&k) < (n + 1) as usize {
++                tokio::time::sleep(Duration::from_millis(2)).await;
++            }
++        }
++        drop(first);
++        for task in tasks {
++            task.await.unwrap();
++        }
++        assert_eq!(*order.lock(), (0..8).collect::<Vec<_>>());
++        assert_eq!(gate.live(&k), 0);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_cancelled_waiter_leaves_the_queue_and_leaks_nothing() {
++        let gate = Arc::new(OriginGate::new(1));
++        let k = key("cancel.example");
++        let first = gate.acquire(&k).await;
++        let doomed = {
++            let (gate, k) = (gate.clone(), k.clone());
++            tokio::spawn(async move { gate.acquire(&k).await })
++        };
++        let patient = {
++            let (gate, k) = (gate.clone(), k.clone());
++            tokio::spawn(async move { gate.acquire(&k).await })
++        };
++        while gate.waiting(&k) < 2 {
++            tokio::time::sleep(Duration::from_millis(2)).await;
++        }
++        doomed.abort();
++        let _ = doomed.await;
++        assert_eq!(gate.waiting(&k), 1, "the dropped waiter left the queue");
++        drop(first);
++        let slot = patient.await.unwrap();
++        assert_eq!(gate.live(&k), 1);
++        drop(slot);
++        assert_eq!(gate.live(&k), 0, "no slot leaked");
++        assert_eq!(gate.waiting(&k), 0);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_failed_connect_gives_its_slot_back() {
++        let gate = Arc::new(OriginGate::new(2));
++        let k = key("error.example");
++        for _ in 0..10 {
++            let slot = gate.acquire(&k).await;
++            // the connect failed: the slot drops with the error
++            drop(slot);
++        }
++        assert_eq!(gate.live(&k), 0);
++        let (a, b) = (gate.acquire(&k).await, gate.acquire(&k).await);
++        assert_eq!(gate.live(&k), 2);
++        drop((a, b));
++        assert_eq!(gate.live(&k), 0);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_failed_probe_hands_over_to_the_next_request() {
++        let gate = Arc::new(OriginGate::default());
++        let k = key("down.example");
++        let first = gate.enter(&k).await;
++        assert!(first.is_some());
++        let waiter = {
++            let (gate, k) = (gate.clone(), k.clone());
++            tokio::spawn(async move { gate.enter(&k).await.is_some() })
++        };
++        tokio::time::sleep(Duration::from_millis(30)).await;
++        assert!(!waiter.is_finished(), "waits while the probe runs");
++        drop(first); // the probe failed without a connection
++        assert!(waiter.await.unwrap(), "the next request becomes the probe");
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn the_origin_is_forgotten_when_its_last_connection_closes() {
++        let gate = Arc::new(OriginGate::default());
++        let k = key("idle.example");
++        let probe = gate.enter(&k).await;
++        let slot = gate.acquire(&k).await;
++        slot.negotiated(true);
++        drop(probe);
++        assert!(gate.enter(&k).await.is_none());
++        drop(slot);
++        assert_eq!(gate.protocol(&k), Protocol::Unknown);
++        assert!(
++            gate.enter(&k).await.is_some(),
++            "the next burst is single-flight again"
++        );
++    }
++
++    #[tokio::test]
++    async fn cleartext_requests_are_never_held() {
++        let gate = Arc::new(OriginGate::default());
++        let k = OriginKey {
++            secure: false,
++            host: "plain.example".into(),
++            port: 80,
++        };
++        for _ in 0..5 {
++            assert!(gate.enter(&k).await.is_none());
++        }
++    }
++}
+diff --git a/components/net/resource_thread.rs b/components/net/resource_thread.rs
+index 8ace4812b..1ec0ef047 100644
+--- a/components/net/resource_thread.rs
++++ b/components/net/resource_thread.rs
+@@ -491,6 +491,8 @@ impl ResourceChannelManager {
+         protocols: Arc<ProtocolRegistry>,
+     ) -> bool {
+         match msg {
++            CoreResourceMsg::Preconnect(url) => http_state.client.preconnect(url.as_url()),
++            CoreResourceMsg::DnsPrefetch(url) => http_state.client.dns_prefetch(url.as_url()),
+             CoreResourceMsg::Fetch(request_builder, channels) => match channels {
+                 FetchChannels::ResponseMsg(sender) => {
+                     let cancellation_listener =
+diff --git a/components/net/test_util.rs b/components/net/test_util.rs
+index b27ad90c8..2d99a860b 100644
+--- a/components/net/test_util.rs
++++ b/components/net/test_util.rs
+@@ -5,7 +5,9 @@
+ use core::convert::Infallible;
+ use std::io::{self, Cursor};
+ use std::net::TcpListener as StdTcpListener;
++use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::sync::{Arc, LazyLock, Mutex};
++use std::time::Duration;
+ 
+ use crossbeam_channel::unbounded;
+ use embedder_traits::{EmbedderMsg, EmbedderProxy, EventLoopWaker, GenericEmbedderProxy};
+@@ -247,6 +249,119 @@ where
+     )
+ }
+ 
++/// What a [`make_counting_tls_server`] has seen.
++#[derive(Default)]
++pub struct ServerStats {
++    /// TCP connections accepted.
++    pub connections: AtomicUsize,
++    /// TLS handshakes that resumed an earlier session.
++    pub resumed: AtomicUsize,
++    /// Requests answered.
++    pub requests: AtomicUsize,
++}
++
++impl ServerStats {
++    pub fn connections(&self) -> usize {
++        self.connections.load(Ordering::SeqCst)
++    }
++    pub fn resumed(&self) -> usize {
++        self.resumed.load(Ordering::SeqCst)
++    }
++    pub fn requests(&self) -> usize {
++        self.requests.load(Ordering::SeqCst)
++    }
++}
++
++/// LucinaNet: an HTTPS server (the test certificate) that serves every connection at once, speaks HTTP/2 when
++/// `h2` (ALPN `h2`) or HTTP/1.1 otherwise, answers each request after `delay`, and counts connections, resumed
++/// handshakes and requests. `https://localhost:<port>`.
++pub fn make_counting_tls_server(h2: bool, delay: Duration) -> (Server, ServoUrl, Arc<ServerStats>) {
++    if !async_runtime_initialized() {
++        let _ = &*ASYNC_RUNTIME;
++    }
++    let listener = StdTcpListener::bind("[::0]:0").unwrap();
++    listener.set_nonblocking(true).unwrap();
++    let listener = spawn_blocking_task(async move { TcpListener::from_std(listener).unwrap() });
++    let url = ServoUrl::parse(&format!(
++        "https://localhost:{}",
++        listener.local_addr().unwrap().port()
++    ))
++    .unwrap();
++
++    let certificates = load_certificates_from_pem().expect("Invalid certificate");
++    let key = load_private_key_from_file().expect("Invalid key");
++    let mut config = rustls::ServerConfig::builder()
++        .with_no_client_auth()
++        .with_single_cert(certificates.clone(), key)
++        .expect("Could not create rustls ServerConfig");
++    config.alpn_protocols = if h2 {
++        vec![b"h2".to_vec()]
++    } else {
++        vec![b"http/1.1".to_vec()]
++    };
++    let acceptor = TlsAcceptor::from(Arc::new(config));
++    let stats = Arc::new(ServerStats::default());
++
++    let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
++    let server_stats = stats.clone();
++    spawn_task(async move {
++        loop {
++            let stream = tokio::select! {
++                stream = listener.accept() => stream.unwrap().0,
++                _ = &mut rx => break,
++            };
++            server_stats.connections.fetch_add(1, Ordering::SeqCst);
++            let acceptor = acceptor.clone();
++            let stats = server_stats.clone();
++            spawn_task(async move {
++                let Ok(stream) = acceptor.accept(stream).await else {
++                    return;
++                };
++                if matches!(
++                    stream.get_ref().1.handshake_kind(),
++                    Some(rustls::HandshakeKind::Resumed)
++                ) {
++                    stats.resumed.fetch_add(1, Ordering::SeqCst);
++                }
++                let service = service_fn(move |_req: HyperRequest<Incoming>| {
++                    let stats = stats.clone();
++                    async move {
++                        tokio::time::sleep(delay).await;
++                        stats.requests.fetch_add(1, Ordering::SeqCst);
++                        Ok::<HyperResponse<BoxBody<Bytes, hyper::Error>>, Infallible>(
++                            HyperResponse::new(
++                                Full::new(Bytes::from_static(b"ok"))
++                                    .map_err(|_| unreachable!())
++                                    .boxed(),
++                            ),
++                        )
++                    }
++                });
++                if h2 {
++                    let _ = hyper::server::conn::http2::Builder::new(
++                        hyper_util::rt::TokioExecutor::new(),
++                    )
++                    .serve_connection(TokioIo::new(stream), service)
++                    .await;
++                } else {
++                    let _ = http1::Builder::new()
++                        .serve_connection(TokioIo::new(stream), service)
++                        .await;
++                }
++            });
++        }
++    });
++
++    (
++        Server {
++            close_channel: tx,
++            certificates: Some(certificates),
++        },
++        url,
++        stats,
++    )
++}
++
+ pub fn make_body(bytes: Vec<u8>) -> BoxBody<Bytes, hyper::Error> {
+     Full::new(Bytes::from(bytes))
+         .map_err(|_| unreachable!())
+diff --git a/components/net/tests/connector.rs b/components/net/tests/connector.rs
+new file mode 100644
+index 000000000..ea9755547
+--- /dev/null
++++ b/components/net/tests/connector.rs
+@@ -0,0 +1,189 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! LucinaNet: the connector's connection policy, against a local HTTPS server that counts what reaches it.
++
++use std::io;
++use std::net::SocketAddr;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::time::{Duration, Instant};
++
++use http_body_util::{BodyExt, Empty};
++use net::async_runtime::spawn_blocking_task;
++use net::connector::{
++    CACertificates, CertificateErrorOverrideManager, ServoClient, TlsConfig, TlsHandshakeInfo,
++    create_http_client_with_resolver, create_tls_config,
++};
++use net::dns_cache::{DnsCache, NameLookup, SystemClock};
++use net::origin_gate::MAX_CONNECTIONS_PER_ORIGIN;
++use net::test_util::{Server, ServerStats, make_counting_tls_server};
++use servo_url::ServoUrl;
++
++/// `localhost` is always 127.0.0.1 here, and every lookup is counted.
++struct CountingLocalhost(AtomicUsize);
++
++impl NameLookup for CountingLocalhost {
++    fn lookup(&self, _host: &str) -> io::Result<Vec<SocketAddr>> {
++        self.0.fetch_add(1, Ordering::SeqCst);
++        Ok(vec!["127.0.0.1:0".parse().unwrap()])
++    }
++}
++
++struct Rig {
++    server: Server,
++    url: ServoUrl,
++    stats: Arc<ServerStats>,
++    lookups: Arc<CountingLocalhost>,
++    tls: TlsConfig,
++    client: ServoClient,
++}
++
++fn rig(h2: bool, delay_ms: u64) -> Rig {
++    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
++    let (server, url, stats) = make_counting_tls_server(h2, Duration::from_millis(delay_ms));
++    let override_manager = CertificateErrorOverrideManager::new();
++    for certificate in server.certificates.as_ref().unwrap() {
++        override_manager.add_override(certificate);
++    }
++    let tls = create_tls_config(CACertificates::Default, false, override_manager);
++    let lookups = Arc::new(CountingLocalhost(AtomicUsize::new(0)));
++    let client = client_for(&tls, &lookups);
++    Rig {
++        server,
++        url,
++        stats,
++        lookups,
++        tls,
++        client,
++    }
++}
++
++fn client_for(tls: &TlsConfig, lookups: &Arc<CountingLocalhost>) -> ServoClient {
++    let cache = DnsCache::new(lookups.clone(), Arc::new(SystemClock::new()));
++    create_http_client_with_resolver(tls.clone(), Arc::new(cache))
++}
++
++fn get(
++    client: &ServoClient,
++    url: &ServoUrl,
++    path: &str,
++) -> impl Future<Output = (u16, Option<bool>)> + use<> {
++    let request = http::Request::builder()
++        .uri(format!("{}{path}", url.as_str().trim_end_matches('/')))
++        .body(Empty::new().map_err(|never| match never {}).boxed())
++        .unwrap();
++    let response = client.request(request);
++    async move {
++        let response = response.await.expect("request failed");
++        let resumed = response
++            .extensions()
++            .get::<TlsHandshakeInfo>()
++            .map(|info| info.resumed);
++        let status = response.status().as_u16();
++        let _ = response.into_body().collect().await;
++        (status, resumed)
++    }
++}
++
++fn get_many(client: &ServoClient, url: &ServoUrl, n: usize) -> Vec<(u16, Option<bool>)> {
++    let tasks: Vec<_> = (0..n).map(|i| get(client, url, &format!("/{i}"))).collect();
++    spawn_blocking_task(async move { futures::future::join_all(tasks).await })
++}
++
++fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
++    let start = Instant::now();
++    while !done() {
++        assert!(
++            start.elapsed() < Duration::from_secs(10),
++            "timed out: {what}"
++        );
++        std::thread::sleep(Duration::from_millis(20));
++    }
++}
++
++#[test]
++fn twenty_concurrent_requests_to_an_h2_origin_make_one_connection() {
++    let rig = rig(true, 50);
++    let answers = get_many(&rig.client, &rig.url, 20);
++    assert!(answers.iter().all(|(status, _)| *status == 200));
++    assert_eq!(rig.stats.requests(), 20);
++    assert_eq!(
++        rig.stats.connections(),
++        1,
++        "one h2 connection for the origin"
++    );
++    assert_eq!(
++        rig.lookups.0.load(Ordering::SeqCst),
++        1,
++        "one name lookup for the origin"
++    );
++    // A second burst reuses the open connection and the cached address.
++    let answers = get_many(&rig.client, &rig.url, 20);
++    assert!(answers.iter().all(|(status, _)| *status == 200));
++    assert_eq!(rig.stats.connections(), 1);
++    assert_eq!(rig.lookups.0.load(Ordering::SeqCst), 1);
++    rig.server.close();
++}
++
++#[test]
++fn an_h1_origin_gets_up_to_six_connections() {
++    let rig = rig(false, 100);
++    let answers = get_many(&rig.client, &rig.url, 24);
++    assert!(answers.iter().all(|(status, _)| *status == 200));
++    let connections = rig.stats.connections();
++    assert!(
++        (2..=MAX_CONNECTIONS_PER_ORIGIN).contains(&connections),
++        "{connections} connections for HTTP/1.1"
++    );
++    rig.server.close();
++}
++
++#[test]
++fn a_second_connection_to_a_host_resumes_the_tls_session() {
++    let rig = rig(true, 0);
++    let first = get_many(&rig.client, &rig.url, 1);
++    assert_eq!(first[0].1, Some(false), "the first handshake is a full one");
++    // The ticket arrives after the handshake; a second client sharing the TLS config finds it.
++    std::thread::sleep(Duration::from_millis(200));
++    let second_client = client_for(&rig.tls, &rig.lookups);
++    let second = get_many(&second_client, &rig.url, 1);
++    assert_eq!(second[0].1, Some(true), "the second handshake resumes");
++    assert_eq!(rig.stats.connections(), 2);
++    assert_eq!(rig.stats.resumed(), 1);
++    rig.server.close();
++}
++
++#[test]
++fn preconnect_opens_the_connection_before_the_first_request() {
++    let rig = rig(true, 20);
++    rig.client
++        .preconnect(&url::Url::parse(rig.url.as_str()).unwrap());
++    wait_for("the preconnected connection", || {
++        rig.stats.connections() == 1
++    });
++    assert_eq!(rig.stats.requests(), 0);
++    let answers = get_many(&rig.client, &rig.url, 10);
++    assert!(answers.iter().all(|(status, _)| *status == 200));
++    assert_eq!(
++        rig.stats.connections(),
++        1,
++        "the requests used the preconnected one"
++    );
++    rig.server.close();
++}
++
++#[test]
++fn dns_prefetch_fills_the_cache() {
++    let rig = rig(true, 0);
++    rig.client
++        .dns_prefetch(&url::Url::parse(rig.url.as_str()).unwrap());
++    wait_for("the prefetched lookup", || {
++        rig.lookups.0.load(Ordering::SeqCst) == 1
++    });
++    let answers = get_many(&rig.client, &rig.url, 3);
++    assert!(answers.iter().all(|(status, _)| *status == 200));
++    assert_eq!(rig.lookups.0.load(Ordering::SeqCst), 1);
++    rig.server.close();
++}
+diff --git a/components/net/tests/main.rs b/components/net/tests/main.rs
+index a68d1eb9a..9936306a7 100644
+--- a/components/net/tests/main.rs
++++ b/components/net/tests/main.rs
+@@ -6,6 +6,7 @@
+ #![expect(dead_code)]
+ 
+ mod cookie;
++mod connector;
+ mod cookie_http_state;
+ mod data_loader;
+ mod decoder;
+diff --git a/components/net_policy/Cargo.toml b/components/net_policy/Cargo.toml
+new file mode 100644
+index 000000000..922b36644
+--- /dev/null
++++ b/components/net_policy/Cargo.toml
+@@ -0,0 +1,10 @@
++[package]
++name = "lucinanet-net-policy"
++version = "0.1.0"
++edition = "2024"
++publish = false
++license = "MPL-2.0"
++description = "LucinaNet: the pure rules of the connector (name cache lifetimes, single-flight, per-origin connection slots), checked by Verus"
++
++[lib]
++path = "src/lib.rs"
+diff --git a/components/net_policy/mutants.sh b/components/net_policy/mutants.sh
+new file mode 100755
+index 000000000..2046fcf13
+--- /dev/null
++++ b/components/net_policy/mutants.sh
+@@ -0,0 +1,76 @@
++#!/usr/bin/env bash
++# Shows that Verus can fail on the connector rules: each line plants one bug in a copy of dns.rs or slots.rs, and Verus must refuse it.
++# Run on nezopt from the Servo checkout root, under verify-gate: verify-gate -- components/net_policy/mutants.sh
++set -uo pipefail
++root=$(cd "$(dirname "$0")/../.." && pwd)
++work=$(mktemp -d "${TMPDIR:-/tmp}/netpolicy-mutants.XXXXXX")
++trap 'rm -rf "${work:?}"' EXIT
++mkdir -p "$work/components/net_policy/src"
++fail=0
++refused=0
++try() {
++    local file=$1 from=$2 to=$3
++    local shipped=$root/components/net_policy/src/$file
++    local text; text=$(<"$shipped")
++    case "$text" in
++        *"$from"*) ;;
++        *) echo "NOT FOUND: $from"; fail=1; return ;;
++    esac
++    printf "%s\n" "${text/"$from"/"$to"}" > "$work/components/net_policy/src/$file"
++    if FILES=components/net_policy/src/$file ROOT_OVERRIDE=$work "$root/components/net_policy/verify.sh" > "$work/out" 2>&1; then
++        echo "NOT REFUSED: $from -> $to"; fail=1
++    else
++        refused=$((refused + 1))
++        echo "refused: $from -> $to ($(grep -c "^error" "$work/out") errors)"
++    fi
++}
++# Lifetimes: the failure and the success lifetime swapped, the end of life inclusive.
++try dns.rs 'if failure {
++        return NEGATIVE_TTL_MS;
++    }
++    return POSITIVE_TTL_MS;' 'if failure {
++        return POSITIVE_TTL_MS;
++    }
++    return NEGATIVE_TTL_MS;'
++try dns.rs 'return age_ms < ttl_ms(failure);' 'return age_ms <= ttl_ms(failure);'
++# Single-flight: an ask while a lookup runs must attach, not start another; a fresh entry must hit; an old one must start.
++try dns.rs 'Slot::InFlight => Action::Attach,' 'Slot::InFlight => Action::Start,'
++try dns.rs 'Slot::Absent => Action::Start,' 'Slot::Absent => Action::Attach,'
++try dns.rs '            if is_fresh(*age_ms, *failure) {
++                Action::Hit
++            } else {
++                Action::Start
++            }' '            if is_fresh(*age_ms, *failure) {
++                Action::Start
++            } else {
++                Action::Hit
++            }'
++# Capacity: one entry too many, nothing evicted when full.
++try dns.rs 'return len - cap + 1;' 'return len - cap;'
++try dns.rs 'if len < cap {
++        return 0;
++    }' 'if len <= cap {
++        return 0;
++    }'
++# Slots: the limit off by one, a taker not at the front, a release below zero, the queue moving the wrong way.
++try slots.rs 'return live < max;' 'return live <= max;'
++try slots.rs 'return position == 0 && live < max;' 'return live < max;'
++try slots.rs 'return position == 0 && live < max;' 'return position <= 1 && live < max;'
++try slots.rs 'return live + 1;' 'return live + 2;'
++try slots.rs 'if live == 0 {
++        return 0;
++    }
++    return live - 1;' 'if live == 0 {
++        return 0;
++    }
++    return live;'
++try slots.rs 'if position > leaver {
++        return position - 1;
++    }
++    return position;' 'if position > leaver {
++        return position;
++    }
++    return position;'
++# (position >= leaver instead of > is equivalent: the function requires position != leaver.)
++echo "refused $refused, failures $fail"
++exit "$fail"
+diff --git a/components/net_policy/src/dns.rs b/components/net_policy/src/dns.rs
+new file mode 100644
+index 000000000..837a0162b
+--- /dev/null
++++ b/components/net_policy/src/dns.rs
+@@ -0,0 +1,77 @@
++// The name cache's rules: how long an entry lives, when a lookup starts, how many entries are kept.
++// Verus checks this very file (`//@` lines); see verify.sh and mutants.sh.
++#![allow(clippy::needless_return)] //@omit
++
++/// How long a found address lives, ms. Chromium: kCacheEntryTTLSeconds = 60 for the system resolver
++/// (net/dns/host_resolver_manager_job.cc); Firefox: network.dnsCacheExpiration = 60 "in the absence of OS TTLs".
++pub const POSITIVE_TTL_MS: u64 = 60_000;
++/// How long a failure lives, ms. OUR number: Chromium keeps none (kNegativeCacheEntryTTLSeconds = 0), Firefox keeps 60 s
++/// (NEGATIVE_RECORD_LIFETIME = 60, nsHostResolver.cpp). Five seconds stops a page that asks 40 times for a dead name from
++/// asking the system 40 times, and lets a fixed network recover within a few seconds.
++pub const NEGATIVE_TTL_MS: u64 = 5_000;
++/// Entries kept: Firefox network.dnsCacheEntries = 800 (StaticPrefList.yaml). Chromium's cache size is set by the embedder.
++pub const MAX_ENTRIES: usize = 800;
++
++/// What the cache holds for a name.
++pub enum Slot {
++    /// Nothing.
++    Absent,
++    /// A lookup is running.
++    InFlight,
++    /// An answer stored `age_ms` ago; `failure` if it is a failed lookup.
++    Ready { age_ms: u64, failure: bool },
++}
++
++/// What an ask for a name does.
++pub enum Action {
++    /// Answer from the cache.
++    Hit,
++    /// Wait for the lookup that is running.
++    Attach,
++    /// Start a lookup.
++    Start,
++}
++
++/// The lifetime of an entry.
++pub fn ttl_ms(failure: bool) -> u64 //@ret
++//@ ensures failure ==> ret == 5000, !failure ==> ret == 60000,
++{
++    if failure {
++        return NEGATIVE_TTL_MS;
++    }
++    return POSITIVE_TTL_MS;
++}
++
++/// An entry is usable for strictly less than its lifetime, so a zero age is fresh and the lifetime itself is not.
++pub fn is_fresh(age_ms: u64, failure: bool) -> bool //@ret
++//@ ensures ret == (age_ms < if failure { 5000u64 } else { 60000u64 }),
++{
++    return age_ms < ttl_ms(failure);
++}
++
++/// What an ask does given what the cache holds. Single-flight: while a lookup runs, every ask attaches to it.
++pub fn decide(slot: &Slot) -> Action //@ret
++//@ ensures slot is Absent ==> ret is Start, slot is InFlight ==> ret is Attach, slot is Ready ==> (ret is Hit <==> slot->Ready_age_ms < if slot->Ready_failure { 5000u64 } else { 60000u64 }), slot is Ready ==> !(ret is Attach),
++{
++    match slot {
++        Slot::Absent => Action::Start,
++        Slot::InFlight => Action::Attach,
++        Slot::Ready { age_ms, failure } => {
++            if is_fresh(*age_ms, *failure) {
++                Action::Hit
++            } else {
++                Action::Start
++            }
++        },
++    }
++}
++
++/// Entries to drop before storing one more so that the cache never holds more than `cap`: none while there is room.
++pub fn evict_count(len: usize, cap: usize) -> usize //@ret
++//@ requires cap >= 1, ensures len < cap ==> ret == 0, len >= cap ==> ret == len - cap + 1, len >= cap ==> len - ret + 1 == cap,
++{
++    if len < cap {
++        return 0;
++    }
++    return len - cap + 1;
++}
+diff --git a/components/net_policy/src/lib.rs b/components/net_policy/src/lib.rs
+new file mode 100644
+index 000000000..c6a693cfe
+--- /dev/null
++++ b/components/net_policy/src/lib.rs
+@@ -0,0 +1,9 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! The connector's rules as pure integer functions, so Verus can read the very files (`//@` lines hold the proof, see
++//! `verify.sh` and `mutants.sh`). The Servo `net` crate keeps only the glue: sockets, locks and wakeups.
++//! Numbers and where each comes from: LucinaNet `docs/specs/connector.md`.
++pub mod dns;
++pub mod slots;
+diff --git a/components/net_policy/src/slots.rs b/components/net_policy/src/slots.rs
+new file mode 100644
+index 000000000..b1ee57559
+--- /dev/null
++++ b/components/net_policy/src/slots.rs
+@@ -0,0 +1,48 @@
++// An origin's connection slots and the queue for them. Verus checks this very file (`//@` lines).
++#![allow(clippy::needless_return)] //@omit
++
++/// Connections an origin may have at once: Chromium g_max_sockets_per_group = 6 for normal pools (net/socket/
++/// client_socket_pool_manager.cc); Firefox network.http.max-persistent-connections-per-server = 6 (modules/libpref/init/all.js).
++pub const MAX_PER_ORIGIN: usize = 6;
++
++/// Whether a connection can be made now: fewer open than the limit.
++pub fn has_room(live: usize, max: usize) -> bool //@ret
++//@ ensures ret == (live < max),
++{
++    return live < max;
++}
++
++/// A waiter may take a slot only at the front of the queue and with room: first come, first served, and never over the limit.
++pub fn may_take(position: usize, live: usize, max: usize) -> bool //@ret
++//@ ensures ret == (position == 0 && live < max),
++{
++    return position == 0 && live < max;
++}
++
++/// Slots in use after one is taken.
++pub fn taken(live: usize, max: usize) -> usize //@ret
++//@ requires live < max, ensures ret == live + 1, ret <= max,
++{
++    return live + 1;
++}
++
++/// Slots in use after one is given back. A release with nothing in use changes nothing, so a double release cannot go below 0.
++pub fn released(live: usize) -> usize //@ret
++//@ ensures live > 0 ==> ret == live - 1, live == 0 ==> ret == 0, ret <= live,
++{
++    if live == 0 {
++        return 0;
++    }
++    return live - 1;
++}
++
++/// A waiter's place in the queue after the waiter at `leaver` left it (served, or its request was dropped): those behind it
++/// move up one, those ahead stay. The order of the others never changes.
++pub fn position_after_leave(position: usize, leaver: usize) -> usize //@ret
++//@ requires position != leaver, ensures position > leaver ==> ret == position - 1, position < leaver ==> ret == position, position > leaver ==> ret >= leaver,
++{
++    if position > leaver {
++        return position - 1;
++    }
++    return position;
++}
+diff --git a/components/net_policy/tests/policy.rs b/components/net_policy/tests/policy.rs
+new file mode 100644
+index 000000000..ac72b8258
+--- /dev/null
++++ b/components/net_policy/tests/policy.rs
+@@ -0,0 +1,217 @@
++use lucinanet_net_policy::dns::*;
++use lucinanet_net_policy::slots::*;
++
++#[test]
++fn lifetimes_are_the_documented_numbers() {
++    assert_eq!(ttl_ms(false), 60_000);
++    assert_eq!(ttl_ms(true), 5_000);
++    assert_eq!(MAX_ENTRIES, 800);
++    assert_eq!(MAX_PER_ORIGIN, 6);
++}
++
++#[test]
++fn freshness_is_strictly_below_the_lifetime_for_every_millisecond() {
++    for age in 0..=70_000u64 {
++        assert_eq!(is_fresh(age, false), age < 60_000, "{age}");
++        assert_eq!(is_fresh(age, true), age < 5_000, "{age}");
++    }
++    assert!(!is_fresh(u64::MAX, false));
++}
++
++fn action(slot: &Slot) -> &'static str {
++    match decide(slot) {
++        Action::Hit => "hit",
++        Action::Attach => "attach",
++        Action::Start => "start",
++    }
++}
++
++#[test]
++fn decisions() {
++    assert_eq!(action(&Slot::Absent), "start");
++    assert_eq!(action(&Slot::InFlight), "attach");
++    assert_eq!(
++        action(&Slot::Ready {
++            age_ms: 0,
++            failure: false
++        }),
++        "hit"
++    );
++    assert_eq!(
++        action(&Slot::Ready {
++            age_ms: 59_999,
++            failure: false
++        }),
++        "hit"
++    );
++    assert_eq!(
++        action(&Slot::Ready {
++            age_ms: 60_000,
++            failure: false
++        }),
++        "start"
++    );
++    assert_eq!(
++        action(&Slot::Ready {
++            age_ms: 4_999,
++            failure: true
++        }),
++        "hit"
++    );
++    assert_eq!(
++        action(&Slot::Ready {
++            age_ms: 5_000,
++            failure: true
++        }),
++        "start"
++    );
++}
++
++/// However many ask while the lookup runs, one lookup starts; after it, asks hit until the entry is old.
++#[test]
++fn one_lookup_per_name_however_many_ask() {
++    for askers in [1usize, 2, 7, 50, 1000] {
++        let mut starts = 0;
++        let mut slot = Slot::Absent;
++        for _ in 0..askers {
++            match decide(&slot) {
++                Action::Start => {
++                    starts += 1;
++                    slot = Slot::InFlight;
++                },
++                Action::Attach => {},
++                Action::Hit => panic!("a hit before any answer"),
++            }
++        }
++        assert_eq!(starts, 1, "{askers} askers");
++        slot = Slot::Ready {
++            age_ms: 0,
++            failure: false,
++        };
++        for age in [0u64, 1, 30_000, 59_999] {
++            slot = Slot::Ready {
++                age_ms: age,
++                failure: false,
++            };
++            assert!(matches!(decide(&slot), Action::Hit));
++        }
++        slot = Slot::Ready {
++            age_ms: 60_000,
++            failure: false,
++        };
++        assert!(matches!(decide(&slot), Action::Start));
++        let _ = slot;
++    }
++}
++
++#[test]
++fn capacity_is_never_exceeded() {
++    for cap in 1..=900usize {
++        for len in 0..=1000usize {
++            let evict = evict_count(len, cap);
++            assert!(
++                len - evict.min(len) < cap || evict == 0 && len < cap,
++                "{len} {cap}"
++            );
++            assert!(len - evict + 1 <= cap || len < cap && evict == 0);
++            if len < cap {
++                assert_eq!(evict, 0);
++            } else {
++                assert_eq!(len - evict + 1, cap, "exactly one place is made");
++            }
++        }
++    }
++}
++
++struct Lcg(u64);
++impl Lcg {
++    fn next(&mut self) -> u64 {
++        self.0 = self
++            .0
++            .wrapping_mul(6364136223846793005)
++            .wrapping_add(1442695040888963407);
++        self.0 >> 33
++    }
++}
++
++/// Waiters arrive, some give up (the request is dropped), connections finish: slots are taken in arrival order, never
++/// more than the limit are in use, and every slot comes back.
++#[test]
++fn slots_are_first_come_first_served_and_never_leak() {
++    for seed in 0..200u64 {
++        let mut rng = Lcg(seed);
++        let mut queue: Vec<u32> = Vec::new(); // waiter ids in arrival order
++        let mut holders: Vec<u32> = Vec::new();
++        let mut live = 0usize;
++        let mut next_id = 0u32;
++        let mut served: Vec<u32> = Vec::new();
++        let mut cancelled: Vec<u32> = Vec::new();
++        for _ in 0..400 {
++            match rng.next() % 4 {
++                0 | 1 => {
++                    queue.push(next_id);
++                    next_id += 1;
++                },
++                2 => {
++                    // a waiter gives up
++                    if !queue.is_empty() {
++                        let at = (rng.next() as usize) % queue.len();
++                        cancelled.push(queue.remove(at));
++                    }
++                },
++                _ => {
++                    // a connection ends (success, error or drop: all release)
++                    if !holders.is_empty() {
++                        let at = (rng.next() as usize) % holders.len();
++                        holders.remove(at);
++                        live = released(live);
++                    }
++                },
++            }
++            // the front waiter takes a slot whenever it may
++            while !queue.is_empty() && may_take(0, live, MAX_PER_ORIGIN) {
++                let id = queue.remove(0);
++                live = taken(live, MAX_PER_ORIGIN);
++                holders.push(id);
++                served.push(id);
++            }
++            assert!(live <= MAX_PER_ORIGIN);
++            assert_eq!(live, holders.len());
++        }
++        let mut sorted = served.clone();
++        sorted.sort_unstable();
++        assert_eq!(served, sorted, "served in arrival order, seed {seed}");
++        for _ in 0..holders.len() {
++            live = released(live);
++        }
++        assert_eq!(live, 0, "no slot leaked, seed {seed}");
++        assert!(
++            !served.iter().any(|id| cancelled.contains(id)),
++            "a cancelled waiter was served"
++        );
++    }
++}
++
++#[test]
++fn leaving_keeps_the_order_of_the_others() {
++    for leaver in 0..10usize {
++        for a in 0..10usize {
++            for b in (a + 1)..10usize {
++                if a == leaver || b == leaver {
++                    continue;
++                }
++                let (na, nb) = (
++                    position_after_leave(a, leaver),
++                    position_after_leave(b, leaver),
++                );
++                assert!(na < nb, "{a} {b} {leaver}");
++            }
++        }
++    }
++}
++
++#[test]
++fn a_double_release_stays_at_zero() {
++    assert_eq!(released(released(1)), 0);
++    assert_eq!(released(0), 0);
++}
+diff --git a/components/net_policy/verify.sh b/components/net_policy/verify.sh
+new file mode 100755
+index 000000000..dea071ab2
+--- /dev/null
++++ b/components/net_policy/verify.sh
+@@ -0,0 +1,28 @@
++#!/usr/bin/env bash
++# Verus on the functions that ship, not on a model of them (as LucinaNet raster/verify.sh and LucinaOS scripts/verify-shipped.sh):
++# a shipped file is plain Rust with its proof in `//@` lines, and what Verus reads is made by mechanical steps only, checked by
++# undoing them:  `-> T //@ret` becomes `-> (ret: T)`;  `... //@omit` is dropped;  `//@ proof` becomes `proof`.
++# Run on nezopt through verify-gate, from the Servo checkout root: verify-gate -- components/net_policy/verify.sh
++set -euo pipefail
++root=${ROOT_OVERRIDE:-$(cd "$(dirname "$0")/../.." && pwd)}
++verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++read -r -a files <<< "${FILES:-components/net_policy/src/dns.rs components/net_policy/src/slots.rs}"
++work=$(mktemp -d "${TMPDIR:-/tmp}/netpolicy-verify.XXXXXX")
++trap 'rm -rf "$work"' EXIT
++status=0
++for f in "${files[@]}"; do
++    out=$work/$(basename "$f")
++    body=$(sed -E -e '/\/\/@omit$/d' -e 's/-> (.*[^ ]) \/\/@ret$/-> (ret: \1)/' -e 's/^( *)\/\/@ ?/\1\/*proof*\/ /' "$root/$f")
++    printf 'use vstd::prelude::*;\nverus! {\n%s\n}\nfn main() {}\n' "$body" > "$out"
++    a=$(sed -E -e '/^ *\/\/@/d' -e '/\/\/@omit$/d' -e 's/ \/\/@ret$//' "$root/$f")
++    b=$(printf '%s\n' "$body" | grep -vF '/*proof*/' | sed -E 's/-> \(ret: (.*)\)$/-> \1/')
++    if [ "$a" != "$b" ]; then
++        echo "FAIL $f: what Verus reads is not the shipped code"
++        diff <(echo "$a") <(echo "$b") | head -20
++        status=1
++        continue
++    fi
++    # shellcheck disable=SC2086
++    if "$verus" ${VERUS_ARGS:-} "$out"; then echo "ok $f"; else echo "FAIL $f"; status=1; fi
++done
++exit "$status"
+diff --git a/components/shared/net/lib.rs b/components/shared/net/lib.rs
+index c97908b88..64fb5a5df 100644
+--- a/components/shared/net/lib.rs
++++ b/components/shared/net/lib.rs
+@@ -785,6 +785,10 @@ pub enum FetchChannels {
+ 
+ #[derive(Debug, Deserialize, Serialize)]
+ pub enum CoreResourceMsg {
++    /// LucinaNet: `<link rel=preconnect>`: open a connection to the URL's origin now.
++    Preconnect(ServoUrl),
++    /// LucinaNet: `<link rel=dns-prefetch>`: resolve the URL's host now.
++    DnsPrefetch(ServoUrl),
+     Fetch(RequestBuilder, FetchChannels),
+     Cancel(Vec<RequestId>),
+     /// Initiate a fetch in response to processing a redirection
+-- 
+2.53.0
+

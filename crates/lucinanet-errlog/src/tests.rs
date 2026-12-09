@@ -78,7 +78,7 @@ fn a_host_is_empty_for_everything_that_is_not_a_web_host() {
     for url in [
         "data:text/html,<script>alert(1)</script>",
         "blob:https://example.com/uuid-1",
-        "file:///home/user/x.js",
+        "file:///home/nez/x.js",
         "about:blank",
         "javascript:void(0)",
         "ws://example.com/socket",
@@ -119,7 +119,7 @@ fn a_host_that_is_not_a_host_is_nothing() {
 fn a_file_is_the_last_segment_of_the_path() {
     assert_eq!(file_of("https://cdn.example/assets/js/app.min.js?v=17#inline"), "app.min.js");
     assert_eq!(file_of("https://example.com/a/b/../c.js?x=1"), "c.js");
-    assert_eq!(file_of("file:///home/user/projects/app.js"), "app.js");
+    assert_eq!(file_of("file:///home/nez/projects/app.js"), "app.js");
     assert_eq!(file_of("https://user:pass@example.com:8443/a/b?q=1"), "b");
     // What a stack report gives: a path with no scheme.
     assert_eq!(file_of("/assets/js/app.min.js"), "app.min.js");
@@ -272,11 +272,11 @@ fn each_kind_fills_the_fields_it_is_allowed() {
         1,
         1,
         "https://shop.example/cart",
-        "/home/user/Projects/LucinaNet/crates/lucinanet-servo/src/engine.rs",
+        "/home/nez/Projects/LucinaNet/crates/lucinanet-servo/src/engine.rs",
         "index out of bounds: the length is 4 but the index is 9",
     );
     assert_eq!(panic.file, "src/engine.rs");
-    assert!(!panic.to_line().contains("/home/user"), "{}", panic.to_line());
+    assert!(!panic.to_line().contains("/home/nez"), "{}", panic.to_line());
     assert_eq!(
         Event::engine_panic(T, 1, 1, "about:blank", "C:\\build\\agent\\work\\raster\\core.cc", "oops").file,
         "raster/core.cc"
@@ -811,7 +811,7 @@ fn a_text_rendering_says_the_same_thing() {
     );
     let sessions = read_sessions(&dir, 10);
     let text = render_text(&sessions);
-    assert!(text.starts_with("LucinaNet - session errors"), "{text}");
+    assert!(text.starts_with("Lucinet - session errors"), "{text}");
     for expected in ["Session 1", "a.example", "src/engine.rs", "app.js:3", "js.a.example", "2024-11-12 08:26:40 UTC", "a broke"] {
         assert!(text.contains(expected), "{expected} missing from:\n{text}");
     }
@@ -1083,7 +1083,7 @@ fn the_page_puts_a_clear_beside_every_host_and_one_for_the_whole_log() {
         clear_hosts: &links,
         clear_all: Some("about:errors/clear-all?t=77c"),
         notice: Some("Nothing was cleared."),
-        lines: Lines::File("/home/user/.local/share/lucinanet"),
+        lines: Lines::File("/home/nez/.local/share/lucinanet"),
     };
     let html = render_html_with(&two_host_sessions(), &page);
     assert_eq!(html.matches("<a href=").count(), 3, "{html}");
@@ -1091,7 +1091,7 @@ fn the_page_puts_a_clear_beside_every_host_and_one_for_the_whole_log() {
     assert!(html.contains("Clear</a>"), "{html}");
     assert!(html.contains("<th>Remove</th>"), "no column of controls");
     assert!(html.contains("Nothing was cleared."), "the notice did not reach the page");
-    assert!(html.contains("/home/user/.local/share/lucinanet/errors.jsonl"), "the footer did not name the file");
+    assert!(html.contains("/home/nez/.local/share/lucinanet/errors.jsonl"), "the footer did not name the file");
     // The host-less group gets its own control, and by the row it is on rather than by name. The
     // ampersand of a query arrives as `&amp;`, which is how an attribute is written.
     assert!(html.contains("about:errors/clear?host=&amp;t=1d4"), "{html}");
@@ -1147,4 +1147,285 @@ fn the_ask_page_says_what_goes_and_which_link_says_yes() {
 
     let none = render_clear_ask(&Target::Host(String::new()), "about:errors/clear/confirm?host=&t=1", "about:errors");
     assert!(none.contains("no host"), "{none}");
+}
+
+// --- daily telemetry -----------------------------------------------------------------------
+
+/// The file one timestamp's lines belong in, named the way the writer names it.
+fn daily_day(t_ms: u64) -> String {
+    daily_name(daily_date(t_ms))
+}
+
+/// What is in one day's file. A file that is not there is a day with nothing in it.
+fn daily_lines(dir: &Path, t_ms: u64) -> Vec<String> {
+    std::fs::read_to_string(dir.join(daily_day(t_ms)))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// An event a threshold accepted. `expect` because a test that writes what a constructor refused would
+/// be testing nothing at all.
+fn recorded(event: Option<DailyEvent>) -> DailyEvent {
+    event.expect("this event is over its threshold")
+}
+
+/// The rows under one heading of the report, in the order the report put them.
+fn report_rows(digest: &str, heading: &str) -> Vec<String> {
+    let Some((_, after)) = digest.split_once(&format!("## {heading}")) else {
+        panic!("the report has no {heading} section:\n{digest}");
+    };
+    after
+        .lines()
+        .skip_while(|line| line.trim().is_empty())
+        .take_while(|line| !line.trim().is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn an_incognito_session_records_no_daily_telemetry_at_all() {
+    let dir = sandbox("daily-incognito");
+    // Taken away again: what is being proved is that the flag writes nothing, and nothing includes the
+    // directory the file would have sat in.
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut log = DailyLog::start(Some(dir.clone()), true, T);
+    assert!(log.is_off(), "incognito is a log with nowhere to go");
+    log.record(DailyEvent::mem_sample(T, 64, 5, 12));
+    log.record(recorded(DailyEvent::slow_load(T, "news.example", 9_000, 40)));
+    log.record(recorded(DailyEvent::jank_frame(T, "news.example", 60_000, 10_000, 5_000)));
+    assert!(!dir.exists(), "the directory was made anyway");
+
+    // The same three lines, the same directory, the flag off: the gate is the flag and not the API.
+    let mut told = DailyLog::start(Some(dir.clone()), false, T);
+    assert!(!told.is_off());
+    told.record(DailyEvent::mem_sample(T, 64, 5, 12));
+    told.record(recorded(DailyEvent::slow_load(T, "news.example", 9_000, 40)));
+    told.record(recorded(DailyEvent::jank_frame(T, "news.example", 60_000, 10_000, 5_000)));
+    assert_eq!(daily_lines(&dir, T).len(), 3);
+
+    // No profile is the same shape: nothing to outlive the process, so nothing written.
+    let nowhere = DailyLog::start(None, false, T);
+    assert!(nowhere.is_off());
+}
+
+#[test]
+fn a_jank_is_written_once_a_second_for_one_host_and_never_below_the_threshold() {
+    let dir = sandbox("daily-jank");
+    let mut log = DailyLog::start(Some(dir.clone()), false, T);
+    let jank = |at: u64, host: &str| recorded(DailyEvent::jank_frame(at, host, 60_000, 10_000, 5_000));
+    for at in [T, T + 200, T + 400, T + 700, T + 999] {
+        log.record(jank(at, "news.example"));
+    }
+    assert_eq!(daily_lines(&dir, T).len(), 1, "five frames, one line");
+    // A second host is a second page's problem, and gets its own line at the same moment.
+    log.record(jank(T, "video.example"));
+    assert_eq!(daily_lines(&dir, T).len(), 2);
+    // A full second after the line that went, the host is heard from again.
+    log.record(jank(T + 1_000, "news.example"));
+    assert_eq!(daily_lines(&dir, T).len(), 3, "the gap runs from what was written, not what was seen");
+
+    // Under the threshold the event is not an event at all, and the writer never sees it.
+    assert!(DailyEvent::jank_frame(T, "news.example", 30_000, 15_000, 4_000).is_none(), "45 ms is not a jank");
+    assert!(DailyEvent::jank_frame(T, "news.example", 40_000, 10_000, 4_000).is_some(), "50 ms is");
+    assert!(DailyEvent::slow_load(T, "news.example", 1_999, 100).is_none(), "1999 ms is not slow");
+    assert!(DailyEvent::slow_load(T, "news.example", 2_000, 100).is_some(), "2000 ms is");
+    assert_eq!(daily_lines(&dir, T).len(), 3, "a refused event writes nothing");
+}
+
+#[test]
+fn a_daily_host_is_a_host_and_never_more_than_two_hundred_characters() {
+    let dir = sandbox("daily-cap");
+    let mut log = DailyLog::start(Some(dir.clone()), false, T);
+
+    // Long enough to be somebody's text rather than a name: kept to the length a detail may have.
+    let endless = format!("{}.example", "q".repeat(250));
+    log.record(recorded(DailyEvent::slow_load(T, &endless, 3_000, 10)));
+    // An address handed over where a host belongs: read down to its host, so the path, the query and
+    // whatever was in it never reach the file.
+    log.record(recorded(DailyEvent::slow_load(T, "https://news.example/front/story.html?session=9f33&token=secret#top", 3_000, 10)));
+    // A path with no scheme and nowhere for a host to come from is no host at all.
+    log.record(recorded(DailyEvent::slow_load(T, "/front/story.html?session=9f33", 3_000, 10)));
+
+    let written = daily_lines(&dir, T);
+    assert_eq!(written.len(), 3);
+    let events: Vec<DailyEvent> = written.iter().map(|line| DailyEvent::from_line(line).expect("a line the log wrote")).collect();
+    assert_eq!(events[0].page_host().chars().count(), DETAIL_MAX_CHARS, "{}", events[0].page_host());
+    assert_eq!(events[1].page_host(), "news.example");
+    assert_eq!(events[2].page_host(), "");
+    let whole = written.join("\n");
+    assert!(!whole.contains("secret") && !whole.contains("9f33") && !whole.contains("story.html"), "{whole}");
+}
+
+#[test]
+fn the_daily_log_moves_to_a_new_file_at_the_date_and_prunes_the_old_days() {
+    let dir = sandbox("daily-rotate");
+    let day_back = |days: u64| daily_day(T - days * 86_400_000);
+    plant(&dir, &day_back(20), "older than the fortnight\n");
+    plant(&dir, &day_back(15), "over the line\n");
+    plant(&dir, &day_back(14), "fourteen days is kept\n");
+    plant(&dir, "daily-not-a-date.jsonl", "not ours\n");
+    plant(&dir, FILE_NAME, "the error log is not ours either\n");
+
+    let mut log = DailyLog::start(Some(dir.clone()), false, T);
+    assert!(!dir.join(day_back(20)).exists(), "twenty days old");
+    assert!(!dir.join(day_back(15)).exists(), "fifteen days old");
+    assert!(dir.join(day_back(14)).exists(), "the fortnight's own edge stays");
+    assert!(dir.join("daily-not-a-date.jsonl").exists(), "a name this crate did not write is not its to take");
+    assert!(dir.join(FILE_NAME).exists(), "the error log is a different file");
+
+    // The day turns at UTC midnight, wherever the previous line happened to sit.
+    log.record(DailyEvent::mem_sample(T, 900, 3, 8));
+    log.record(DailyEvent::mem_sample(T + 86_400_000, 800, 3, 8));
+    log.record(DailyEvent::mem_sample(T + 86_400_000 + 1, 700, 3, 8));
+    assert_eq!(daily_lines(&dir, T).len(), 1);
+    assert_eq!(daily_lines(&dir, T + 86_400_000).len(), 2);
+}
+
+#[test]
+fn a_daily_line_is_the_event_and_back() {
+    let events = [
+        recorded(DailyEvent::slow_load(T, "news.example", 8_000, 240)),
+        recorded(DailyEvent::jank_frame(T, "video.example", 60_000, 20_000, 5_000)),
+        DailyEvent::mem_sample(T, 512, 7, 12),
+    ];
+    for event in &events {
+        let line = event.to_line();
+        assert!(!line.contains('\n'), "one line is one event");
+        assert_eq!(&DailyEvent::from_line(&line).expect("read back"), event, "{line}");
+    }
+    // A line this build does not know costs the line and nothing else, as an error line does.
+    assert!(DailyEvent::from_line("not json").is_none());
+    assert!(DailyEvent::from_line("{}").is_none());
+    assert!(DailyEvent::from_line("{\"k\":\"SlowLoad\"}").is_none(), "no time on it");
+    assert!(DailyEvent::from_line("{\"k\":\"FutureThing\",\"t_ms\":1}").is_none(), "no kind we know");
+    // A missing number is that number's absence, not the line's.
+    let partial = DailyEvent::from_line("{\"k\":\"SlowLoad\",\"t_ms\":7,\"page_host\":\"a.example\"}").expect("read leniently");
+    assert_eq!(partial, DailyEvent::SlowLoad { t_ms: 7, page_host: "a.example".to_string(), load_ms: 0, available_mib: 0 });
+    assert_eq!(DailyEvent::mem_sample(T, 1, 1, 1).available_mib(), Some(1));
+    assert_eq!(recorded(DailyEvent::slow_load(T, "a.example", 2_000, 0)).available_mib(), None, "0 is the machine not saying");
+}
+
+#[test]
+fn the_digest_ranks_both_files_and_counts_the_hosts_that_were_worst() {
+    let dir = sandbox("daily-digest");
+    let api = |name: &str, host: &str, count: u32, at: u64| Event::missing_api(at, 1, 1, &format!("https://{host}/"), name, count).to_line();
+    let thrown = |host: &str, message: &str, count: u32, at: u64| {
+        let mut event = Event::script(at, 1, 1, &format!("https://{host}/page"), "https://cdn.example/assets/app.js", 42, message);
+        event.count = count;
+        event.to_line()
+    };
+
+    let mut errors = String::new();
+    // One API, written again at 1, 2 and 4: four misses, not seven, and the report folds the lines
+    // before it adds anything up.
+    for count in [1u32, 2, 4] {
+        errors.push_str(&api("requestIdleCallback", "news.example", count, T));
+        errors.push('\n');
+    }
+    errors.push_str(&api("requestIdleCallback", "video.example", 8, T + 1_000));
+    errors.push('\n');
+    errors.push_str(&api("Intl", "mail.example", 20, T + 2_000));
+    errors.push('\n');
+    errors.push_str(&thrown("news.example", "TypeError: x is not a function", 1, T + 3_000));
+    errors.push('\n');
+    errors.push_str(&thrown("news.example", "TypeError: x is not a function", 30, T + 4_000));
+    errors.push('\n');
+    errors.push_str(&thrown("video.example", "ReferenceError: nope", 5, T + 5_000));
+    errors.push('\n');
+    let mut panic = Event::engine_panic(T + 6_000, 1, 1, "https://a.example/", "crates/lucinanet-servo/src/engine.rs", "index out of bounds");
+    panic.count = 3;
+    errors.push_str(&panic.to_line());
+    errors.push('\n');
+    errors.push_str(&Event::page_never_loaded(T + 7_000, 1, 1, "https://b.example/", 30).to_line());
+    errors.push('\n');
+    plant(&dir, FILE_NAME, &errors);
+
+    let events = [
+        recorded(DailyEvent::slow_load(T, "news.example", 8_000, 240)),
+        recorded(DailyEvent::slow_load(T + 1_000, "news.example", 3_000, 200)),
+        recorded(DailyEvent::slow_load(T + 2_000, "news.example", 4_000, 180)),
+        recorded(DailyEvent::slow_load(T + 3_000, "video.example", 2_500, 160)),
+        recorded(DailyEvent::jank_frame(T + 4_000, "news.example", 60_000, 10_000, 5_000)),
+        recorded(DailyEvent::jank_frame(T + 9_000, "news.example", 200_000, 50_000, 5_000)),
+        DailyEvent::mem_sample(T + 10_000, 240, 4, 6),
+        DailyEvent::mem_sample(T + 70_000, 90, 6, 4),
+    ];
+    let body: String = events.iter().map(|event| format!("{}\n", event.to_line())).collect();
+    plant(&dir, &daily_day(T), &body);
+
+    let digest = daily_digest(&dir.join(FILE_NAME), &dir, 7);
+
+    let missing = report_rows(&digest, "Missing APIs");
+    assert_eq!(missing.len(), 2, "{digest}");
+    assert!(missing[0].contains("Intl") && missing[0].contains("20x"), "{:?}", missing[0]);
+    assert!(missing[1].contains("requestIdleCallback"), "{:?}", missing[1]);
+    assert!(missing[1].contains("12x"), "folded and then added across hosts: {:?}", missing[1]);
+    assert!(missing[1].contains("video.example, news.example"), "worst host first: {:?}", missing[1]);
+
+    let thrown = report_rows(&digest, "Script exceptions");
+    assert_eq!(thrown.len(), 2, "{digest}");
+    assert!(thrown[0].contains("TypeError: x is not a function") && thrown[0].contains("30x"), "{:?}", thrown[0]);
+    assert!(thrown[0].contains("(app.js:42)"), "where it came from: {:?}", thrown[0]);
+
+    let faults = report_rows(&digest, "Faults and pages that never loaded");
+    assert_eq!(faults.len(), 2, "{faults:?}");
+    assert!(
+        faults.iter().any(|row| row.contains("LucinaEngine fault") && row.contains("index out of bounds") && row.contains("src/engine.rs")),
+        "{faults:?}"
+    );
+    assert!(faults.iter().any(|row| row.contains("page never loaded") && row.contains("b.example") && row.contains("30s")), "{faults:?}");
+
+    let slow = report_rows(&digest, "Slow loads");
+    assert_eq!(slow.len(), 3, "{slow:?}");
+    assert!(slow[0].contains("host") && slow[0].contains("p95 ms"), "the header: {:?}", slow[0]);
+    assert!(slow[1].contains("news.example") && slow[1].contains("8000"), "three loads, the worst at 8 s: {:?}", slow[1]);
+    assert!(slow[2].contains("video.example") && slow[2].contains("2500"), "{:?}", slow[2]);
+
+    let janked = report_rows(&digest, "Jank frames");
+    assert_eq!(janked.len(), 2, "{janked:?}");
+    assert!(janked[1].contains("news.example") && janked[1].contains("250"), "70 and 250 ms of frame: {:?}", janked[1]);
+
+    assert!(digest.contains("least available: 90 MiB, over 2 sample(s)"), "{digest}");
+
+    // A window of none daily files is the error log alone.
+    let errors_only = daily_digest(&dir.join(FILE_NAME), &dir, 0);
+    assert!(errors_only.contains("Read 0 daily file(s)"), "{errors_only}");
+    assert!(errors_only.contains("Intl"), "the error half is still read");
+    assert!(errors_only.contains("no load reached the slow threshold"), "{errors_only}");
+    assert!(errors_only.contains("no memory sample was recorded"), "{errors_only}");
+}
+
+#[test]
+fn the_digest_reads_the_newest_daily_files_and_says_which_ones() {
+    let dir = sandbox("daily-window");
+    let day_back = |days: u64| daily_day(T - days * 86_400_000);
+    for (days, host) in [(0u64, "today.example"), (1, "yesterday.example"), (2, "older.example")] {
+        let line = recorded(DailyEvent::slow_load(T - days * 86_400_000, host, 5_000, 300));
+        plant(&dir, &day_back(days), &format!("{}\n", line.to_line()));
+    }
+
+    let two = daily_digest(&dir.join(FILE_NAME), &dir, 2);
+    assert!(two.contains("2024-11-12 back to 2024-11-11"), "{two}");
+    assert!(two.contains("today.example") && two.contains("yesterday.example"), "{two}");
+    assert!(!two.contains("older.example"), "the third day is outside the window:\n{two}");
+
+    let three = daily_digest(&dir.join(FILE_NAME), &dir, 3);
+    assert!(three.contains("older.example"), "{three}");
+    assert!(three.contains("2024-11-12 back to 2024-11-10"), "{three}");
+    assert_eq!(report_rows(&three, "Slow loads").len(), 4, "one row per host, newest window first");
+}
+
+#[test]
+fn a_digest_of_a_machine_that_recorded_nothing_says_so() {
+    let dir = sandbox("daily-empty").join("no-profile");
+    let digest = daily_digest(&dir.join(FILE_NAME), &dir, 7);
+    assert!(digest.starts_with("# Lucinet daily digest"), "{digest}");
+    assert!(digest.contains("Read 0 daily file(s), no daily files, and 0 line(s) of the error log."), "{digest}");
+    for heading in ["Missing APIs", "Script exceptions", "Faults and pages that never loaded", "Slow loads", "Jank frames", "Memory"] {
+        assert!(digest.contains(&format!("## {heading}")), "no {heading} section:\n{digest}");
+    }
+    assert!(digest.contains("nothing was recorded as missing"), "{digest}");
+    assert!(digest.contains("no memory sample was recorded"), "{digest}");
 }

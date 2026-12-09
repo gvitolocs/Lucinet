@@ -450,7 +450,7 @@ mod tests {
         }
     }
 
-    /// case F2, the fact a reader has to survive: the next initialization segment maps the tracks onto the ids it
+    /// NAV-05 face F2, the fact a reader has to survive: the next initialization segment maps the tracks onto the ids it
     /// declares, by kind order. The frames ride along with the track buffer, under the new id, and the only thing that says the
     /// ids moved is `generation` — which every initialization segment bumps, and which the readers cached once and never read.
     #[test]

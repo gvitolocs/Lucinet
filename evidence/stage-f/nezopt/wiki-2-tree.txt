@@ -1,0 +1,1352 @@
+lucinanet  [version 9f20ba456240, 1352 nodes]
+  root_web_area 0000000000001076  actions: click, scroll_into_view
+    link 00000000000010bb "Jump to content" -> https://en.wikipedia.org/wiki/Servo_(software)#bodyContent  actions: click, focus, blur, scroll_into_view
+      text_run 00000000000010c9 = "Jump to content"
+    banner 00000000000010cb
+      navigation 00000000000010d3 "Site"  actions: scroll_into_view
+        generic_container 00000000000010d8 "Main menu"  actions: scroll_into_view
+          button 00000000000010db "Main menu" unchecked  actions: click, focus, blur, scroll_into_view
+          generic_container 00000000000010df  actions: click, scroll_into_view
+            text_run 00000000000010fb = "Main menu"
+            button 00000000000010f7 "Move Main menu to sidebar"  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000010fc = "move to sidebar"
+            list 0000000000001105
+              list_item 0000000000001108
+                link 000000000000110f "Main page" -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001111 = "Main page"
+              list_item 0000000000001109
+                link 0000000000001112 "Contents" -> https://en.wikipedia.org/wiki/Wikipedia:Contents  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001114 = "Contents"
+              list_item 000000000000110a
+                link 0000000000001115 "Current events" -> https://en.wikipedia.org/wiki/Portal:Current_events  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001117 = "Current events"
+              list_item 000000000000110b
+                link 0000000000001118 "Random article" -> https://en.wikipedia.org/wiki/Special:Random  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000111a = "Random article"
+              list_item 000000000000110c
+                link 000000000000111b "About Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:About  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000111d = "About Wikipedia"
+              list_item 000000000000110d
+                link 000000000000111e "Contact us" -> https://en.wikipedia.org/wiki/Wikipedia:Contact_us  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001120 = "Contact us"
+            text_run 0000000000001126 = "\n\t\tContribute\n\t"
+            list 0000000000001128
+              list_item 000000000000112b
+                link 0000000000001132 "Help" -> https://en.wikipedia.org/wiki/Help:Contents  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001134 = "Help"
+              list_item 000000000000112c
+                link 0000000000001135 "Learn to edit" -> https://en.wikipedia.org/wiki/Help:Introduction  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001137 = "Learn to edit"
+              list_item 000000000000112d
+                link 0000000000001138 "Community portal" -> https://en.wikipedia.org/wiki/Wikipedia:Community_portal  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000113a = "Community portal"
+              list_item 000000000000112e
+                link 000000000000113b "Recent changes" -> https://en.wikipedia.org/wiki/Special:RecentChanges  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000113d = "Recent changes"
+              list_item 000000000000112f
+                link 000000000000113e "Upload file" -> https://en.wikipedia.org/wiki/Wikipedia:File_upload_wizard  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001140 = "Upload file"
+              list_item 0000000000001130
+                link 0000000000001141 "Special pages" -> https://en.wikipedia.org/wiki/Special:SpecialPages  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001143 = "Special pages"
+      link 00000000000010d5 -> https://en.wikipedia.org/wiki/Main_Page  actions: click, focus, blur, scroll_into_view
+        image 000000000000114a "Wikipedia"  actions: scroll_into_view
+        image 000000000000114c "The Free Encyclopedia"  actions: scroll_into_view
+      search 000000000000114f
+        form 0000000000001161
+          search_input 000000000000116e "Search Wikipedia" = "" hint "Search Wikipedia"  actions: click, focus, blur, set_value, scroll_into_view
+          button 0000000000001166 "Search"  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001172 = "Search"
+      navigation 0000000000001151 "Personal tools"  actions: scroll_into_view
+        list 00000000000011b0
+          list_item 00000000000011b3
+            link 00000000000011b9 "Donate" -> https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000011bc = "Donate"
+          list_item 00000000000011b5
+            link 00000000000011bd "Create account" -> https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Servo+%28software%29  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000011c0 = "Create account"
+          list_item 00000000000011b7
+            link 00000000000011c1 "Log in" -> https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Servo+%28software%29  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000011c4 = "Log in"
+    navigation 0000000000001213 "Contents"  actions: scroll_into_view
+      generic_container 0000000000001219  actions: click, scroll_into_view
+        heading 0000000000001221 "Contents" level 2  actions: scroll_into_view
+          text_run 0000000000001227 = "Contents"
+        button 0000000000001225 "Hide Contents"  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000001229 = "hide"
+        list 000000000000121e
+          list_item 000000000000122b
+            link 0000000000001234 "(Top)" -> https://en.wikipedia.org/wiki/Servo_(software)#  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001239 = "(Top)"
+          list_item 000000000000122d
+            link 000000000000123b "History" -> https://en.wikipedia.org/wiki/Servo_(software)#History  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001248 = "History"
+            list 000000000000123d
+          list_item 000000000000122f
+            link 000000000000124b "References" -> https://en.wikipedia.org/wiki/Servo_(software)#References  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001258 = "References"
+            list 000000000000124d
+          list_item 0000000000001231
+            link 000000000000125b "External links" -> https://en.wikipedia.org/wiki/Servo_(software)#External_links  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001268 = "External links"
+            list 000000000000125d
+    main 000000000000126b
+      heading 0000000000001279 "Servo (software)" level 1  actions: scroll_into_view
+        text_run 0000000000001293 = "Servo (software)"
+      button 0000000000001295 "17 languages" unchecked  actions: click, focus, blur, scroll_into_view
+      navigation 00000000000012fb "Namespaces"  actions: scroll_into_view
+        list 0000000000001306
+          list_item 0000000000001309
+            link 000000000000130d "Article" -> https://en.wikipedia.org/wiki/Servo_(software)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001310 = "Article"
+          list_item 000000000000130b
+            link 0000000000001311 "Talk" -> https://en.wikipedia.org/wiki/Talk:Servo_(software)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001314 = "Talk"
+      navigation 000000000000132b "Views"  actions: scroll_into_view
+        list 0000000000001336
+          list_item 0000000000001339
+            link 0000000000001341 "Read" -> https://en.wikipedia.org/wiki/Servo_(software)  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001344 = "Read"
+          list_item 000000000000133b
+            link 0000000000001345 "Edit" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=edit  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001348 = "Edit"
+          list_item 000000000000133d
+            link 0000000000001349 "View history" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=history  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000134c = "View history"
+          list_item 000000000000133f  actions: click, scroll_into_view
+            link 000000000000134d "Save" -> https://en.wikipedia.org/wiki/Servo_(software)#  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001353 = "Save"
+      navigation 000000000000132d "Page tools"  actions: scroll_into_view
+        button 0000000000001358 "Tools" unchecked  actions: click, focus, blur, scroll_into_view
+        generic_container 000000000000135c  actions: click, scroll_into_view
+          text_run 000000000000137c = "Tools"
+          button 0000000000001378 "Move Tools to sidebar"  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000137d = "move to sidebar"
+          text_run 00000000000013ae = "\n\t\tGeneral\n\t"
+          list 00000000000013b0
+            list_item 00000000000013b3
+              link 00000000000013bc "What links here" -> https://en.wikipedia.org/wiki/Special:WhatLinksHere/Servo_(software)  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013be = "What links here"
+            list_item 00000000000013b4
+              link 00000000000013bf "Related changes" -> https://en.wikipedia.org/wiki/Special:RecentChangesLinked/Servo_(software)  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013c1 = "Related changes"
+            list_item 00000000000013b6
+              link 00000000000013c5 "Permanent link" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&oldid=1367336076  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013c7 = "Permanent link"
+            list_item 00000000000013b7
+              link 00000000000013c8 "Page information" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=info  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013ca = "Page information"
+            list_item 00000000000013b8
+              link 00000000000013cb "Cite this page" -> https://en.wikipedia.org/w/index.php?title=Special:CiteThisPage&page=Servo_%28software%29&id=1367336076&wpFormIdentifier=titleform  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013cd = "Cite this page"
+            list_item 00000000000013b9
+              link 00000000000013ce "Get shortened URL" -> https://en.wikipedia.org/w/index.php?title=Special:UrlShortener&url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FServo_%28software%29  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013d0 = "Get shortened URL"
+            list_item 00000000000013ba
+              link 00000000000013d1 "Switch to legacy parser" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&useparsoid=0  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013d3 = "Switch to legacy parser"
+            list_item 0000000000001f00
+              button 0000000000001f02 "Expand all" -> https://en.wikipedia.org/wiki/Servo_(software)# collapsed  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f04 = "Expand all"
+            list_item 0000000000001f01  actions: click, scroll_into_view
+              link 0000000000001f05 "Edit interlanguage links" -> https://www.wikidata.org/wiki/Special:EntityPage/Q7455927#sitelinks-wikipedia  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f07 = "Edit interlanguage links"
+          text_run 00000000000013d9 = "\n\t\tPrint/export\n\t"
+          list 00000000000013db
+            list_item 00000000000013de
+              link 00000000000013e1 "Download as PDF" -> https://en.wikipedia.org/w/index.php?title=Special:DownloadAsPdf&page=Servo_%28software%29&action=show-download-screen  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013e3 = "Download as PDF"
+            list_item 00000000000013df
+              link 00000000000013e4 "Printable version" -> javascript:print();  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013e6 = "Printable version"
+          text_run 00000000000013ec = "\n\t\tIn other projects\n\t"
+          list 00000000000013ee
+            list_item 00000000000013f1
+              link 00000000000013f4 "Wikimedia Commons" -> https://commons.wikimedia.org/wiki/Category:Servo_(layout_engine)  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013f6 = "Wikimedia Commons"
+            list_item 00000000000013f2
+              link 00000000000013f7 "Wikidata item" -> https://www.wikidata.org/wiki/Special:EntityPage/Q7455927  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000013f9 = "Wikidata item"
+      navigation 0000000000001400 "Appearance"  actions: scroll_into_view
+        text_run 0000000000001416 = "Appearance"
+        button 0000000000001414 "Hide Appearance"  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000001418 = "hide"
+        text_run 0000000000001f1f = "Text"
+        list 0000000000001f20
+          list_item 0000000000001f22
+            form 0000000000001f24
+              radio_button 0000000000001f28 "Small" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f2a "Small"  actions: click, scroll_into_view
+                text_run 0000000000001f2d = "Small"
+              radio_button 0000000000001f2e "Standard" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f30 "Standard"  actions: click, scroll_into_view
+                text_run 0000000000001f33 = "Standard"
+              radio_button 0000000000001f34 "Large" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f36 "Large"  actions: click, scroll_into_view
+                text_run 0000000000001f39 = "Large"
+        text_run 0000000000001f3d = "Width"
+        list 0000000000001f3e
+          list_item 0000000000001f40
+            form 0000000000001f42
+              radio_button 0000000000001f45 "Standard" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f47 "Standard"  actions: click, scroll_into_view
+                text_run 0000000000001f4a = "Standard"
+              radio_button 0000000000001f4b "Wide" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f4d "Wide"  actions: click, scroll_into_view
+                text_run 0000000000001f50 = "Wide"
+        text_run 0000000000001f54 = "Color "
+        list 0000000000001f57
+          list_item 0000000000001f59
+            form 0000000000001f5b
+              radio_button 0000000000001f60 "Automatic" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f62 "Automatic"  actions: click, scroll_into_view
+                text_run 0000000000001f65 = "Automatic"
+              radio_button 0000000000001f66 "Light" checked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f68 "Light"  actions: click, scroll_into_view
+                text_run 0000000000001f6b = "Light"
+              radio_button 0000000000001f6c "Dark" unchecked  actions: click, focus, blur, scroll_into_view
+              label 0000000000001f6e "Dark"  actions: click, scroll_into_view
+                text_run 0000000000001f71 = "Dark"
+      generic_container 0000000000001274 "Servo (software)"  actions: scroll_into_view
+        text_run 0000000000001428 = "From Wikipedia, the free encyclopedia"
+        row_group 0000000000001450
+          row 0000000000001451 "This article relies excessively on references to primary sources. Please improve this article by adding secondary or tertiary sources. Find sources:\u{a0}\"Servo\"\u{a0}software\u{a0}–\u{a0}news\u{a0}· newspapers\u{a0}· books\u{a0}· scholar\u{a0}· JSTOR  (July 2026) (Learn how and when to remove this message)"
+            cell 0000000000001452
+              link 0000000000001456 -> https://en.wikipedia.org/wiki/File:Question_book-new.svg  actions: click, focus, blur, scroll_into_view
+                image 0000000000001457 "icon"  actions: scroll_into_view
+            cell 0000000000001453 "This article relies excessively on references to primary sources. Please improve this article by adding secondary or tertiary sources. Find sources:\u{a0}\"Servo\"\u{a0}software\u{a0}–\u{a0}news\u{a0}· newspapers\u{a0}· books\u{a0}· scholar\u{a0}· JSTOR  (July 2026) (Learn how and when to remove this message)"
+              text_run 0000000000001459 = "This article "
+              text_run 0000000000001460 = "relies excessively on "
+              link 0000000000001461 "references" -> https://en.wikipedia.org/wiki/Wikipedia:Verifiability  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001464 = "references"
+              text_run 0000000000001462 = " to "
+              link 0000000000001463 "primary sources" -> https://en.wikipedia.org/wiki/Wikipedia:No_original_research#Primary,_secondary_and_tertiary_sources  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001465 = "primary sources"
+              text_run 000000000000145b = "."
+              text_run 0000000000001466 = " Please improve this article by adding "
+              link 0000000000001467 "secondary or tertiary sources" -> https://en.wikipedia.org/wiki/Wikipedia:No_original_research#Primary,_secondary_and_tertiary_sources  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000146b = "secondary or tertiary sources"
+              text_run 0000000000001468 = ". "
+              line_break 0000000000001469
+              text_run 0000000000001484 = "Find sources:"
+              link 000000000000146f "\"Servo\"\u{a0}software" -> https://www.google.com/search?as_eq=wikipedia&q=%22Servo%22+software  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001486 = "\"Servo\""
+                text_run 0000000000001488 = "software"
+              text_run 0000000000001471 = "–"
+              link 0000000000001473 "news" -> https://www.google.com/search?tbm=nws&q=%22Servo%22+software+-wikipedia&tbs=ar:1  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000148c = "news"
+              text_run 000000000000148d = "·"
+              link 0000000000001477 "newspapers" -> https://www.google.com/search?&q=%22Servo%22+software&tbs=bkt:s&tbm=bks  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000148e = "newspapers"
+              text_run 000000000000148f = "·"
+              link 000000000000147b "books" -> https://www.google.com/search?tbs=bks:1&q=%22Servo%22+software+-wikipedia  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001490 = "books"
+              text_run 0000000000001491 = "·"
+              link 000000000000147f "scholar" -> https://scholar.google.com/scholar?q=%22Servo%22+software  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001492 = "scholar"
+              text_run 0000000000001493 = "·"
+              link 0000000000001483 "JSTOR" -> https://www.jstor.org/action/doBasicSearch?Query=%22Servo%22+software&acc=on&wc=on  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001494 = "JSTOR"
+              text_run 0000000000001496 = "("
+              text_run 0000000000001499 = "July 2026"
+              text_run 0000000000001498 = ")"
+              text_run 000000000000149b = " ("
+              link 000000000000149e "Learn how and when to remove this message" -> https://en.wikipedia.org/wiki/Help:Maintenance_template_removal  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000149f = "Learn how and when to remove this message"
+              text_run 000000000000149d = ")"
+        table 0000000000001442  actions: scroll_into_view
+          row_group 00000000000014a6
+            row 00000000000014a7 "Servo"
+              column_header 00000000000014b5 "Servo"
+                text_run 00000000000014b6 = "Servo"
+            row 00000000000014a8
+              cell 00000000000014b7
+                link 00000000000014b9 -> https://en.wikipedia.org/wiki/File:Logo_of_Servo_(software).svg  actions: click, focus, blur, scroll_into_view
+                  image 00000000000014ba  actions: scroll_into_view
+            row 00000000000014a9 "Servo shell rendering this page"
+              cell 00000000000014bb "Servo shell rendering this page"
+                link 00000000000014be -> https://en.wikipedia.org/wiki/File:Servo_showing_wiki_-_12_Dec_2024.png  actions: click, focus, blur, scroll_into_view
+                  image 00000000000014bf  actions: scroll_into_view
+                text_run 00000000000014c0 = "Servo shell rendering this page"
+            row 00000000000014aa "Original authorMozilla Corporation"
+              row_header 00000000000014c1 "Original author"
+                link 00000000000014c3 "Original author" -> https://en.wikipedia.org/wiki/Programmer  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014c4 = "Original author"
+              cell 00000000000014c2 "Mozilla Corporation"
+                link 00000000000014c5 "Mozilla Corporation" -> https://en.wikipedia.org/wiki/Mozilla_Corporation  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014c6 = "Mozilla Corporation"
+            row 00000000000014ab "DevelopersLinux Foundation Europe and volunteers[1][2]"
+              row_header 00000000000014c7 "Developers"
+                link 00000000000014c9 "Developers" -> https://en.wikipedia.org/wiki/Programmer  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014ca = "Developers"
+              cell 00000000000014c8 "Linux Foundation Europe and volunteers[1][2]"
+                link 00000000000014cb "Linux Foundation" -> https://en.wikipedia.org/wiki/Linux_Foundation  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014cf = "Linux Foundation"
+                text_run 00000000000014cc = " Europe and volunteers"
+                link 00000000000014d0 "[1]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-linux_foundation-1  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014d5 = "["
+                  text_run 00000000000014d3 = "1"
+                  text_run 00000000000014d6 = "]"
+                link 00000000000014d7 "[2]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-commit_log-2  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014dc = "["
+                  text_run 00000000000014da = "2"
+                  text_run 00000000000014dd = "]"
+            row 00000000000014ad "Stable release0.5.0[3]\u{a0}\n   / 31 August 2026; 2 months ago"
+              row_header 00000000000014e1 "Stable release"
+                link 00000000000014e3 "Stable release" -> https://en.wikipedia.org/wiki/Software_release_life_cycle  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014e4 = "Stable release"
+              cell 00000000000014e2 "0.5.0[3]\u{a0}\n   / 31 August 2026; 2 months ago"
+                text_run 00000000000014e6 = "0.5.0"
+                link 00000000000014ed "[3]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-wikidata-a83a476eb49bf2c3d209f43e575fe3e1c9e30faa-v20-3  actions: click, focus, blur, scroll_into_view
+                  text_run 00000000000014f2 = "["
+                  text_run 00000000000014f0 = "3"
+                  text_run 00000000000014f3 = "]"
+                link 00000000000014f5 "Edit this on Wikidata" -> https://www.wikidata.org/wiki/Q7455927?uselang=en#P348  actions: click, focus, blur, scroll_into_view
+                  image 00000000000014f6 "Edit this on Wikidata"  actions: scroll_into_view
+                text_run 00000000000014ea = "\n   / 31 August 2026"
+                text_run 00000000000014fa = ";"
+                text_run 00000000000014f9 = "2 months ago"
+            row 00000000000014af "Written inRust"
+              row_header 0000000000001504 "Written in"
+                text_run 0000000000001506 = "Written in"
+              cell 0000000000001505 "Rust"
+                link 0000000000001507 "Rust" -> https://en.wikipedia.org/wiki/Rust_(programming_language)  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001508 = "Rust"
+            row 00000000000014b0 "Operating systemWindows, Linux, macOS, Android, OpenHarmony"
+              row_header 0000000000001509 "Operating system"
+                link 000000000000150b "Operating system" -> https://en.wikipedia.org/wiki/Operating_system  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000150c = "Operating system"
+              cell 000000000000150a "Windows, Linux, macOS, Android, OpenHarmony"
+                link 000000000000150d "Windows" -> https://en.wikipedia.org/wiki/Windows  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001516 = "Windows"
+                text_run 000000000000150e = ", "
+                link 000000000000150f "Linux" -> https://en.wikipedia.org/wiki/Linux  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001517 = "Linux"
+                text_run 0000000000001510 = ", "
+                link 0000000000001511 "macOS" -> https://en.wikipedia.org/wiki/MacOS  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001518 = "macOS"
+                text_run 0000000000001512 = ", "
+                link 0000000000001513 "Android" -> https://en.wikipedia.org/wiki/Android_(operating_system)  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001519 = "Android"
+                text_run 0000000000001514 = ", "
+                link 0000000000001515 "OpenHarmony" -> https://en.wikipedia.org/wiki/OpenHarmony  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000151a = "OpenHarmony"
+            row 00000000000014b1 "TypeBrowser engine"
+              row_header 000000000000151b "Type"
+                link 000000000000151d "Type" -> https://en.wikipedia.org/wiki/Software_categories#Categorization_approaches  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000151e = "Type"
+              cell 000000000000151c "Browser engine"
+                link 000000000000151f "Browser engine" -> https://en.wikipedia.org/wiki/Browser_engine  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001520 = "Browser engine"
+            row 00000000000014b2 "LicenseMPL 2.0[4]"
+              row_header 0000000000001521 "License"
+                link 0000000000001523 "License" -> https://en.wikipedia.org/wiki/Software_license  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001524 = "License"
+              cell 0000000000001522 "MPL 2.0[4]"
+                link 0000000000001525 "MPL 2.0" -> https://en.wikipedia.org/wiki/Mozilla_Public_License  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001527 = "MPL 2.0"
+                link 0000000000001528 "[4]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-4  actions: click, focus, blur, scroll_into_view
+                  text_run 000000000000152d = "["
+                  text_run 000000000000152b = "4"
+                  text_run 000000000000152e = "]"
+            row 00000000000014b3 "Websiteservo.org"
+              row_header 000000000000152f "Website"
+                text_run 0000000000001531 = "Website"
+              cell 0000000000001530 "servo.org"
+                link 0000000000001535 "servo.org" -> https://servo.org/  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001536 = "servo"
+                  text_run 0000000000001538 = ".org"
+            row 00000000000014b4 "Repositorygithub.com/servo/servo"
+              row_header 000000000000153d "Repository"
+                link 000000000000153f "Repository" -> https://en.wikipedia.org/wiki/Repository_(version_control)  actions: click, focus, blur, scroll_into_view
+                  text_run 0000000000001540 = "Repository"
+              cell 000000000000153e "github.com/servo/servo"
+                list 0000000000001545
+                  list_item 0000000000001547
+                    link 000000000000154b "github.com/servo/servo" -> https://github.com/servo/servo  actions: click, focus, blur, scroll_into_view
+                      text_run 000000000000154c = "github"
+                      text_run 000000000000154e = ".com"
+                      text_run 0000000000001550 = "/servo"
+                      text_run 0000000000001552 = "/servo"
+                    link 0000000000001553 "Edit this at Wikidata" -> https://www.wikidata.org/wiki/Q7455927#P1324  actions: click, focus, blur, scroll_into_view
+                      image 0000000000001554 "Edit this at Wikidata"  actions: scroll_into_view
+        paragraph 0000000000001445
+          text_run 0000000000001571 = "Servo"
+          text_run 0000000000001557 = " is an experimental"
+          link 0000000000001572 "[5]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-:0-5  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001577 = "["
+            text_run 0000000000001575 = "5"
+            text_run 0000000000001578 = "]"
+          link 000000000000155a "browser engine" -> https://en.wikipedia.org/wiki/Browser_engine  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001579 = "browser engine"
+          text_run 000000000000155b = " designed to take advantage of the "
+          link 000000000000155c "memory safety" -> https://en.wikipedia.org/wiki/Memory_safety  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157a = "memory safety"
+          text_run 000000000000155d = " properties and "
+          link 000000000000155e "concurrency" -> https://en.wikipedia.org/wiki/Concurrency_(computer_science)  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157b = "concurrency"
+          text_run 000000000000155f = " features of the "
+          link 0000000000001560 "Rust" -> https://en.wikipedia.org/wiki/Rust_(programming_language)  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157c = "Rust"
+          text_run 0000000000001561 = " programming language. It seeks to create a highly "
+          link 0000000000001562 "parallel" -> https://en.wikipedia.org/wiki/Parallel_computing  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157d = "parallel"
+          text_run 0000000000001563 = " environment, in which rendering, layout, "
+          link 0000000000001564 "HTML" -> https://en.wikipedia.org/wiki/HTML  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157e = "HTML"
+          text_run 0000000000001565 = " parsing, image decoding, and other engine components are handled by fine-grained, isolated "
+          link 0000000000001566 "tasks" -> https://en.wikipedia.org/wiki/Task_parallelism  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000157f = "tasks"
+          text_run 0000000000001567 = "."
+          link 0000000000001580 "[6]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-acid2-6  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001585 = "["
+            text_run 0000000000001583 = "6"
+            text_run 0000000000001586 = "]"
+          link 0000000000001587 "[7]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-7  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000158c = "["
+            text_run 000000000000158a = "7"
+            text_run 000000000000158d = "]"
+          text_run 000000000000156a = " It also makes use of "
+          link 000000000000156b "GPU" -> https://en.wikipedia.org/wiki/GPU  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000158e = "GPU"
+          text_run 000000000000156c = " acceleration to render "
+          link 000000000000156d "web pages" -> https://en.wikipedia.org/wiki/Web_page  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000158f = "web pages"
+          text_run 000000000000156e = " quickly and smoothly."
+          link 0000000000001590 "[8]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-8  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001595 = "["
+            text_run 0000000000001593 = "8"
+            text_run 0000000000001596 = "]"
+          link 0000000000001597 "[9]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-9  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000159c = "["
+            text_run 000000000000159a = "9"
+            text_run 000000000000159d = "]"
+        paragraph 0000000000001447
+          text_run 000000000000159e = "Servo has always been a research project. It began at the "
+          link 000000000000159f "Mozilla Corporation" -> https://en.wikipedia.org/wiki/Mozilla_Corporation  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015ab = "Mozilla Corporation"
+          text_run 00000000000015a0 = " in 2012, and its employees did the bulk of the work until 2020."
+          link 00000000000015ac "[10]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-2020_layoff-10  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015b1 = "["
+            text_run 00000000000015af = "10"
+            text_run 00000000000015b2 = "]"
+          text_run 00000000000015a2 = " This included the "
+          link 00000000000015a3 "Quantum project" -> https://en.wikipedia.org/wiki/Gecko_(software)#Quantum  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015b3 = "Quantum project"
+          text_run 00000000000015a4 = ", when portions of Servo were incorporated into the "
+          link 00000000000015a5 "Gecko" -> https://en.wikipedia.org/wiki/Gecko_(software)  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015b4 = "Gecko"
+          text_run 00000000000015a6 = " engine of "
+          link 00000000000015a7 "Firefox" -> https://en.wikipedia.org/wiki/Firefox  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015b5 = "Firefox"
+          text_run 00000000000015a8 = "."
+          link 00000000000015b6 "[11]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-QuantWiki-11  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015bb = "["
+            text_run 00000000000015b9 = "11"
+            text_run 00000000000015bc = "]"
+          link 00000000000015bd "[5]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-:0-5  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015c2 = "["
+            text_run 00000000000015c0 = "5"
+            text_run 00000000000015c3 = "]"
+        paragraph 0000000000001449
+          text_run 00000000000015c4 = "After Mozilla laid off all Servo developers in 2020,"
+          link 00000000000015d1 "[10]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-2020_layoff-10  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015d6 = "["
+            text_run 00000000000015d4 = "10"
+            text_run 00000000000015d7 = "]"
+          text_run 00000000000015c6 = " governance of the project was transferred to "
+          link 00000000000015c7 "Linux Foundation" -> https://en.wikipedia.org/wiki/Linux_Foundation  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015d8 = "Linux Foundation"
+          text_run 00000000000015c8 = " Europe."
+          link 00000000000015d9 "[1]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-linux_foundation-1  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015de = "["
+            text_run 00000000000015dc = "1"
+            text_run 00000000000015df = "]"
+          text_run 00000000000015ca = " Development work officially continues at the same "
+          link 00000000000015cb "GitHub" -> https://en.wikipedia.org/wiki/GitHub  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015e0 = "GitHub"
+          text_run 00000000000015cc = " repository with the project itself developed by "
+          link 00000000000015cd "Igalia" -> https://en.wikipedia.org/wiki/Igalia  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015e1 = "Igalia"
+          text_run 00000000000015ce = " and other community members."
+          link 00000000000015e2 "[2]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-commit_log-2  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015e7 = "["
+            text_run 00000000000015e5 = "2"
+            text_run 00000000000015e8 = "]"
+          link 00000000000015e9 "[12]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-12  actions: click, focus, blur, scroll_into_view
+            text_run 00000000000015ee = "["
+            text_run 00000000000015ec = "12"
+            text_run 00000000000015ef = "]"
+        region 000000000000142f "History"  actions: scroll_into_view
+          heading 0000000000001602 "History" level 2  actions: scroll_into_view
+            text_run 0000000000001604 = "History"
+          link 0000000000001606 "edit" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=edit&section=1  actions: click, focus, blur, scroll_into_view
+            text_run 000000000000160a = "edit"
+          paragraph 00000000000015f2
+            text_run 000000000000160c = "Development of Servo began at the "
+            link 000000000000160d "Mozilla Corporation" -> https://en.wikipedia.org/wiki/Mozilla_Corporation  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001617 = "Mozilla Corporation"
+            text_run 000000000000160e = " in 2012."
+            link 0000000000001618 "[13]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-13  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000161d = "["
+              text_run 000000000000161b = "13"
+              text_run 000000000000161e = "]"
+            link 000000000000161f "[14]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-14  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001624 = "["
+              text_run 0000000000001622 = "14"
+              text_run 0000000000001625 = "]"
+            text_run 0000000000001611 = " The project was named after "
+            link 0000000000001612 "Tom Servo" -> https://en.wikipedia.org/wiki/Tom_Servo  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001626 = "Tom Servo"
+            text_run 0000000000001613 = ", a robot from the television show "
+            link 0000000000001627 "Mystery Science Theater 3000" -> https://en.wikipedia.org/wiki/Mystery_Science_Theater_3000  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001628 = "Mystery Science Theater 3000"
+            text_run 0000000000001615 = "."
+            link 0000000000001629 "[15]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-15  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000162e = "["
+              text_run 000000000000162c = "15"
+              text_run 000000000000162f = "]"
+          paragraph 00000000000015f4
+            text_run 0000000000001630 = "In 2013, Mozilla announced that "
+            link 0000000000001631 "Samsung" -> https://en.wikipedia.org/wiki/Samsung  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001642 = "Samsung"
+            text_run 0000000000001632 = " was collaborating on the project."
+            link 0000000000001643 "[16]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-16  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001648 = "["
+              text_run 0000000000001646 = "16"
+              text_run 0000000000001649 = "]"
+            text_run 0000000000001634 = " Samsung's main contribution was "
+            link 0000000000001635 "porting" -> https://en.wikipedia.org/wiki/Porting  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000164a = "porting"
+            text_run 0000000000001636 = " Servo to "
+            link 0000000000001637 "Android" -> https://en.wikipedia.org/wiki/Android_(operating_system)  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000164b = "Android"
+            text_run 0000000000001638 = " and "
+            link 0000000000001639 "ARM processors" -> https://en.wikipedia.org/wiki/ARM_architecture  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000164c = "ARM processors"
+            text_run 000000000000163a = "."
+            link 000000000000164d "[17]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-17  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001652 = "["
+              text_run 0000000000001650 = "17"
+              text_run 0000000000001653 = "]"
+            text_run 000000000000163c = " A Samsung developer also attempted to re-implement the "
+            link 000000000000163d "Chromium Embedded Framework" -> https://en.wikipedia.org/wiki/Chromium_Embedded_Framework  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001654 = "Chromium Embedded Framework"
+            text_run 000000000000163e = " API in Servo,"
+            link 0000000000001655 "[18]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-18  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000165a = "["
+              text_run 0000000000001658 = "18"
+              text_run 000000000000165b = "]"
+            text_run 0000000000001640 = " but it never reached fruition and the code was eventually removed."
+            link 000000000000165c "[19]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-19  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001661 = "["
+              text_run 000000000000165f = "19"
+              text_run 0000000000001662 = "]"
+          paragraph 00000000000015f6
+            text_run 0000000000001663 = "The "
+            link 0000000000001664 "Acid2" -> https://en.wikipedia.org/wiki/Acid2  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001674 = "Acid2"
+            text_run 0000000000001665 = " test was passed in 2014,"
+            link 0000000000001675 "[6]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-acid2-6  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000167a = "["
+              text_run 0000000000001678 = "6"
+              text_run 000000000000167b = "]"
+            text_run 0000000000001667 = " and Servo could render some websites faster than the "
+            link 0000000000001668 "Gecko" -> https://en.wikipedia.org/wiki/Gecko_(software)  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000167c = "Gecko"
+            text_run 0000000000001669 = " engine of "
+            link 000000000000166a "Firefox" -> https://en.wikipedia.org/wiki/Firefox  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000167d = "Firefox"
+            text_run 000000000000166b = "."
+            link 000000000000167e "[20]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-20  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001683 = "["
+              text_run 0000000000001681 = "20"
+              text_run 0000000000001684 = "]"
+            text_run 000000000000166d = " By 2016, the engine had been further optimized."
+            link 0000000000001685 "[21]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-21  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000168a = "["
+              text_run 0000000000001688 = "21"
+              text_run 000000000000168b = "]"
+            text_run 000000000000166f = " The same year, Mozilla began the "
+            link 0000000000001670 "Quantum project" -> https://en.wikipedia.org/wiki/Gecko_(software)#Quantum  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000168c = "Quantum project"
+            text_run 0000000000001671 = ", which incorporated stable portions of Servo into Gecko."
+            link 000000000000168d "[11]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-QuantWiki-11  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001692 = "["
+              text_run 0000000000001690 = "11"
+              text_run 0000000000001693 = "]"
+            link 0000000000001694 "[5]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-:0-5  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001699 = "["
+              text_run 0000000000001697 = "5"
+              text_run 000000000000169a = "]"
+          paragraph 00000000000015f8
+            text_run 000000000000169b = "Servo was the engine of two "
+            link 000000000000169c "augmented reality" -> https://en.wikipedia.org/wiki/Augmented_reality  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016a3 = "augmented reality"
+            text_run 000000000000169d = " browsers. The first was for a "
+            link 000000000000169e "Magic Leap" -> https://en.wikipedia.org/wiki/Magic_Leap  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016a4 = "Magic Leap"
+            text_run 000000000000169f = " headset in 2018."
+            link 00000000000016a5 "[22]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-22  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016aa = "["
+              text_run 00000000000016a8 = "22"
+              text_run 00000000000016ab = "]"
+            text_run 00000000000016a1 = " Then the Firefox Reality browser was released in 2020."
+            link 00000000000016ac "[23]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-23  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016b1 = "["
+              text_run 00000000000016af = "23"
+              text_run 00000000000016b2 = "]"
+          paragraph 00000000000015fa
+            text_run 00000000000016b3 = "In August 2020, Mozilla "
+            link 00000000000016b4 "laid off" -> https://en.wikipedia.org/wiki/Layoff  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016bd = "laid off"
+            text_run 00000000000016b5 = " many employees, including the Servo team, to \"adapt its finances to a post-"
+            link 00000000000016b6 "COVID-19" -> https://en.wikipedia.org/wiki/COVID-19_pandemic  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016be = "COVID-19"
+            text_run 00000000000016b7 = " world and re-focus the organization on new commercial services\"."
+            link 00000000000016bf "[10]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-2020_layoff-10  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016c4 = "["
+              text_run 00000000000016c2 = "10"
+              text_run 00000000000016c5 = "]"
+            text_run 00000000000016b9 = " Governance of the Servo project was thus transferred to "
+            link 00000000000016ba "Linux Foundation" -> https://en.wikipedia.org/wiki/Linux_Foundation  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016c6 = "Linux Foundation"
+            text_run 00000000000016bb = " Europe."
+            link 00000000000016c7 "[1]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-linux_foundation-1  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016cc = "["
+              text_run 00000000000016ca = "1"
+              text_run 00000000000016cd = "]"
+          paragraph 00000000000015fc
+            text_run 00000000000016ce = "In October 2021, the European "
+            link 00000000000016cf "Eclipse Foundation" -> https://en.wikipedia.org/wiki/Eclipse_Foundation  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016e6 = "Eclipse Foundation"
+            text_run 00000000000016d0 = " launched "
+            link 00000000000016d1 "Oniro" -> https://en.wikipedia.org/wiki/OpenHarmony#Oniro  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016e7 = "Oniro"
+            text_run 00000000000016d2 = ", a vendor-neutral open-source "
+            link 00000000000016d3 "distributed operating system" -> https://en.wikipedia.org/wiki/Distributed_operating_system  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016e8 = "distributed operating system"
+            text_run 00000000000016d4 = " for "
+            link 00000000000016d5 "Internet of things" -> https://en.wikipedia.org/wiki/Internet_of_things  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016e9 = "Internet of things"
+            text_run 00000000000016d6 = " and "
+            link 00000000000016d7 "embedded devices" -> https://en.wikipedia.org/wiki/Embedded_devices  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016ea = "embedded devices"
+            text_run 00000000000016d8 = ", with various partners such as "
+            link 00000000000016d9 "Huawei" -> https://en.wikipedia.org/wiki/Huawei  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016eb = "Huawei"
+            text_run 00000000000016da = " and "
+            link 00000000000016db "Linaro" -> https://en.wikipedia.org/wiki/Linaro  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016ec = "Linaro"
+            text_run 00000000000016dc = " among others. It is based on "
+            link 00000000000016dd "OpenAtom Foundation" -> https://en.wikipedia.org/wiki/OpenAtom_Foundation  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016ed = "OpenAtom Foundation"
+            text_run 00000000000016de = "'s "
+            link 00000000000016df "OpenHarmony" -> https://en.wikipedia.org/wiki/OpenHarmony  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016ee = "OpenHarmony"
+            text_run 00000000000016e0 = " for software development, and it uses the Servo web engine as part of the open source project, built on "
+            link 00000000000016e1 "Rust language" -> https://en.wikipedia.org/wiki/Rust_language  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016ef = "Rust language"
+            text_run 00000000000016e2 = "."
+            link 00000000000016f0 "[24]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-24  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016f5 = "["
+              text_run 00000000000016f3 = "24"
+              text_run 00000000000016f6 = "]"
+            text_run 00000000000016e4 = " Experimental support for OpenHarmony was introduced to Servo in July 2024."
+            link 00000000000016f7 "[25]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-25  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000016fc = "["
+              text_run 00000000000016fa = "25"
+              text_run 00000000000016fd = "]"
+          paragraph 00000000000015fe
+            text_run 00000000000016fe = "In January 2023, the Servo project announced that new external funding had enabled a team of developers to reactivate the project."
+            link 0000000000001706 "[26]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-26  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000170b = "["
+              text_run 0000000000001709 = "26"
+              text_run 000000000000170c = "]"
+            text_run 0000000000001700 = " The initial roadmap focused on selecting one of the two existing layout engines for further development, followed by working towards basic CSS2 conformance."
+            link 000000000000170d "[27]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-27  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001712 = "["
+              text_run 0000000000001710 = "27"
+              text_run 0000000000001713 = "]"
+            text_run 0000000000001702 = " In February 2024, at "
+            link 0000000000001703 "FOSDEM" -> https://en.wikipedia.org/wiki/FOSDEM  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001714 = "FOSDEM"
+            text_run 0000000000001704 = " 2024, the Servo Project team outlined their plans for a 'reboot' of Servo."
+            link 0000000000001715 "[28]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-28  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000171a = "["
+              text_run 0000000000001718 = "28"
+              text_run 000000000000171b = "]"
+          paragraph 0000000000001600
+            text_run 000000000000171c = "On 20 October 2025,  Servo v0.0.1 was released, featuring support for "
+            link 000000000000171d "Apple silicon" -> https://en.wikipedia.org/wiki/Apple_silicon  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001720 = "Apple silicon"
+            text_run 000000000000171e = " devices."
+            link 0000000000001721 "[29]" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_note-29  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001726 = "["
+              text_run 0000000000001724 = "29"
+              text_run 0000000000001727 = "]"
+        region 0000000000001430 "References"  actions: scroll_into_view
+          heading 000000000000172d "References" level 2  actions: scroll_into_view
+            text_run 000000000000172f = "References"
+          link 0000000000001731 "edit" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=edit&section=2  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001735 = "edit"
+          list 000000000000173b
+            list_item 000000000000173c
+              link 0000000000001779 "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-linux_foundation_1-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f09 = "Jump up to: "
+              link 000000000000177b -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-linux_foundation_1-1  actions: click, focus, blur, scroll_into_view
+              link 000000000000177d -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-linux_foundation_1-2  actions: click, focus, blur, scroll_into_view
+              link 0000000000001788 "\"Servo's new home\"" -> https://servo.org/blog/2020/11/17/servo-home/  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000178e = "\"Servo's new home\""
+              text_run 0000000000001789 = ". "
+              text_run 000000000000178f = "servo.org"
+              text_run 000000000000178b = ". 17 November 2020"
+              text_run 0000000000001790 = ". Retrieved "
+              text_run 0000000000001793 = "17 November"
+              text_run 0000000000001792 = " 2020"
+              text_run 000000000000178d = "."
+              generic_container 0000000000001786 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=servo.org&rft.atitle=Servo%27s+new+home&rft.date=2020-11-17&rft_id=https%3A%2F%2Fservo.org%2Fblog%2F2020%2F11%2F17%2Fservo-home%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000173e
+              link 0000000000001797 "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-commit_log_2-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f0b = "Jump up to: "
+              link 0000000000001799 -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-commit_log_2-1  actions: click, focus, blur, scroll_into_view
+              link 00000000000017a1 "\"Servo Technical Steering Committee Members\"" -> https://github.com/servo/project/blob/main/governance/TSC-MEMBERS.md  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000017a6 = "\"Servo Technical Steering Committee Members\""
+              text_run 00000000000017a2 = ". "
+              text_run 00000000000017a7 = "GitHub"
+              text_run 00000000000017a8 = ". Retrieved "
+              text_run 00000000000017ab = "1 August"
+              text_run 00000000000017aa = " 2026"
+              text_run 00000000000017a5 = "."
+              generic_container 00000000000017a0 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=GitHub&rft.atitle=Servo+Technical+Steering+Committee+Members&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fproject%2Fblob%2Fmain%2Fgovernance%2FTSC-MEMBERS.md&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001740
+              link 00000000000017af "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-wikidata-a83a476eb49bf2c3d209f43e575fe3e1c9e30faa-v20_3-0  actions: click, focus, blur, scroll_into_view
+              link 00000000000017b5 "\"v0.5.0\"" -> https://github.com/servo/servo/releases/tag/v0.5.0  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000017b9 = "\"v0.5.0\""
+              text_run 00000000000017b6 = ". 31 August 2026"
+              text_run 00000000000017ba = ". Retrieved "
+              text_run 00000000000017bd = "1 September"
+              text_run 00000000000017bc = " 2026"
+              text_run 00000000000017b8 = "."
+              generic_container 00000000000017b4 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Abook&rft.genre=unknown&rft.btitle=v0.5.0&rft.date=2026-08-31&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fservo%2Freleases%2Ftag%2Fv0.5.0&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001742
+              link 00000000000017c1 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-4  actions: click, focus, blur, scroll_into_view
+              link 00000000000017c7 "\"servo/LICENSE\"" -> https://github.com/servo/servo/blob/main/LICENSE  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000017cc = "\"servo/LICENSE\""
+              text_run 00000000000017c8 = ". "
+              text_run 00000000000017cd = "GitHub"
+              text_run 00000000000017ce = ". Retrieved "
+              text_run 00000000000017d1 = "5 December"
+              text_run 00000000000017d0 = " 2018"
+              text_run 00000000000017cb = "."
+              generic_container 00000000000017c6 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=GitHub&rft.atitle=servo%2FLICENSE&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fservo%2Fblob%2Fmain%2FLICENSE&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001744
+              link 00000000000017d5 "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-:0_5-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f0d = "Jump up to: "
+              link 00000000000017d7 -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-:0_5-1  actions: click, focus, blur, scroll_into_view
+              link 00000000000017d9 -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-:0_5-2  actions: click, focus, blur, scroll_into_view
+              link 00000000000017e3 "\"Servo engines written in Rust deliver memory safety and multithreading\"" -> https://web.archive.org/web/20200611192314/https://research.mozilla.org/servo-engines/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000017eb = "\"Servo engines written in Rust deliver memory safety and multithreading\""
+              text_run 00000000000017e4 = ". "
+              text_run 00000000000017ec = "Mozilla Research"
+              text_run 00000000000017e6 = ". Archived from "
+              link 00000000000017e7 "the original" -> https://research.mozilla.org/servo-engines  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000017ed = "the original"
+              text_run 00000000000017e8 = " on 11 June 2020"
+              text_run 00000000000017ee = ". Retrieved "
+              text_run 00000000000017f1 = "5 July"
+              text_run 00000000000017f0 = " 2020"
+              text_run 00000000000017ea = "."
+              generic_container 00000000000017e2 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Mozilla+Research&rft.atitle=Servo+engines+written+in+Rust+deliver+memory+safety+and+multithreading&rft_id=https%3A%2F%2Fresearch.mozilla.org%2Fservo-engines&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001746
+              link 00000000000017f5 "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-acid2_6-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f0f = "Jump up to: "
+              link 00000000000017f7 -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-acid2_6-1  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000017ff = "Moffitt, Jack (17 April 2014). "
+              link 0000000000001800 "\"Another Big Milestone for Servo—Acid2\"" -> https://blog.mozilla.org/research/2014/04/17/another-big-milestone-for-servo-acid2/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001803 = "\"Another Big Milestone for Servo—Acid2\""
+              text_run 0000000000001804 = ". Retrieved "
+              text_run 0000000000001807 = "26 November"
+              text_run 0000000000001806 = " 2015"
+              text_run 0000000000001802 = "."
+              generic_container 00000000000017fe "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Abook&rft.genre=unknown&rft.btitle=Another+Big+Milestone+for+Servo%E2%80%94Acid2&rft.date=2014-04-17&rft.aulast=Moffitt&rft.aufirst=Jack&rft_id=https%3A%2F%2Fblog.mozilla.org%2Fresearch%2F2014%2F04%2F17%2Fanother-big-milestone-for-servo-acid2%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001748
+              link 000000000000180b "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-7  actions: click, focus, blur, scroll_into_view
+              link 0000000000001811 "\"Servo Continues Pushing Forward\"" -> https://servo.org/blog/2015/05/01/forward/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001817 = "\"Servo Continues Pushing Forward\""
+              text_run 0000000000001812 = ". "
+              text_run 0000000000001818 = "servo.org"
+              text_run 0000000000001814 = ". 1 May 2015"
+              text_run 0000000000001819 = ". Retrieved "
+              text_run 000000000000181c = "26 November"
+              text_run 000000000000181b = " 2015"
+              text_run 0000000000001816 = "."
+              generic_container 0000000000001810 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=servo.org&rft.atitle=Servo+Continues+Pushing+Forward&rft.date=2015-05-01&rft_id=https%3A%2F%2Fservo.org%2Fblog%2F2015%2F05%2F01%2Fforward%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000174a
+              link 0000000000001820 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-8  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001826 = "Bergstrom, Lars. "
+              link 0000000000001827 "\"Mozilla's Project Quantum and Servo\"" -> https://groups.google.com/forum/m/#!topic/mozilla.dev.servo/3bH1KaqJq0s  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000182c = "\"Mozilla's Project Quantum and Servo\""
+              text_run 0000000000001828 = ". "
+              text_run 000000000000182d = "mozilla.dev.servo - Google Groups"
+              text_run 000000000000182e = ". Retrieved "
+              text_run 0000000000001831 = "9 November"
+              text_run 0000000000001830 = " 2016"
+              text_run 000000000000182b = "."
+              generic_container 0000000000001825 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=mozilla.dev.servo+-+Google+Groups&rft.atitle=Mozilla%27s+Project+Quantum+and+Servo&rft.aulast=Bergstrom&rft.aufirst=Lars&rft_id=https%3A%2F%2Fgroups.google.com%2Fforum%2Fm%2F%23%21topic%2Fmozilla.dev.servo%2F3bH1KaqJq0s&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000174c
+              link 0000000000001835 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-9  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000183b = "Clark, Lin (10 October 2017). "
+              link 000000000000183c "\"The whole web at maximum FPS: How WebRender gets rid of jank\"" -> https://hacks.mozilla.org/2017/10/the-whole-web-at-maximum-fps-how-webrender-gets-rid-of-jank/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001841 = "\"The whole web at maximum FPS: How WebRender gets rid of jank\""
+              text_run 000000000000183d = ". "
+              text_run 0000000000001842 = "Mozilla Hacks – the Web developer blog"
+              text_run 0000000000001843 = ". Retrieved "
+              text_run 0000000000001846 = "22 October"
+              text_run 0000000000001845 = " 2017"
+              text_run 0000000000001840 = "."
+              generic_container 000000000000183a "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Mozilla+Hacks+%E2%80%93+the+Web+developer+blog&rft.atitle=The+whole+web+at+maximum+FPS%3A+How+WebRender+gets+rid+of+jank&rft.date=2017-10-10&rft.aulast=Clark&rft.aufirst=Lin&rft_id=https%3A%2F%2Fhacks.mozilla.org%2F2017%2F10%2Fthe-whole-web-at-maximum-fps-how-webrender-gets-rid-of-jank%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000174e
+              link 000000000000184a "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-2020_layoff_10-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f11 = "Jump up to: "
+              link 000000000000184c -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-2020_layoff_10-1  actions: click, focus, blur, scroll_into_view
+              link 000000000000184e -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-2020_layoff_10-2  actions: click, focus, blur, scroll_into_view
+              link 0000000000001858 "\"Mozilla lays off 250 employees while it refocuses on commercial products\"" -> https://www.zdnet.com/article/mozilla-lays-off-250-employees-while-it-refocuses-on-commercial-products/  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000185e = "\"Mozilla lays off 250 employees while it refocuses on commercial products\""
+              text_run 0000000000001859 = ". "
+              link 000000000000185f "ZDNet" -> https://en.wikipedia.org/wiki/ZDNet  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001860 = "ZDNet"
+              text_run 000000000000185b = ". 11 August 2020"
+              text_run 0000000000001861 = ". Retrieved "
+              text_run 0000000000001864 = "17 August"
+              text_run 0000000000001863 = " 2020"
+              text_run 000000000000185d = "."
+              generic_container 0000000000001857 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=ZDNet&rft.atitle=Mozilla+lays+off+250+employees+while+it+refocuses+on+commercial+products&rft.date=2020-08-11&rft_id=https%3A%2F%2Fwww.zdnet.com%2Farticle%2Fmozilla-lays-off-250-employees-while-it-refocuses-on-commercial-products%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001750
+              link 0000000000001868 "Jump up to:" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-QuantWiki_11-0  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001f13 = "Jump up to: "
+              link 000000000000186a -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-QuantWiki_11-1  actions: click, focus, blur, scroll_into_view
+              link 0000000000001872 "\"Quantum\"" -> https://wiki.mozilla.org/Quantum  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001878 = "\"Quantum\""
+              text_run 0000000000001873 = ". "
+              text_run 0000000000001879 = "Mozilla Wiki"
+              text_run 0000000000001875 = ". 21 March 2017"
+              text_run 000000000000187a = ". Retrieved "
+              text_run 000000000000187d = "20 April"
+              text_run 000000000000187c = " 2017"
+              text_run 0000000000001877 = "."
+              generic_container 0000000000001871 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Mozilla+Wiki&rft.atitle=Quantum&rft.date=2017-03-21&rft_id=https%3A%2F%2Fwiki.mozilla.org%2FQuantum&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001752
+              link 0000000000001881 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-12  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001889 = "Larabel, Michael (4 October 2024). "
+              link 000000000000188a "\"Servo Browser Adds Android Downloads, Improved Tabbing & More\"" -> https://www.phoronix.com/news/Servo-Browser-September-2024  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000188f = "\"Servo Browser Adds Android Downloads, Improved Tabbing & More\""
+              text_run 000000000000188b = ". "
+              link 0000000000001890 "Phoronix" -> https://en.wikipedia.org/wiki/Phoronix  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001891 = "Phoronix"
+              text_run 0000000000001892 = ". Retrieved "
+              text_run 0000000000001895 = "2 August"
+              text_run 0000000000001894 = " 2026"
+              text_run 000000000000188e = "."
+              generic_container 0000000000001886 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Phoronix&rft.atitle=Servo+Browser+Adds+Android+Downloads%2C+Improved+Tabbing+%26+More&rft.date=2024-10-04&rft.aulast=Larabel&rft.aufirst=Michael&rft_id=https%3A%2F%2Fwww.phoronix.com%2Fnews%2FServo-Browser-September-2024&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001754
+              link 00000000000018a2 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-13  actions: click, focus, blur, scroll_into_view
+              link 00000000000018a8 "\"initial add · servo/servo@ce30d45\"" -> https://github.com/servo/servo/commit/ce30d4520d67f2c6ef960571a9b3e450c5dcbebe  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018ac = "\"initial add · servo/servo@ce30d45\""
+              text_run 00000000000018a9 = ". "
+              link 00000000000018ad "GitHub" -> https://en.wikipedia.org/wiki/GitHub  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018ae = "GitHub"
+              text_run 00000000000018ab = ". 8 February 2012."
+              generic_container 00000000000018a7 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=GitHub&rft.atitle=initial+add+%C2%B7+servo%2Fservo%40ce30d45&rft.date=2012-02-08&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fservo%2Fcommit%2Fce30d4520d67f2c6ef960571a9b3e450c5dcbebe&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001756
+              link 00000000000018b2 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-14  actions: click, focus, blur, scroll_into_view
+              link 00000000000018b8 "\"Add some stubs and a makefile · servo/servo@783455f\"" -> https://github.com/servo/servo/commit/783455f684bc613dba25d5c2e54157c336093f35  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018bc = "\"Add some stubs and a makefile · servo/servo@783455f\""
+              text_run 00000000000018b9 = ". "
+              link 00000000000018bd "GitHub" -> https://en.wikipedia.org/wiki/GitHub  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018be = "GitHub"
+              text_run 00000000000018bb = ". 27 March 2012."
+              generic_container 00000000000018b7 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=GitHub&rft.atitle=Add+some+stubs+and+a+makefile+%C2%B7+servo%2Fservo%40783455f&rft.date=2012-03-27&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fservo%2Fcommit%2F783455f684bc613dba25d5c2e54157c336093f35&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001758
+              link 00000000000018c2 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-15  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000018c8 = "Eich, Brendan (13 October 2012). "
+              link 00000000000018c9 "\"Add a new UI crate\"" -> https://github.com/mozilla/servo/issues/111#issuecomment-9415000  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018ce = "\"Add a new UI crate\""
+              text_run 00000000000018ca = ". "
+              link 00000000000018cf "GitHub" -> https://en.wikipedia.org/wiki/GitHub  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018d0 = "GitHub"
+              text_run 00000000000018d1 = ". Retrieved "
+              text_run 00000000000018d4 = "2 April"
+              text_run 00000000000018d3 = " 2014"
+              text_run 00000000000018cd = "."
+              generic_container 00000000000018c7 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=GitHub&rft.atitle=Add+a+new+UI+crate&rft.date=2012-10-13&rft.aulast=Eich&rft.aufirst=Brendan&rft_id=https%3A%2F%2Fgithub.com%2Fmozilla%2Fservo%2Fissues%2F111%23issuecomment-9415000&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000175a
+              link 00000000000018d8 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-16  actions: click, focus, blur, scroll_into_view
+              link 00000000000018de "\"Mozilla and Samsung Collaborate on Next Generation Web Browser Engine\"" -> https://blog.mozilla.org/blog/2013/04/03/mozilla-and-samsung-collaborate-on-next-generation-web-browser-engine/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018e0 = "\"Mozilla and Samsung Collaborate on Next Generation Web Browser Engine\""
+              text_run 00000000000018df = ". 3 April 2013."
+              generic_container 00000000000018dd "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Abook&rft.genre=unknown&rft.btitle=Mozilla+and+Samsung+Collaborate+on+Next+Generation+Web+Browser+Engine&rft.date=2013-04-03&rft_id=https%3A%2F%2Fblog.mozilla.org%2Fblog%2F2013%2F04%2F03%2Fmozilla-and-samsung-collaborate-on-next-generation-web-browser-engine%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000175c
+              link 00000000000018e4 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-17  actions: click, focus, blur, scroll_into_view
+              link 00000000000018ea "\"Samsung teams up with Mozilla to build browser engine for multicore machines\"" -> https://arstechnica.com/information-technology/2013/04/samsung-teams-up-with-mozilla-to-build-browser-engine-for-multicore-machines/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018f0 = "\"Samsung teams up with Mozilla to build browser engine for multicore machines\""
+              text_run 00000000000018eb = ". "
+              link 00000000000018ec "Ars Technica" -> https://en.wikipedia.org/wiki/Ars_Technica  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000018f1 = "Ars Technica"
+              text_run 00000000000018ed = ". 3 April 2013"
+              text_run 00000000000018f2 = ". Retrieved "
+              text_run 00000000000018f5 = "24 October"
+              text_run 00000000000018f4 = " 2014"
+              text_run 00000000000018ef = "."
+              generic_container 00000000000018e9 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=article&rft.atitle=Samsung+teams+up+with+Mozilla+to+build+browser+engine+for+multicore+machines&rft.date=2013-04-03&rft_id=https%3A%2F%2Farstechnica.com%2Finformation-technology%2F2013%2F04%2Fsamsung-teams-up-with-mozilla-to-build-browser-engine-for-multicore-machines%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000175e
+              link 00000000000018f9 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-18  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000018ff = "Blumenkrantz, Mike; Bergstrom, Lars (13 May 2015). "
+              link 0000000000001900 "\"Servo: The Embeddable Browser Engine - Samsung Open Source Group Blog\"" -> https://web.archive.org/web/20150513190529/https://blogs.s-osg.org/servo-the-embeddable-browser-engine/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001908 = "\"Servo: The Embeddable Browser Engine - Samsung Open Source Group Blog\""
+              text_run 0000000000001901 = ". "
+              text_run 0000000000001909 = "Samsung Open Source Group Blog"
+              text_run 0000000000001903 = ". Archived from "
+              link 0000000000001904 "the original" -> https://blogs.s-osg.org/servo-the-embeddable-browser-engine/  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000190a = "the original"
+              text_run 0000000000001905 = " on 13 May 2015"
+              text_run 000000000000190b = ". Retrieved "
+              text_run 000000000000190e = "28 October"
+              text_run 000000000000190d = " 2016"
+              text_run 0000000000001907 = "."
+              generic_container 00000000000018fe "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=article&rft.jtitle=Samsung+Open+Source+Group+Blog&rft.atitle=Servo%3A+The+Embeddable+Browser+Engine+-+Samsung+Open+Source+Group+Blog&rft.date=2015-05-13&rft.aulast=Blumenkrantz&rft.aufirst=Mike&rft.au=Bergstrom%2C+Lars&rft_id=https%3A%2F%2Fblogs.s-osg.org%2Fservo-the-embeddable-browser-engine%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001760
+              link 0000000000001912 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-19  actions: click, focus, blur, scroll_into_view
+              link 0000000000001918 "Dropping CEF support?" -> https://groups.google.com/forum/#!topic/mozilla.dev.servo/5MHDnfMya3s  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000191c = "Dropping CEF support?"
+              text_run 0000000000001919 = ", 30 January 2018"
+              text_run 000000000000191d = ", retrieved "
+              text_run 0000000000001920 = "7 November"
+              text_run 000000000000191f = " 2018"
+              generic_container 0000000000001917 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Abook&rft.genre=book&rft.btitle=Dropping+CEF+support%3F&rft.date=2018-01-30&rft_id=https%3A%2F%2Fgroups.google.com%2Fforum%2F%23%21topic%2Fmozilla.dev.servo%2F5MHDnfMya3s&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001762
+              link 0000000000001924 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-20  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000192a = "Larabel, Michael (9 November 2014). "
+              link 000000000000192b "\"Mozilla's Servo Engine Is Crazy Fast Compared To Gecko\"" -> https://www.phoronix.com/scan.php?page=news_item&px=MTgzNDA  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001930 = "\"Mozilla's Servo Engine Is Crazy Fast Compared To Gecko\""
+              text_run 000000000000192c = ". "
+              text_run 0000000000001931 = "Phoronix"
+              text_run 0000000000001932 = ". Retrieved "
+              text_run 0000000000001935 = "21 April"
+              text_run 0000000000001934 = " 2021"
+              text_run 000000000000192f = "."
+              generic_container 0000000000001929 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Phoronix&rft.atitle=Mozilla%27s+Servo+Engine+Is+Crazy+Fast+Compared+To+Gecko&rft.date=2014-11-09&rft.aulast=Larabel&rft.aufirst=Michael&rft_id=https%3A%2F%2Fwww.phoronix.com%2Fscan.php%3Fpage%3Dnews_item%26px%3DMTgzNDA&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001764
+              link 0000000000001939 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-21  actions: click, focus, blur, scroll_into_view
+              text_run 000000000000193f = "Larabel, Michael (8 March 2016). "
+              link 0000000000001940 "\"Mozilla's Servo Is Whooping The Other Browsers In Performance\"" -> https://www.phoronix.com/scan.php?page=news_item&px=Google-Servo-Perf-Comparison  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001945 = "\"Mozilla's Servo Is Whooping The Other Browsers In Performance\""
+              text_run 0000000000001941 = ". "
+              link 0000000000001946 "Phoronix" -> https://en.wikipedia.org/wiki/Phoronix  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001947 = "Phoronix"
+              text_run 0000000000001948 = ". Retrieved "
+              text_run 000000000000194b = "21 April"
+              text_run 000000000000194a = " 2021"
+              text_run 0000000000001944 = "."
+              generic_container 000000000000193e "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=Phoronix&rft.atitle=Mozilla%27s+Servo+Is+Whooping+The+Other+Browsers+In+Performance&rft.date=2016-03-08&rft.aulast=Larabel&rft.aufirst=Michael&rft_id=https%3A%2F%2Fwww.phoronix.com%2Fscan.php%3Fpage%3Dnews_item%26px%3DGoogle-Servo-Perf-Comparison&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001766
+              link 000000000000194f "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-22  actions: click, focus, blur, scroll_into_view
+              link 0000000000001955 "\"A new browser for Magic Leap\"" -> https://web.archive.org/web/20190913204028/https://blog.mozvr.com/a-new-browser-for-magic-leap/  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000195d = "\"A new browser for Magic Leap\""
+              text_run 0000000000001956 = ". "
+              text_run 000000000000195e = "blog.mozvr.com"
+              text_run 0000000000001958 = ". 3 December 2018. Archived from "
+              link 0000000000001959 "the original" -> https://blog.mozvr.com/a-new-browser-for-magic-leap/  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000195f = "the original"
+              text_run 000000000000195a = " on 13 September 2019"
+              text_run 0000000000001960 = ". Retrieved "
+              text_run 0000000000001963 = "20 May"
+              text_run 0000000000001962 = " 2019"
+              text_run 000000000000195c = "."
+              generic_container 0000000000001954 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=blog.mozvr.com&rft.atitle=A+new+browser+for+Magic+Leap&rft.date=2018-12-03&rft_id=https%3A%2F%2Fblog.mozvr.com%2Fa-new-browser-for-magic-leap%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001768
+              link 0000000000001967 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-23  actions: click, focus, blur, scroll_into_view
+              link 000000000000196d "\"Firefox Reality for HoloLens 2\"" -> https://web.archive.org/web/20200530031411/https://blog.mozvr.com/firefox-reality-hololens/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001973 = "\"Firefox Reality for HoloLens 2\""
+              text_run 000000000000196e = ". 21 May 2020. Archived from "
+              link 000000000000196f "the original" -> https://blog.mozvr.com/firefox-reality-hololens/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001974 = "the original"
+              text_run 0000000000001970 = " on 30 May 2020"
+              text_run 0000000000001975 = ". Retrieved "
+              text_run 0000000000001978 = "17 July"
+              text_run 0000000000001977 = " 2020"
+              text_run 0000000000001972 = "."
+              generic_container 000000000000196c "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Abook&rft.genre=unknown&rft.btitle=Firefox+Reality+for+HoloLens+2&rft.date=2020-05-21&rft_id=https%3A%2F%2Fblog.mozvr.com%2Ffirefox-reality-hololens%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000176a
+              link 000000000000197c "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-24  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001982 = "Sarkar, Amy (23 November 2023). "
+              link 0000000000001983 "\"OpenAtom and Eclipse Foundation signs cooperation for Oniro software\"" -> https://www.huaweicentral.com/openatom-and-eclipse-foundation-signs-cooperation-for-oniro-software/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001988 = "\"OpenAtom and Eclipse Foundation signs cooperation for Oniro software\""
+              text_run 0000000000001984 = ". "
+              text_run 0000000000001989 = "HC Newsroom"
+              text_run 000000000000198a = ". Retrieved "
+              text_run 000000000000198d = "11 February"
+              text_run 000000000000198c = " 2024"
+              text_run 0000000000001987 = "."
+              generic_container 0000000000001981 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=HC+Newsroom&rft.atitle=OpenAtom+and+Eclipse+Foundation+signs+cooperation+for+Oniro+software&rft.date=2023-11-23&rft.aulast=Sarkar&rft.aufirst=Amy&rft_id=https%3A%2F%2Fwww.huaweicentral.com%2Fopenatom-and-eclipse-foundation-signs-cooperation-for-oniro-software%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000176c
+              link 0000000000001991 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-25  actions: click, focus, blur, scroll_into_view
+              link 0000000000001998 "\"Servo Web Engine现在可利用多个CPU核心渲染HTML表格 - 网络应用\"" -> http://www.cnbeta.com.tw/articles/tech/1440496.htm  actions: click, focus, blur, scroll_into_view
+                text_run 000000000000199e = "\"Servo Web Engine现在可利用多个CPU核心渲染HTML表格 - 网络应用\""
+              text_run 0000000000001999 = ". "
+              text_run 000000000000199f = "cnbeta.com.tw"
+              text_run 000000000000199b = " (in Chinese (China)). 31 July 2024"
+              text_run 00000000000019a0 = ". Retrieved "
+              text_run 00000000000019a3 = "10 October"
+              text_run 00000000000019a2 = " 2025"
+              text_run 000000000000199d = "."
+              generic_container 0000000000001996 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=cnbeta.com.tw&rft.atitle=Servo+Web+Engine%E7%8E%B0%E5%9C%A8%E5%8F%AF%E5%88%A9%E7%94%A8%E5%A4%9A%E4%B8%AACPU%E6%A0%B8%E5%BF%83%E6%B8%B2%E6%9F%93HTML%E8%A1%A8%E6%A0%BC+-+%E7%BD%91%E7%BB%9C%E5%BA%94%E7%94%A8&rft.date=2024-07-31&rft_id=http%3A%2F%2Fwww.cnbeta.com.tw%2Farticles%2Ftech%2F1440496.htm&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 000000000000176e
+              link 00000000000019a7 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-26  actions: click, focus, blur, scroll_into_view
+              link 00000000000019ad "\"Servo to Advance in 2023\"" -> https://servo.org/blog/2023/01/16/servo-2023/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000019b3 = "\"Servo to Advance in 2023\""
+              text_run 00000000000019ae = ". "
+              text_run 00000000000019b4 = "servo.org"
+              text_run 00000000000019b0 = ". 16 January 2023"
+              text_run 00000000000019b5 = ". Retrieved "
+              text_run 00000000000019b8 = "13 February"
+              text_run 00000000000019b7 = " 2023"
+              text_run 00000000000019b2 = "."
+              generic_container 00000000000019ac "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=servo.org&rft.atitle=Servo+to+Advance+in+2023&rft.date=2023-01-16&rft_id=https%3A%2F%2Fservo.org%2Fblog%2F2023%2F01%2F16%2Fservo-2023%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001770
+              link 00000000000019bc "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-27  actions: click, focus, blur, scroll_into_view
+              link 00000000000019c2 "\"Servo 2023 Roadmap\"" -> https://servo.org/blog/2023/02/03/servo-2023-roadmap/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000019c8 = "\"Servo 2023 Roadmap\""
+              text_run 00000000000019c3 = ". "
+              text_run 00000000000019c9 = "servo.org"
+              text_run 00000000000019c5 = ". 3 February 2023"
+              text_run 00000000000019ca = ". Retrieved "
+              text_run 00000000000019cd = "13 February"
+              text_run 00000000000019cc = " 2023"
+              text_run 00000000000019c7 = "."
+              generic_container 00000000000019c1 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=servo.org&rft.atitle=Servo+2023+Roadmap&rft.date=2023-02-03&rft_id=https%3A%2F%2Fservo.org%2Fblog%2F2023%2F02%2F03%2Fservo-2023-roadmap%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001772
+              link 00000000000019d1 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-28  actions: click, focus, blur, scroll_into_view
+              text_run 00000000000019d7 = "Rudra, Sourav (5 February 2024). "
+              link 00000000000019d8 "\"Mozilla's Abandoned Web Engine 'Servo' Project is Getting a Well-Deserved Reboot in 2024\"" -> https://news.itsfoss.com/servo-rust-web-engine/  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000019dd = "\"Mozilla's Abandoned Web Engine 'Servo' Project is Getting a Well-Deserved Reboot in 2024\""
+              text_run 00000000000019d9 = ". "
+              text_run 00000000000019de = "It's FOSS News"
+              text_run 00000000000019df = ". Retrieved "
+              text_run 00000000000019e2 = "8 February"
+              text_run 00000000000019e1 = " 2024"
+              text_run 00000000000019dc = "."
+              generic_container 00000000000019d6 "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=It%27s+FOSS+News&rft.atitle=Mozilla%27s+Abandoned+Web+Engine+%27Servo%27+Project+is+Getting+a+Well-Deserved+Reboot+in+2024&rft.date=2024-02-05&rft.aulast=Rudra&rft.aufirst=Sourav&rft_id=https%3A%2F%2Fnews.itsfoss.com%2Fservo-rust-web-engine%2F&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+            list_item 0000000000001774
+              link 00000000000019e6 "Jump up" -> https://en.wikipedia.org/wiki/Servo_(software)#cite_ref-29  actions: click, focus, blur, scroll_into_view
+              link 00000000000019ec "\"v0.0.1 - October 2025\"" -> https://github.com/servo/servo/releases/tag/v0.0.1  actions: click, focus, blur, scroll_into_view
+                text_run 00000000000019f2 = "\"v0.0.1 - October 2025\""
+              text_run 00000000000019ed = ". "
+              text_run 00000000000019f3 = "github.com/servo/servo"
+              text_run 00000000000019ef = ". 20 October 2025"
+              text_run 00000000000019f4 = ". Retrieved "
+              text_run 00000000000019f7 = "30 October"
+              text_run 00000000000019f6 = " 2025"
+              text_run 00000000000019f1 = "."
+              generic_container 00000000000019eb "ctx_ver=Z39.88-2004&rft_val_fmt=info%3Aofi%2Ffmt%3Akev%3Amtx%3Ajournal&rft.genre=unknown&rft.jtitle=github.com%2Fservo%2Fservo&rft.atitle=v0.0.1+-+October+2025&rft.date=2025-10-20&rft_id=https%3A%2F%2Fgithub.com%2Fservo%2Fservo%2Freleases%2Ftag%2Fv0.0.1&rfr_id=info%3Asid%2Fen.wikipedia.org%3AServo+%28software%29"  actions: scroll_into_view
+        region 0000000000001431 "External links"  actions: scroll_into_view
+          heading 0000000000001a1d "External links" level 2  actions: scroll_into_view
+            text_run 0000000000001a1f = "External links"
+          link 0000000000001a21 "edit" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&action=edit&section=3  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001a25 = "edit"
+          link 0000000000001a35 -> https://en.wikipedia.org/wiki/File:Commons-logo.svg  actions: click, focus, blur, scroll_into_view
+            image 0000000000001a36 "Wikimedia Commons logo"  actions: scroll_into_view
+          text_run 0000000000001a37 = "Wikimedia Commons has media related to "
+          link 0000000000001a38 "Servo (layout engine)" -> https://commons.wikimedia.org/wiki/Category:Servo%20(layout%20engine)  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001a3c = "Servo (layout engine)"
+          text_run 0000000000001a3a = "."
+          list 00000000000019fd
+            list_item 0000000000001a3d
+              link 0000000000001a42 "Official website" -> https://servo.org/  actions: click, focus, blur, scroll_into_view
+                text_run 0000000000001a43 = "Official website"
+              link 0000000000001a45 "Edit this at Wikidata" -> https://www.wikidata.org/wiki/Q7455927#P856  actions: click, focus, blur, scroll_into_view
+                image 0000000000001a46 "Edit this at Wikidata"  actions: scroll_into_view
+          navigation 0000000000001a00 "Browser engines ( comparison )"  actions: scroll_into_view
+            table 0000000000001a4c  actions: scroll_into_view
+              row_group 0000000000001a4d
+                row 0000000000001a4e "showvteBrowser engines (comparison)"
+                  column_header 0000000000001a52 "showvteBrowser engines (comparison)"
+                    button 0000000000001f73 "show" collapsed  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001f75 = "show"
+                    list 0000000000001a59
+                      list_item 0000000000001a5a
+                        link 0000000000001a5d "v" -> https://en.wikipedia.org/wiki/Template:Browser_engines  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001a5e "View this template"  actions: scroll_into_view
+                            text_run 0000000000001a5f = "v"
+                      list_item 0000000000001a5b
+                        link 0000000000001a60 "t" -> https://en.wikipedia.org/wiki/Template_talk:Browser_engines  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001a61 "Discuss this template"  actions: scroll_into_view
+                            text_run 0000000000001a62 = "t"
+                      list_item 0000000000001a5c
+                        link 0000000000001a63 "e" -> https://en.wikipedia.org/wiki/Special:EditPage/Template:Browser_engines  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001a64 "Edit this template"  actions: scroll_into_view
+                            text_run 0000000000001a65 = "e"
+                    link 0000000000001a66 "Browser engines" -> https://en.wikipedia.org/wiki/Browser_engine  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001a6a = "Browser engines"
+                    text_run 0000000000001a67 = " ("
+                    link 0000000000001a68 "comparison" -> https://en.wikipedia.org/wiki/Comparison_of_browser_engines  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001a6b = "comparison"
+                    text_run 0000000000001a69 = ")"
+                row 0000000000001a4f "Stable\nBlink\nGecko\nWebKit\nNetSurf"
+                  row_header 0000000000001a6c "Stable"
+                    text_run 0000000000001a6e = "Stable"
+                  cell 0000000000001a6d "Blink\nGecko\nWebKit\nNetSurf"
+                    list 0000000000001a71
+                      list_item 0000000000001a73
+                        link 0000000000001a7a "Blink" -> https://en.wikipedia.org/wiki/Blink_(browser_engine)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a7b = "Blink"
+                      list_item 0000000000001a75
+                        link 0000000000001a7c "Gecko" -> https://en.wikipedia.org/wiki/Gecko_(software)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a7d = "Gecko"
+                      list_item 0000000000001a77
+                        link 0000000000001a7e "WebKit" -> https://en.wikipedia.org/wiki/WebKit  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a7f = "WebKit"
+                      list_item 0000000000001a79
+                        link 0000000000001a80 "NetSurf" -> https://en.wikipedia.org/wiki/NetSurf  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a81 = "NetSurf"
+                row 0000000000001a50 "Experimental\nFlow\nLibWeb\nServo"
+                  row_header 0000000000001a82 "Experimental"
+                    text_run 0000000000001a84 = "Experimental"
+                  cell 0000000000001a83 "Flow\nLibWeb\nServo"
+                    list 0000000000001a87
+                      list_item 0000000000001a89
+                        link 0000000000001a8e "Flow" -> https://en.wikipedia.org/wiki/Flow_(web_browser)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a8f = "Flow"
+                      list_item 0000000000001a8b
+                        link 0000000000001a90 "LibWeb" -> https://en.wikipedia.org/wiki/Ladybird_(web_browser)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a91 = "LibWeb"
+                      list_item 0000000000001a8d
+                        link 0000000000001a92 "Servo" -> https://en.wikipedia.org/wiki/Servo_(software)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001a93 = "Servo"
+                row 0000000000001a51 "Discontinued\nEdgeHTML\nKHTML\nMariner\nMSHTML\nNetFront\nPresto\nTasman\nTkhtml"
+                  row_header 0000000000001a94 "Discontinued"
+                    text_run 0000000000001a96 = "Discontinued"
+                  cell 0000000000001a95 "EdgeHTML\nKHTML\nMariner\nMSHTML\nNetFront\nPresto\nTasman\nTkhtml"
+                    list 0000000000001a99
+                      list_item 0000000000001a9b
+                        link 0000000000001aaa "EdgeHTML" -> https://en.wikipedia.org/wiki/EdgeHTML  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001aab = "EdgeHTML"
+                      list_item 0000000000001a9d
+                        link 0000000000001aac "KHTML" -> https://en.wikipedia.org/wiki/KHTML  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001aad = "KHTML"
+                      list_item 0000000000001a9f
+                        link 0000000000001aae "Mariner" -> https://en.wikipedia.org/wiki/Mariner_(browser_engine)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001aaf = "Mariner"
+                      list_item 0000000000001aa1
+                        link 0000000000001ab0 "MSHTML" -> https://en.wikipedia.org/wiki/Trident_(software)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001ab1 = "MSHTML"
+                      list_item 0000000000001aa3
+                        link 0000000000001ab2 "NetFront" -> https://en.wikipedia.org/wiki/NetFront  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001ab3 = "NetFront"
+                      list_item 0000000000001aa5
+                        link 0000000000001ab4 "Presto" -> https://en.wikipedia.org/wiki/Presto_(browser_engine)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001ab5 = "Presto"
+                      list_item 0000000000001aa7
+                        link 0000000000001ab6 "Tasman" -> https://en.wikipedia.org/wiki/Tasman_(browser_engine)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001ab7 = "Tasman"
+                      list_item 0000000000001aa9
+                        link 0000000000001ab8 "Tkhtml" -> https://en.wikipedia.org/wiki/Tkhtml  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001ab9 = "Tkhtml"
+          navigation 0000000000001a03 "Mozilla"  actions: scroll_into_view
+            table 0000000000001abd  actions: scroll_into_view
+              row_group 0000000000001abe
+                row 0000000000001abf "showvteMozilla"
+                  column_header 0000000000001ac3 "showvteMozilla"
+                    button 0000000000001f76 "show" collapsed  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001f78 = "show"
+                    list 0000000000001ac9
+                      list_item 0000000000001aca
+                        link 0000000000001acd "v" -> https://en.wikipedia.org/wiki/Template:Mozilla  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001ace "View this template"  actions: scroll_into_view
+                            text_run 0000000000001acf = "v"
+                      list_item 0000000000001acb
+                        link 0000000000001ad0 "t" -> https://en.wikipedia.org/wiki/Template_talk:Mozilla  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001ad1 "Discuss this template"  actions: scroll_into_view
+                            text_run 0000000000001ad2 = "t"
+                      list_item 0000000000001acc
+                        link 0000000000001ad3 "e" -> https://en.wikipedia.org/wiki/Special:EditPage/Template:Mozilla  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001ad4 "Edit this template"  actions: scroll_into_view
+                            text_run 0000000000001ad5 = "e"
+                    link 0000000000001ad6 "Mozilla" -> https://en.wikipedia.org/wiki/Mozilla  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001ad7 = "Mozilla"
+          navigation 0000000000001a06 "Linux Foundation"  actions: scroll_into_view
+            table 0000000000001d60  actions: scroll_into_view
+              row_group 0000000000001d61
+                row 0000000000001d62 "showvteLinux Foundation"
+                  column_header 0000000000001d66 "showvteLinux Foundation"
+                    button 0000000000001f82 "show" collapsed  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001f84 = "show"
+                    list 0000000000001d6c
+                      list_item 0000000000001d6d
+                        link 0000000000001d70 "v" -> https://en.wikipedia.org/wiki/Template:Linux_Foundation  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001d71 "View this template"  actions: scroll_into_view
+                            text_run 0000000000001d72 = "v"
+                      list_item 0000000000001d6e
+                        link 0000000000001d73 "t" -> https://en.wikipedia.org/wiki/Template_talk:Linux_Foundation  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001d74 "Discuss this template"  actions: scroll_into_view
+                            text_run 0000000000001d75 = "t"
+                      list_item 0000000000001d6f
+                        link 0000000000001d76 "e" -> https://en.wikipedia.org/wiki/Special:EditPage/Template:Linux_Foundation  actions: click, focus, blur, scroll_into_view
+                          abbr 0000000000001d77 "Edit this template"  actions: scroll_into_view
+                            text_run 0000000000001d78 = "e"
+                    link 0000000000001d79 "Linux Foundation" -> https://en.wikipedia.org/wiki/Linux_Foundation  actions: click, focus, blur, scroll_into_view
+                      text_run 0000000000001d7a = "Linux Foundation"
+                row 0000000000001d63 "Sub-foundations\nCloud Native Computing Foundation\nCloud Foundry\nOpenJS Foundation\nLF Energy\nPresto Foundation\nOpen Source Security Foundation\nOverture Maps Foundation"
+                  row_header 0000000000001d7b "Sub-foundations"
+                    text_run 0000000000001d7d = "Sub-foundations"
+                  cell 0000000000001d7c "Cloud Native Computing Foundation\nCloud Foundry\nOpenJS Foundation\nLF Energy\nPresto Foundation\nOpen Source Security Foundation\nOverture Maps Foundation"
+                    list 0000000000001d80
+                      list_item 0000000000001d82
+                        link 0000000000001d8f "Cloud Native Computing Foundation" -> https://en.wikipedia.org/wiki/Cloud_Native_Computing_Foundation  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d90 = "Cloud Native Computing Foundation"
+                      list_item 0000000000001d84
+                        link 0000000000001d91 "Cloud Foundry" -> https://en.wikipedia.org/wiki/Cloud_Foundry  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d92 = "Cloud Foundry"
+                      list_item 0000000000001d86
+                        link 0000000000001d93 "OpenJS Foundation" -> https://en.wikipedia.org/wiki/OpenJS_Foundation  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d94 = "OpenJS Foundation"
+                      list_item 0000000000001d88
+                        link 0000000000001d95 "LF Energy" -> https://en.wikipedia.org/wiki/LF_Energy  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d96 = "LF Energy"
+                      list_item 0000000000001d8a
+                        link 0000000000001d97 "Presto Foundation" -> https://en.wikipedia.org/wiki/Presto_(SQL_query_engine)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d98 = "Presto Foundation"
+                      list_item 0000000000001d8c
+                        link 0000000000001d99 "Open Source Security Foundation" -> https://en.wikipedia.org/wiki/Open_Source_Security_Foundation  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d9a = "Open Source Security Foundation"
+                      list_item 0000000000001d8e
+                        link 0000000000001d9b "Overture Maps Foundation" -> https://en.wikipedia.org/wiki/Overture_Maps_Foundation  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001d9c = "Overture Maps Foundation"
+                row 0000000000001d64 "Initiatives\nOpen Container Initiative\nCore Infrastructure Initiative\nOpenAPI Initiative"
+                  row_header 0000000000001d9d "Initiatives"
+                    text_run 0000000000001d9f = "Initiatives"
+                  cell 0000000000001d9e "Open Container Initiative\nCore Infrastructure Initiative\nOpenAPI Initiative"
+                    list 0000000000001da2
+                      list_item 0000000000001da4
+                        link 0000000000001da9 "Open Container Initiative" -> https://en.wikipedia.org/wiki/Open_Container_Initiative  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001daa = "Open Container Initiative"
+                      list_item 0000000000001da6
+                        link 0000000000001dab "Core Infrastructure Initiative" -> https://en.wikipedia.org/wiki/Core_Infrastructure_Initiative  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001dac = "Core Infrastructure Initiative"
+                      list_item 0000000000001da8
+                        link 0000000000001dad "OpenAPI Initiative" -> https://en.wikipedia.org/wiki/OpenAPI_Initiative  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001dae = "OpenAPI Initiative"
+                row 0000000000001d65 "Projects\nOpen Mainframe Project\nSONiC\nHyperledger"
+                  row_header 0000000000001daf "Projects"
+                    text_run 0000000000001db1 = "Projects"
+                  cell 0000000000001db0 "Open Mainframe Project\nSONiC\nHyperledger"
+                    list 0000000000001db4
+                      list_item 0000000000001db6
+                        link 0000000000001dbb "Open Mainframe Project" -> https://en.wikipedia.org/wiki/Open_Mainframe_Project  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001dbc = "Open Mainframe Project"
+                      list_item 0000000000001db8
+                        link 0000000000001dbd "SONiC" -> https://en.wikipedia.org/wiki/SONiC_(operating_system)  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001dbe = "SONiC"
+                      list_item 0000000000001dba
+                        link 0000000000001dbf "Hyperledger" -> https://en.wikipedia.org/wiki/Hyperledger  actions: click, focus, blur, scroll_into_view
+                          text_run 0000000000001dc0 = "Hyperledger"
+        link 0000000000001dc8 "Categories" -> https://en.wikipedia.org/wiki/Help:Category  actions: click, focus, blur, scroll_into_view
+          text_run 0000000000001dcb = "Categories"
+        text_run 0000000000001dc9 = ": "
+        list 0000000000001dca
+          list_item 0000000000001dcc
+            link 0000000000001dd7 "Free software programmed in Rust" -> https://en.wikipedia.org/wiki/Category:Free_software_programmed_in_Rust  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001dd8 = "Free software programmed in Rust"
+          list_item 0000000000001dcd
+            link 0000000000001dd9 "Browser engines" -> https://en.wikipedia.org/wiki/Category:Browser_engines  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001dda = "Browser engines"
+          list_item 0000000000001dce
+            link 0000000000001ddb "Windows web browsers" -> https://en.wikipedia.org/wiki/Category:Windows_web_browsers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001ddc = "Windows web browsers"
+          list_item 0000000000001dcf
+            link 0000000000001ddd "Linux web browsers" -> https://en.wikipedia.org/wiki/Category:Linux_web_browsers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001dde = "Linux web browsers"
+          list_item 0000000000001dd0
+            link 0000000000001ddf "MacOS web browsers" -> https://en.wikipedia.org/wiki/Category:MacOS_web_browsers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001de0 = "MacOS web browsers"
+          list_item 0000000000001dd1
+            link 0000000000001de1 "Android web browsers" -> https://en.wikipedia.org/wiki/Category:Android_web_browsers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001de2 = "Android web browsers"
+          list_item 0000000000001dd2
+            link 0000000000001de3 "Cross-platform free software" -> https://en.wikipedia.org/wiki/Category:Cross-platform_free_software  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001de4 = "Cross-platform free software"
+          list_item 0000000000001dd3
+            link 0000000000001de5 "Cross-platform web browsers" -> https://en.wikipedia.org/wiki/Category:Cross-platform_web_browsers  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001de6 = "Cross-platform web browsers"
+          list_item 0000000000001dd4
+            link 0000000000001de7 "Linux Foundation projects" -> https://en.wikipedia.org/wiki/Category:Linux_Foundation_projects  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001de8 = "Linux Foundation projects"
+          list_item 0000000000001dd5
+            link 0000000000001de9 "Mozilla" -> https://en.wikipedia.org/wiki/Category:Mozilla  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001dea = "Mozilla"
+          list_item 0000000000001dd6
+            link 0000000000001deb "Software using the Mozilla Public License" -> https://en.wikipedia.org/wiki/Category:Software_using_the_Mozilla_Public_License  actions: click, focus, blur, scroll_into_view
+              text_run 0000000000001dec = "Software using the Mozilla Public License"
+    content_info 0000000000001e08
+      list 0000000000001e0b
+        list_item 0000000000001e12
+          text_run 0000000000001e18 = " This page was last edited on 2 August 2026, at 13:14"
+          text_run 0000000000001e1b = "\u{a0}(UTC)"
+          text_run 0000000000001e1a = "."
+        list_item 0000000000001e14
+          text_run 0000000000001e1c = "Page was rendered with "
+          link 0000000000001e1d "Parsoid" -> https://www.mediawiki.org/wiki/Special:MyLanguage/Parsoid  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e1f = "Parsoid"
+          text_run 0000000000001e1e = "."
+        list_item 0000000000001e16
+          text_run 0000000000001e20 = "Text is available under the "
+          link 0000000000001e21 "Creative Commons Attribution-ShareAlike 4.0 License" -> https://en.wikipedia.org/wiki/Wikipedia:Text_of_the_Creative_Commons_Attribution-ShareAlike_4.0_International_License  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e29 = "Creative Commons Attribution-ShareAlike 4.0 License"
+          text_run 0000000000001e22 = ";\nadditional terms may apply. By using this site, you agree to the "
+          link 0000000000001e23 "Terms of Use" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Terms_of_Use  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e2a = "Terms of Use"
+          text_run 0000000000001e24 = " and "
+          link 0000000000001e25 "Privacy Policy" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Privacy_policy  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e2b = "Privacy Policy"
+          text_run 0000000000001e26 = ". Wikipedia® is a registered trademark of the "
+          link 0000000000001e27 "Wikimedia Foundation, Inc." -> https://wikimediafoundation.org/  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e2c = "Wikimedia Foundation, Inc."
+          text_run 0000000000001e28 = ", a non-profit organization."
+      list 0000000000001e0d
+        list_item 0000000000001e2e
+          link 0000000000001e42 "Privacy policy" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Privacy_policy  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e43 = "Privacy policy"
+        list_item 0000000000001e30
+          link 0000000000001e44 "About Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:About  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e45 = "About Wikipedia"
+        list_item 0000000000001e32
+          link 0000000000001e46 "Disclaimers" -> https://en.wikipedia.org/wiki/Wikipedia:General_disclaimer  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e47 = "Disclaimers"
+        list_item 0000000000001e34
+          link 0000000000001e48 "Contact Wikipedia" -> https://en.wikipedia.org/wiki/Wikipedia:Contact_us  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e49 = "Contact Wikipedia"
+        list_item 0000000000001e36
+          link 0000000000001e4a "Legal & safety contacts" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Legal:Wikimedia_Foundation_Legal_and_Safety_Contact_Information  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e4b = "Legal & safety contacts"
+        list_item 0000000000001e38
+          link 0000000000001e4c "Code of Conduct" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Universal_Code_of_Conduct  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e4d = "Code of Conduct"
+        list_item 0000000000001e3a
+          link 0000000000001e4e "Developers" -> https://developer.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e4f = "Developers"
+        list_item 0000000000001e3c
+          link 0000000000001e50 "Statistics" -> https://stats.wikimedia.org/#/en.wikipedia.org  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e51 = "Statistics"
+        list_item 0000000000001e3e
+          link 0000000000001e52 "Cookie statement" -> https://foundation.wikimedia.org/wiki/Special:MyLanguage/Policy:Cookie_statement  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e53 = "Cookie statement"
+        list_item 0000000000001e40
+          link 0000000000001e54 "Mobile view" -> https://en.wikipedia.org/w/index.php?title=Servo_(software)&mobileaction=toggle_view_mobile  actions: click, focus, blur, scroll_into_view
+            text_run 0000000000001e55 = "Mobile view"
+      list 0000000000001e0f
+        list_item 0000000000001e57
+          link 0000000000001e5b -> https://www.wikimedia.org/  actions: click, focus, blur, scroll_into_view
+            image 0000000000001e5e "Wikimedia Foundation"  actions: scroll_into_view
+        list_item 0000000000001e59
+          link 0000000000001e5f -> https://www.mediawiki.org/  actions: click, focus, blur, scroll_into_view
+            image 0000000000001e62 "Powered by MediaWiki"  actions: scroll_into_view

@@ -1,7 +1,7 @@
 # Porting record: lucinanet-permissions
 
-Binding rules: our porting guidelines. The originals are the truth for behaviour; this crate copies behaviour and constants, not structure.
-Pinned revisions (files fetched into `<work-dir>/lucinanet/batch1/src/perm/`, outside the repo):
+Binding rules: SecretaryIOS `docs/porting-guidelines.md`. The originals are the truth for behaviour; this crate copies behaviour and constants, not structure.
+Pinned revisions (files fetched into `~/scratch/lucinanet/batch1/src/perm/`, outside the repo):
 Firefox `33abb900fc1646fef2e5ffed2d6b22e806ae10c1` ("@33abb90"), Chromium `e9a46735de970a8e31217f2233efa3a47a1c337d` ("@e9a4673"). Every path below returned 200 at the pinned sha.
 
 ## Sources

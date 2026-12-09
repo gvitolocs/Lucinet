@@ -1,0 +1,16 @@
+
+running 10 tests
+test depth_test_and_mask ... ok
+test flat_scripts_on_several_threads ... ok
+test fractional_edges ... ok
+test interpolated_colour_on_several_threads ... ok
+test perspective ... ok
+test perspective_behind_the_camera ... ok
+test quads_and_the_delayed_clear ... ok
+test random_blended_quads_on_eight_threads ... ok
+test triangles_lines_blend_and_scissor ... ok
+test workers_are_named_and_persistent ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+
+rc=0

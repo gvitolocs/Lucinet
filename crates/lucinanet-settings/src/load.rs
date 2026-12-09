@@ -21,8 +21,9 @@ use serde_json::Value;
 
 use crate::migrate;
 use crate::schema::{
-    Appearance, BookmarksBar, ClearOnExit, CookiePolicy, Downloads, Engine, FONT_MAX, FONT_MIN, General, NewTabPage,
-    Privacy, Search, Settings, Startup, Tabs, Theme, ZOOM_MAX, ZOOM_MIN, limit_to,
+    Appearance, BookmarksBar, ClearOnExit, CookiePolicy, Downloads, Engine, FONT_MAX, FONT_MIN, General, LOG_KEEP_MB_MAX,
+    LOG_KEEP_MB_MIN, LOG_KEEP_SESSIONS_MAX, LOG_KEEP_SESSIONS_MIN, NewTabPage, Privacy, Search, Settings, Startup, Tabs,
+    Theme, ZOOM_MAX, ZOOM_MIN, limit_to,
 };
 use crate::{Object, SettingsError, Warning};
 
@@ -93,6 +94,19 @@ impl General {
         }
         if let Some(found) = string_list_field(object, "accept_languages", "general.accept_languages", warnings) {
             general.accept_languages = found;
+        }
+        if let Some(found) = number_field(object, "log_keep_sessions", "general.log_keep_sessions", warnings) {
+            general.log_keep_sessions = limit_to(
+                found,
+                "general.log_keep_sessions",
+                LOG_KEEP_SESSIONS_MIN,
+                LOG_KEEP_SESSIONS_MAX,
+                warnings,
+            ) as u32;
+        }
+        if let Some(found) = number_field(object, "log_keep_mb", "general.log_keep_mb", warnings) {
+            general.log_keep_mb =
+                limit_to(found, "general.log_keep_mb", LOG_KEEP_MB_MIN, LOG_KEEP_MB_MAX, warnings) as u32;
         }
         general
     }
@@ -488,6 +502,53 @@ mod tests {
         );
         assert_eq!(settings.general.startup, Startup::HomePage);
         assert_eq!(settings.general.home_page, "https://ln.example/");
+    }
+
+    /// Remote suggestions are off by default (no request the person did not cause), and a file that turns them on
+    /// is honoured.
+    #[test]
+    fn explicit_true_suggest_remote_still_loads() {
+        let (off, _) = Settings::from_json(r#"{"version":1}"#).expect("an empty file reads");
+        assert!(!off.search.suggest_remote);
+        let (on, warnings) = Settings::from_json(r#"{"version":1,"search":{"suggest_remote":true}}"#).expect("reads");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(on.search.suggest_remote);
+    }
+
+    /// CO-C074 (`LOG-ISSUES.md` #43): how much of the log folder the next start keeps is a setting like the
+    /// others. Absent it is what a fresh install ships, inside the bounds it is honoured, and outside them it
+    /// is clamped with the person told which one they passed.
+    #[test]
+    fn the_log_retention_is_defaulted_read_and_clamped() {
+        let (absent, warnings) = Settings::from_json(r#"{"version":1}"#).expect("an empty file reads");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(absent.general, General::default(), "a file that says nothing keeps what a new install keeps");
+
+        let (set, warnings) =
+            Settings::from_json(r#"{"version":1,"general":{"log_keep_sessions":3,"log_keep_mb":8}}"#).expect("reads");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(set.general.log_keep_sessions, 3);
+        assert_eq!(set.general.log_keep_mb, 8);
+
+        let (over, warnings) =
+            Settings::from_json(r#"{"version":1,"general":{"log_keep_sessions":100000,"log_keep_mb":0}}"#).expect("reads");
+        assert_eq!(over.general.log_keep_sessions, LOG_KEEP_SESSIONS_MAX as u32);
+        assert_eq!(over.general.log_keep_mb, LOG_KEEP_MB_MIN as u32);
+        assert_eq!(
+            warnings,
+            vec![
+                Warning::Clamped {
+                    path: "general.log_keep_sessions".to_string(),
+                    from: "100000".to_string(),
+                    to: LOG_KEEP_SESSIONS_MAX.to_string()
+                },
+                Warning::Clamped {
+                    path: "general.log_keep_mb".to_string(),
+                    from: "0".to_string(),
+                    to: LOG_KEEP_MB_MIN.to_string()
+                }
+            ]
+        );
     }
 
     /// A whole section of the wrong shape costs that section; the sections around it are read as usual.

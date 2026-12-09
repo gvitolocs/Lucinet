@@ -1,0 +1,11 @@
+--- src/gl.cc	2006-07-24 01:21:28.000000000 +0000
++++ /tmp/gl.cc	2026-11-02 02:11:05.858062797 +0000
+@@ -1464,7 +1464,7 @@
+   Shader& s = ctx->shaders[shader];
+   s.loader = load_shader(name);
+   if (!s.loader) {
+-    debugf("unknown shader %s\n", name);
++    fprintf(stderr, "swgl: unknown shader %s\n", name);
+   }
+ }
+ 

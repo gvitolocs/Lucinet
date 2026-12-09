@@ -1,0 +1,5 @@
+wiki-startup O0 rc=0 wall/user/rss=12.47 8.41 349092 codegen=100%; 0.1 min size=21647888
+wiki-startup O3 rc=0 wall/user/rss=31.33 21.92 365720 codegen=100%; 0.4 min size=20341264
+v8-70k O0 rc=0 wall/user/rss=10.22 5.48 207600 codegen=100%; 0.1 min size=13853904
+v8-70k O3 rc=0 wall/user/rss=17.34 12.47 215896 codegen=100%; 0.2 min size=12903632
+DONE

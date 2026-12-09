@@ -1,0 +1,21 @@
+[package]
+name = "lucinanet-ios"
+version = "0.1.0"
+description = "the iOS app's Rust core: history, bookmarks, omnibox and VPN state behind one flat C ABI"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+# `staticlib` is what Xcode links into the app; `rlib` is what lets `cargo test -p lucinanet-ios`
+# run on any host, because an integration test cannot link a crate that is only an archive.
+name = "lucinanet_ios"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+lucinanet-historydb = { path = "../lucinanet-historydb" }
+lucinanet-bookmarks = { path = "../lucinanet-bookmarks" }
+lucinanet-omnibox = { path = "../lucinanet-omnibox" }
+lucinanet-vpn = { path = "../lucinanet-vpn" }
+# Already in Cargo.lock (historydb, bookmarks and settings all use it); the two JSON answers are built with it.
+serde_json = "1"

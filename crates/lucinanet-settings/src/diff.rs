@@ -36,6 +36,12 @@ impl Settings {
             self.general.accept_languages,
             other.general.accept_languages
         );
+        note!(changed,
+            "general.log_keep_sessions",
+            self.general.log_keep_sessions,
+            other.general.log_keep_sessions
+        );
+        note!(changed, "general.log_keep_mb", self.general.log_keep_mb, other.general.log_keep_mb);
 
         note!(changed,
             "search.default_engine",
@@ -181,7 +187,7 @@ mod tests {
         let mut many = Settings::default();
         many.tabs.new_tab_page = NewTabPage::HomePage;
         many.general.startup = Startup::Blank;
-        many.appearance.theme = Theme::Dark;
+        many.appearance.theme = Theme::Light;
         many.downloads.ask_where = true;
         assert_eq!(
             before.changed_keys(&many),

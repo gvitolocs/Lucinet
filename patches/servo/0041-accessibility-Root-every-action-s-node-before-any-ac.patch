@@ -1,0 +1,118 @@
+From 532727208f191c62da76bd08ab6bacad93b55ab5 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 10:19:01 +0000
+Subject: [PATCH] accessibility: Root every action's node before any action
+ runs (LucinaNet)
+
+perform_actions turned each action's node address into a node at the start
+of its own iteration, after the earlier actions had run page script. A click
+handler that removes a later action's target, and a GC after it, left that
+address pointing at a freed node (unsafe audit, finding F2).
+
+All the addresses are now turned into rooted nodes first, while no script
+has run since the reflow that resolved them, and layout's tree holds only
+nodes still in the document. An action whose node an earlier action took out
+of the document, or moved to another one, is skipped; the node is still
+alive, as it is rooted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dom/document/accessibility_actions.rs     | 28 +++++++++++--
+ components/servo/tests/accessibility.rs       | 42 +++++++++++++++++++
+ 2 files changed, 66 insertions(+), 4 deletions(-)
+
+diff --git a/components/script/dom/document/accessibility_actions.rs b/components/script/dom/document/accessibility_actions.rs
+index a146fa741..ba4012cdb 100644
+--- a/components/script/dom/document/accessibility_actions.rs
++++ b/components/script/dom/document/accessibility_actions.rs
+@@ -71,10 +71,30 @@ pub(crate) fn perform_actions(
+     actions: Vec<AccessibilityActionRequest>,
+     cx: &mut JSContext,
+ ) {
+-    for request in actions {
+-        // Layout only resolves actions on nodes which are still in its tree, and so still in the
+-        // document; see `AccessibilityTree::update_tree()`.
+-        let node = unsafe { from_untrusted_node_address(request.target.into()) };
++    // Root every target before any action runs: an action runs page script, which can take a later
++    // target out of the document, and then the GC could free it while only its address is held.
++    let requests: Vec<_> = actions
++        .into_iter()
++        .map(|request| {
++            // SAFETY: no script has run since the reflow that resolved these addresses, and layout
++            // resolves actions only on nodes still in its tree at the end of that reflow, so still in
++            // this document, which keeps them alive; see `AccessibilityTree::update_tree()`. Rooting
++            // them does not allocate on the JS heap, so no GC runs before they are all rooted.
++            let node = unsafe { from_untrusted_node_address(request.target.into()) };
++            (node, request)
++        })
++        .collect();
++    let document = window.Document();
++    for (node, request) in requests {
++        // An earlier action's script may have removed this node, or moved it to another document.
++        // It is still alive, as it is rooted, but the action is no longer one the user saw: skip it.
++        if !node.is_connected() || node.owner_doc() != document {
++            debug!(
++                "Accessibility action {:?} skipped: its node left the document",
++                request.action
++            );
++            continue;
++        }
+         // An action on a text run goes to its element.
+         let element = match DomRoot::downcast::<Element>(node.clone()) {
+             Some(element) => element,
+diff --git a/components/servo/tests/accessibility.rs b/components/servo/tests/accessibility.rs
+index fe022b3e6..c2d36b126 100644
+--- a/components/servo/tests/accessibility.rs
++++ b/components/servo/tests/accessibility.rs
+@@ -2000,6 +2000,48 @@ fn test_accessibility_lucina_focus_and_blur_actions() {
+     });
+ }
+ 
++/// Actions that arrive together are performed one after another, and one action's script can
++/// remove a later action's target: that action is skipped, and the ones after it still run.
++#[test]
++fn test_accessibility_lucina_action_on_a_node_an_earlier_action_removed() {
++    let url = "data:text/html,<script>window.clicks=[];</script>\
++               <button id='a' onclick=\"document.getElementById('b').remove();\
++               let junk=[];for(let k=0;k<200000;k++){junk.push({k});}junk=null;\
++               clicks.push('A')\">A</button>\
++               <button id='b' onclick=\"clicks.push('B')\">B</button>\
++               <button id='c' onclick=\"clicks.push('C')\">C</button>";
++    let (servo_test, delegate, webview, mut tree) = build_webview_and_tree(url);
++
++    let root = assert_tree_structure_and_get_root_web_area(&tree);
++    let targets: Vec<_> = ["A", "B", "C"]
++        .into_iter()
++        .map(|label| find_node_by_role_and_label(root, Role::Button, label).locate())
++        .collect();
++    // Sent without spinning in between, so that layout resolves them in the same reflow.
++    for (target_node, target_tree) in targets {
++        servo_test
++            .servo
++            .forward_accessibility_action(ActionRequest {
++                action: Action::Click,
++                target_tree,
++                target_node,
++                data: None,
++            });
++    }
++    update_tree_until(&servo_test, &delegate, &mut tree, |tree| {
++        find_first_matching_node(tree.state().root(), |node| {
++            node.role() == Role::Button && node.label().as_deref() == Some("B")
++        })
++        .is_none()
++    });
++    spin_briefly(&servo_test, 500);
++
++    match evaluate_javascript(&servo_test, webview.clone(), "clicks.join(',')") {
++        Ok(servo::JSValue::String(s)) => assert_eq!(s, "A,C"),
++        other => panic!("expected string, got {other:?}"),
++    }
++}
++
+ #[test]
+ fn test_accessibility_lucina_scroll_actions() {
+     let url = "data:text/html,<div style='height:3000px'></div><button>Far</button>";
+-- 
+2.53.0
+

@@ -1,0 +1,26 @@
+
+running 7 tests
+test validate_and_state ... ok
+test texture_yuv ... FAILED
+test gaussian_blur ... ok
+test solid_and_color ... ok
+test texture_linear ... ok
+test gradients ... ok
+test texture_repeat_and_nearest ... ok
+
+failures:
+
+---- texture_yuv stdout ----
+
+thread 'texture_yuv' (325) panicked at tests/oracle_ext.rs:316:9:
+commitTextureLinearYUV2 case 7: len 25 key 25 flags 0 off 0: C++ left 0, Rust left 0; first differing byte Some(40) (C++ Some([98, 249, 204, 255, 85, 255, 205, 255]), Rust Some([99, 249, 204, 255, 86, 255, 205, 255]))
+(2, 7, R16, RG16, [2.0, 2.25, 2.5, 2.75, 0.75000006, 0.75000006, 0.75000006, 0.75000006], [0.5, 1.0, 1.0, 1.2857143], [0.46062762, 1.4606276, 2.4606276, 3.4606276, 1.5, 1.5, 1.5, 1.5], [1.5, -0.5, -0.5, -0.8333333], 4)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    texture_yuv
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.37s
+
+rc=101

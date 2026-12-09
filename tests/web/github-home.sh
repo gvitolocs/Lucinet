@@ -20,12 +20,12 @@
 # enough elements): it is not React-hydrated and carries none of the marketing classes. If the control fails
 # too, the fault is elsewhere in the binary, not in this page's boot.
 #
-# Needs the network. Slower tier, not the verification step. Runs headless: --render takes the snapshot itself.
+# Needs the network. Slower tier, not a merge gate. Runs headless: --render takes the snapshot itself.
 # Usage: tests/web/github-home.sh [--bin PATH] [--out DIR] [--quiet MS] [--max MS] [--tries N]
 # Exit: 0 all scored renders passed, 1 any failed, 2 binary not executable, 77 no network so nothing measured.
 set -u
 
-bin=${LUCINANET_BIN:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target/probe/lucinanet-servo}
+bin=${LUCINANET_BIN:-$HOME/scratch/lucinanet/target/probe/lucinanet-servo}
 out=${TMPDIR:-/tmp}/lucinanet-github-home.$$
 # A live site may carry an autoplaying clip, and this checks pixels: keep the room out of it.
 LUCINANET_MEDIA_SINK=${LUCINANET_MEDIA_SINK:-none}

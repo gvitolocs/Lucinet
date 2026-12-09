@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stub of macOS `plutil -lint`, in awk because this repository refuses new Python and there is no xmllint
+# Stub of macOS `plutil -lint`, in awk because this repository refuses new Python (lane shim) and there is no xmllint
 # on Linux. It checks the shape an Info.plist must have and is strict where a substitution can go wrong: a <key> with
 # no value element after it, an unbalanced <dict>, a leftover @PLACEHOLDER@ or a stray tag all fail the lint, and the
 # key/value pairs are written to $STUB_PLIST_KEYS (tab separated) for the test to assert on. On the Mac the real

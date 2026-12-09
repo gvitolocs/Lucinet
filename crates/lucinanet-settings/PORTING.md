@@ -5,7 +5,7 @@ and what changed between two settings. Nothing in this crate reads a file, the
 environment, the clock or the network; the wiring owns `prefs.json` in the profile
 directory and this crate only moves between a string and a [`Settings`].
 
-Sources were fetched with `curl` into `<work-dir>/lucinanet/batch1/src/st/` on the build host,
+Sources were fetched with `curl` into `~/scratch/lucinanet/batch1/src/st/` on nezopt,
 never into the repo:
 
 | Scratch file | Upstream path | Revision | Licence |
@@ -61,20 +61,22 @@ The value column is the value the original ships and the value `src/schema.rs` u
 
 | Setting (field) | Pref name | Value | Source file:line |
 | --- | --- | --- | --- |
-| `general.startup` = `home_page` | `browser.startup.page` | 1 (homepage) | `firefox.js:340` |
+| `general.startup` = `home_page` | `browser.startup.page` | 1 (homepage); **LucinaNet**: the preference is stored but startup does not read it yet, a window with no address starts on the built-in start page `about:home` (`start_url`, `crates/lucinanet-ui/src/address.rs`) | `firefox.js:340` |
 | `general.home_page` | `browser.startup.homepage` | Firefox `"about:home"`; **LucinaNet** `"about:blank"` | `firefox.js:341` |
 | `general.accept_languages` | `intl.accept_languages` | static value `"und"`, read through `Services.locale.acceptLanguages`; **LucinaNet** ships the en-US expansion `["en-US","en"]` | `all.js:1457-1459` |
-| `search.default_engine` = `duckduckgo` | — | **LucinaNet**: the DuckDuckGo endpoints `crates/lucinanet-ui/src/browser.rs:1043` already uses | this crate |
-| `search.suggest_remote` | `browser.search.suggest.enabled` (+ `browser.urlbar.suggest.searches`) | true | `all.js:3441`, `firefox.js:500` |
+| `general.log_keep_sessions` = 20 | — | **LucinaNet**: Firefox keeps no session log to rotate. The rule is `logrotate(8)`'s `rotate N` — keep the newest N and drop the rest. Twenty covers three weeks of daily starts, and the ceiling below is what bites first. The floor is 1 because the run doing the pruning is itself writing one of them; the ceiling is 1000, past which nobody scrolls through the folder | this crate, `crates/lucinanet-ui/src/session.rs` |
+| `general.log_keep_mb` = 100 | — | **LucinaNet**: `logrotate(8)`'s `maxsize`, the other half — the newest logs stay until together they pass the ceiling, whatever their count. 100 MiB is under the 237 MB the owner's folder had grown to (`LOG-ISSUES.md` #43) and over an ordinary week by a mile, because one flooded session can be 120 MB on its own (#42). The log this run is writing is exempt. Bounds 1..=10240 MiB | this crate, `crates/lucinanet-ui/src/session.rs` |
+| `search.default_engine` = `duckduckgo` | — | **LucinaNet**: the DuckDuckGo endpoint built in `crates/lucinanet-settings/src/schema.rs` (`Engine::builtin`), the only place the code names an engine | this crate |
+| `search.suggest_remote` | `browser.search.suggest.enabled` (+ `browser.urlbar.suggest.searches`) | **LucinaNet**: false (Firefox: true; deviation 1) | `all.js:3441`, `firefox.js:500` |
 | `search.suggest_history` | `browser.urlbar.suggest.history` | true | `firefox.js:497` |
 | `search.suggest_bookmarks` | `browser.urlbar.suggest.bookmark` | true | `firefox.js:495` |
 | `privacy.do_not_track` = false | `privacy.donottrackheader.enabled` | false | `StaticPrefList.yaml:18630` |
 | `privacy.cookies` = `block_third_party_trackers` | `network.cookie.cookieBehavior` | 5 | `firefox.js:2703` |
-| `privacy.content_blocking` = false | — | **LucinaNet**: no blocklist ships, so there is nothing to apply. Firefox's `permissions.policy.*` and uBlock's switch are not read here; there is no `docs/specs/privacy.md` to point at | this crate |
+| `privacy.content_blocking` = true | — | **LucinaNet**: on, because this build carries its own ruleset in `lucinanet-blocklist` and so has something to apply on a first run. Firefox's `permissions.policy.*` and uBlock's switch are not read here; there is no `docs/specs/privacy.md` to point at | this crate, `lucinanet-blocklist` |
 | `privacy.clear_on_exit.*` = false | `privacy.sanitize.sanitizeOnShutdown` | false | `StaticPrefList.yaml:18905` |
 | `downloads.directory` = null | `browser.download.dir` | no directory shipped; the wiring resolves one | `docs/specs/downloads.md` step 4 |
 | `downloads.ask_where` = false | `browser.download.useDownloadDir` | true (take the folder, do not ask); Chromium: `download.prompt_for_download` false | `firefox.js:936`, `download_prefs.cc:356` |
-| `appearance.theme` = `auto` | `layout.css.prefers-color-scheme.content-override` | 2 = auto (system) | `StaticPrefList.yaml:11534-11539` |
+| `appearance.theme` = `dark` | `layout.css.prefers-color-scheme.content-override` | **LucinaNet**: `dark` (Firefox: 2 = auto (system); deviation 14) | `StaticPrefList.yaml:11534-11539` |
 | `appearance.default_zoom_percent` = 100 | the `1` step of `toolkit.zoomManager.zoomValues`; Chromium's `kPresetBrowserZoomFactors` holds the same `1.0` | 100 % | `all.js:3028`, `page_zoom.cc:13-17` |
 | `appearance.minimum_font_size` = 0 | `font.minimum-size.*` | 0 for all 33 script entries (`ar` at `:1899` through `x-math`); only `th` is raised to 10 or 13 in three locale blocks (`:2178`, `:2457`, `:2709`) | `all.js:1899` |
 | `appearance.show_bookmarks_bar` = `new_tab_only` | `browser.toolbars.bookmarks.visibility` | `"newtab"` | `firefox.js:3192` |
@@ -125,7 +127,7 @@ The warning the clamp writes (`Clamped`, with the value it found) is what tells 
 | `third_party/blink/public/common/page/page_zoom.h` | **reference** | BSD-3 | The *names* of the zoom bounds (`:21-23`); the file declares them `extern`, so the numbers are in the `.cc` below. |
 | `third_party/blink/common/page/page_zoom.cc` | **reference** | BSD-3 | The zoom bounds 0.25/5.0 desktop and 0.425/6.0 Android (`:25-26`, `:32-33`) and the preset factor list (`:13-17`), used only to check the range in "the zoom range" above. No list copied: `ZOOM_MIN`/`ZOOM_MAX` are two numbers of our own. |
 | `components/zoom/page_zoom_constants.h` | **reference** | BSD-3 | That the preset list reaches the UI through `GetPresetZoomFactorsAsJSON()` and nothing else — the header holds that one declaration, so the numbers come from `page_zoom.cc` above. `components/zoom/page_zoom_constants.cc` was checked only to exist at this revision (`curl` 200), not read. |
-| uBlock Origin, EasyList, Adblock Plus | **reject** | GPL-2.0 / AGPL-3.0 / (list licences) | Nothing. `privacy.content_blocking` is a boolean we ship off; no list text, no filter syntax, no code. |
+| uBlock Origin, EasyList, Adblock Plus | **reject** | GPL-2.0 / AGPL-3.0 / (list licences) | Nothing. `privacy.content_blocking` is one boolean this crate stores; the ruleset it switches on is written in `lucinanet-blocklist` from host names and nothing else. No list text, no filter syntax, no code. |
 | Firefox `Sanitizer.jsm`, `nsICookiePermission`, permission manager | **reject** | MPL-2.0 | The per-site permission model and the sanitize *dialog* shape: this crate stores four booleans and nothing else; those belong to the wiring. |
 | Chromium `PrefChangeRegistrar`, `PrefRegistrySyncable` | **reject** | BSD-3 | Listener registration and sync metadata. [`Settings::changed_keys`] is the only diff mechanism here, and the caller owns what listens. |
 
@@ -133,11 +135,10 @@ The warning the clamp writes (`Clamped`, with the value it found) is what tells 
 
 The rule is that the original wins and the difference is written down. These are those differences.
 
-1. **`search.suggest_remote` is `true`, not `false`.** The brief's example file writes
-   `"suggest_remote": false`; the same brief says the defaults are taken from Firefox's prefs, and
-   `browser.search.suggest.enabled` is true (`all.js:3441`) with `browser.urlbar.suggest.searches` true behind the
-   same checkbox (`firefox.js:500`). The pref wins. The example file in the brief is an *example*, and this crate's
-   `default_json_matches_the_documented_shape` test asserts the shape, not that value.
+1. **`search.suggest_remote` is `false`; Firefox ships `true`.** Firefox has `browser.search.suggest.enabled` true
+   (`all.js:3441`) with `browser.urlbar.suggest.searches` true behind the same checkbox (`firefox.js:500`). LucinaNet
+   follows the owner rule that no request leaves the machine that the person did not cause, and a request to the
+   engine on every keystroke is one. An explicit `true` in a settings file still loads (LN-C103).
 2. **`tabs.confirm_close_multiple` is `false`, not `true`.** Same reasoning: `browser.tabs.warnOnClose` is false
    (`firefox.js:1153`). Chromium warns; Firefox is the source, and the difference is also in the table above.
 3. **`general.home_page` is `"about:blank"`, Firefox's is `"about:home"`** (`firefox.js:341`). The brief names this
@@ -174,6 +175,12 @@ The rule is that the original wins and the difference is written down. These are
 13. **`unknown` is one `changed_keys` path.** The brief asks for dotted names and the return type is
     `&'static str`, so a key that only exists in the file cannot be named; the map reports itself and the caller
     re-reads it.
+14. **`appearance.theme` ships `dark` (Night Mode); Firefox's default is the system.** Firefox leaves
+    `layout.css.prefers-color-scheme.content-override` at 2, which is the system's own scheme unless a theme
+    overrides it (`StaticPrefList.yaml:11534-11539`). LucinaNet ships dark: the row above records Firefox's value,
+    and `auto` and `light` are still both loadable, still both written by `to_json` and still both reachable from
+    the v0 flat file — the change moved which value a file with no `theme` key gets, not what the field can hold.
+    A file that says `auto` keeps saying `auto`.
 
 ## Format
 
@@ -187,7 +194,9 @@ The rule is that the original wins and the difference is written down. These are
   "general": {
     "startup": "home_page",
     "home_page": "about:blank",
-    "accept_languages": ["en-US", "en"]
+    "accept_languages": ["en-US", "en"],
+    "log_keep_sessions": 20,
+    "log_keep_mb": 100
   },
   "search": {
     "default_engine": "duckduckgo",
@@ -200,14 +209,14 @@ The rule is that the original wins and the difference is written down. These are
         "suggest_url": "https://duckduckgo.com/ac/?q={searchTerms}&type=list"
       }
     ],
-    "suggest_remote": true,
+    "suggest_remote": false,
     "suggest_history": true,
     "suggest_bookmarks": true
   },
   "privacy": {
     "do_not_track": false,
     "cookies": "block_third_party_trackers",
-    "content_blocking": false,
+    "content_blocking": true,
     "clear_on_exit": {
       "history": false,
       "cookies": false,
@@ -220,7 +229,7 @@ The rule is that the original wins and the difference is written down. These are
     "ask_where": false
   },
   "appearance": {
-    "theme": "auto",
+    "theme": "dark",
     "default_zoom_percent": 100,
     "minimum_font_size": 0,
     "show_bookmarks_bar": "new_tab_only"
@@ -255,7 +264,7 @@ it as an unknown top-level key. Keys the chain does not know are never dropped.
 ## Checks
 
 ```
-export CARGO_TARGET_DIR=$WORK_DIR/lucinanet/target-batch1
+export CARGO_TARGET_DIR=/home/nez/scratch/lucinanet/target-batch1
 cargo test -p lucinanet-settings --offline
 cargo clippy -p lucinanet-settings --offline --all-targets -- -D warnings
 ```

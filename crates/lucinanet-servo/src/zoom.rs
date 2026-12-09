@@ -76,6 +76,23 @@ impl ZoomState {
         self.sites.len() < MAX_SITES || self.sites.get(url) != self.sites.default_percent()
     }
 
+    /// The level a page with no row of its own opens at, from `appearance.default_zoom_percent`
+    /// (`settings_page.rs`). `SiteZoom::set_default` cuts it to the range this profile can reach; what is inside
+    /// the range is taken as it stands, ladder rung or not. Sites with a row of their own keep it: a new global
+    /// level moves the pages nobody zoomed (`lucinanet-zoom`'s `site.rs`, and Firefox's `_onContentPrefChanged`).
+    pub fn set_default(&mut self, percent: Percent) -> Percent {
+        self.sites.set_default(percent);
+        if let Err(error) = self.save() {
+            eprintln!("lucinanet: zoom not saved: {error}");
+        }
+        self.sites.default_percent()
+    }
+
+    /// The default that is in force, after the step it landed on.
+    pub fn default_percent(&self) -> Percent {
+        self.sites.default_percent()
+    }
+
     /// The rows now, as the file would hold them.
     pub fn len(&self) -> usize {
         self.sites.len()
@@ -267,6 +284,41 @@ mod tests {
         assert!(zoom.file.is_none());
         // And the working directory has no zoom.json either.
         assert!(!Path::new("zoom.json").exists());
+    }
+
+    /// The default the settings page sets is kept in the file and applied the way the browsers apply it: the pages
+    /// nobody zoomed move to it, a page with a row of its own does not, and a value past the ends of the profile's
+    /// range is cut to them.
+    #[test]
+    fn the_default_moves_the_pages_nobody_zoomed_and_is_kept() {
+        let dir = Dir::new("default");
+        let mut zoom = ZoomState::load(Some(&dir.0));
+        zoom.step(&url("https://zoomed.example/"), 100, ZoomStep::In);
+        assert_eq!(zoom.set_default(125), 125);
+        assert_eq!(zoom.percent_for(&url("https://plain.example/")), 125, "no row: the setting");
+        assert_eq!(zoom.percent_for(&url("https://zoomed.example/")), 110, "a row: its own level");
+        assert_eq!(zoom.default_percent(), 125);
+        assert_eq!(ZoomState::load(Some(&dir.0)).default_percent(), 125, "and the next run reads it");
+        assert_eq!(ZoomState::load(Some(&dir.0)).percent_for(&url("https://plain.example/")), 125);
+
+        // Past the ends of the profile's range is cut to them; inside it, the number the person typed is what is
+        // in force, ladder or not. The steppers snap to a rung and a setting does not: Firefox's `browser.zoom.full`
+        // takes any percent, and so does this (`levels::clamp`).
+        assert_eq!(zoom.set_default(123), 123);
+        assert_eq!(zoom.set_default(9999), 500);
+        assert_eq!(zoom.set_default(1), 20);
+        assert_eq!(zoom.percent_for(&url("https://plain.example/")), 20, "and the pages follow the cut");
+
+        // `Reset` on a page goes to the setting, not to a bare 100, and leaves no row of its own behind.
+        let page = url("https://plain.example/");
+        zoom.set_default(110);
+        assert_eq!(zoom.step(&page, 120, ZoomStep::Reset), 110);
+        assert_eq!(zoom.percent_for(&page), 110);
+        // A row the person left by hand is not pruned because the setting moved under it, even when the two now
+        // say the same number: the row goes when that page is reset or stepped to the default (`SiteZoom::set`).
+        assert_eq!(zoom.len(), 1, "only the zoomed host has a row");
+        zoom.step(&url("https://zoomed.example/"), 110, ZoomStep::Reset);
+        assert!(zoom.is_empty(), "and the default is where its row already was");
     }
 
     #[test]

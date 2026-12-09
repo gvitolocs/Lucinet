@@ -1,0 +1,79 @@
+frame 0 draws 0 ms 18.333
+frame 1 draws 0 ms 0.000
+frame 2 draws 216 ms 620.091
+frame 3 draws 0 ms 0.000
+frame 4 draws 196 ms 555.866
+frame 5 draws 0 ms 0.000
+swgl-prof window 2000 ms, swgl 1585.7 ms
+swgl-prof ps_quad_box_shadow                               blend   2 calls     54 inst     166 px    8842753 ms   316.26
+swgl-prof Clear                                            blend   0 calls    181 inst     181 px          0 ms   269.15
+swgl-prof ps_quad_gradient                                 blend   2 calls     51 inst     344 px    8258318 ms   234.48
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls     32 inst      54 px    6234890 ms   192.28
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls    146 inst     630 px    9613001 ms   181.98
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls     39 inst     359 px    4508612 ms    89.00
+swgl-prof ps_quad_repeat                                   blend   2 calls     11 inst      11 px    5127680 ms    68.77
+swgl-prof BlitFramebuffer                                  blend   0 calls     19 inst      19 px    3232334 ms    36.40
+swgl-prof Composite                                        blend   1 calls     36 inst      36 px   17694720 ms    34.86
+swgl-prof TexSubImage2D                                    blend   0 calls    393 inst     393 px   68897714 ms    30.78
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls     12 inst      67 px    3230428 ms    26.66
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls     72 inst     403 px     903969 ms    26.27
+swgl-prof ps_quad_gradient                                 blend  11 calls      4 inst      54 px     662776 ms    21.87
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      3 inst       3 px    1572864 ms    15.67
+swgl-prof cs_blur_COLOR_TARGET                             blend   2 calls     19 inst      23 px      56643 ms     9.76
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls     29 inst    1193 px      86898 ms     6.41
+swgl-prof cs_blur_COLOR_TARGET                             blend   6 calls      3 inst       7 px      28524 ms     5.94
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls     27 inst     720 px     120933 ms     5.58
+swgl-prof cs_scale_TEXTURE_2D                              blend   2 calls     12 inst      12 px     106905 ms     5.11
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   0 calls      1 inst       1 px      18792 ms     1.98
+swgl-prof cs_blur_COLOR_TARGET                             blend   0 calls      2 inst       2 px       7998 ms     1.79
+swgl-prof cs_blur_COLOR_TARGET                             blend  11 calls      6 inst       6 px       8171 ms     1.52
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_GLYPH_TRANSFORM_TEXTURE_2D blend  11 calls      8 inst      87 px       5306 ms     0.81
+swgl-prof cs_border_solid                                  blend   2 calls      5 inst      61 px      19788 ms     0.78
+swgl-prof ps_clear                                         blend   2 calls      3 inst       3 px      19140 ms     0.28
+swgl-prof cs_clip_rectangle                                blend   0 calls      2 inst       5 px      23116 ms     0.26
+swgl-prof cs_scale_TEXTURE_2D                              blend  11 calls      6 inst       6 px       8580 ms     0.23
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls      3 inst       3 px      19140 ms     0.20
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   6 calls      3 inst       3 px      26250 ms     0.18
+swgl-prof ps_clear                                         blend   6 calls      3 inst       3 px      26250 ms     0.17
+swgl-prof cs_clip_rectangle                                blend  11 calls      2 inst       2 px       6928 ms     0.10
+swgl-prof cs_clip_rectangle                                blend   2 calls      2 inst       2 px       5097 ms     0.09
+swgl-prof cs_clip_rectangle                                blend   6 calls      1 inst       2 px       7790 ms     0.09
+frame 6 draws 228 ms 593.029
+frame 7 draws 0 ms 0.000
+frame 8 draws 226 ms 672.835
+frame 9 draws 0 ms 0.000
+swgl-prof window 2009 ms, swgl 1697.6 ms
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   2 calls    222 inst     897 px   14030522 ms   392.92
+swgl-prof ps_quad_box_shadow                               blend   2 calls     55 inst     200 px    7024231 ms   279.27
+swgl-prof ps_quad_gradient                                 blend   2 calls     55 inst     329 px    7833786 ms   239.70
+swgl-prof Clear                                            blend   0 calls    125 inst     125 px          0 ms   190.00
+swgl-prof ps_quad_mask_FAST_PATH                           blend   6 calls    105 inst     346 px    6475111 ms   129.91
+swgl-prof brush_opacity_ALPHA_PASS                         blend   2 calls     18 inst      38 px    2896164 ms   102.78
+swgl-prof BlitFramebuffer                                  blend   0 calls     29 inst      29 px    6721916 ms    86.77
+swgl-prof ps_quad_repeat                                   blend   2 calls     11 inst      11 px    5139968 ms    79.71
+swgl-prof Composite                                        blend   1 calls     38 inst      38 px   18677760 ms    55.83
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend  11 calls     12 inst      97 px    3147962 ms    41.01
+swgl-prof TexSubImage2D                                    blend   0 calls    201 inst     201 px    5839610 ms    36.82
+swgl-prof brush_image_ALPHA_PASS_TEXTURE_2D                blend   2 calls     82 inst     436 px    1185124 ms    26.26
+swgl-prof ps_quad_textured_TEXTURE_2D                      blend   6 calls      3 inst       3 px    1572864 ms    15.37
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_TEXTURE_2D blend  11 calls     43 inst    1695 px     146194 ms    10.00
+swgl-prof cs_scale_TEXTURE_2D                              blend   2 calls     21 inst      21 px     159020 ms     3.19
+swgl-prof ps_text_run_ALPHA_PASS_TEXTURE_2D                blend   2 calls      9 inst     240 px      40311 ms     2.14
+swgl-prof ps_quad_gradient                                 blend   6 calls      2 inst       2 px      93744 ms     1.86
+swgl-prof cs_blur_COLOR_TARGET                             blend   2 calls     18 inst      18 px      17528 ms     1.58
+swgl-prof ps_text_run_ALPHA_PASS_DUAL_SOURCE_BLENDING_GLYPH_TRANSFORM_TEXTURE_2D blend  11 calls      8 inst     118 px       8176 ms     0.80
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   2 calls      6 inst       6 px      24156 ms     0.36
+swgl-prof cs_blur_COLOR_TARGET                             blend  11 calls      4 inst       4 px       2112 ms     0.30
+swgl-prof ps_quad_gradient                                 blend  11 calls      1 inst       1 px       4774 ms     0.20
+swgl-prof brush_blend_ALPHA_PASS                           blend   2 calls      2 inst       2 px        968 ms     0.17
+swgl-prof cs_scale_TEXTURE_2D                              blend  11 calls      4 inst       4 px       5280 ms     0.14
+swgl-prof cs_border_solid                                  blend   2 calls      1 inst       4 px       2704 ms     0.10
+swgl-prof ps_clear                                         blend   2 calls      2 inst       2 px      13340 ms     0.09
+swgl-prof ps_clear                                         blend  11 calls      1 inst       1 px       8400 ms     0.08
+swgl-prof ps_clear                                         blend   6 calls      1 inst       1 px       8400 ms     0.07
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend   6 calls      1 inst       1 px       8400 ms     0.06
+swgl-prof cs_clip_rectangle_FAST_PATH                      blend  11 calls      1 inst       1 px       8400 ms     0.05
+frame 10 draws 514 ms 1206.496
+frame 11 draws 0 ms 0.000
+frame 12 draws 160 ms 386.136
+frame 13 draws 0 ms 0.000

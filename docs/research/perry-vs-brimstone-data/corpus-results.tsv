@@ -1,0 +1,18 @@
+site	file	bytes	node_check_s	node_rc	bs_s	bs_first_line	perry_s	perry_user_s	perry_rss_kb	perry_rc	perry_err
+example	ext-00-s.js	1963	0.28	0	0.09	ReferenceError: `document` is not defined	12.74	2.28	173092	0	
+hn	ext-00-hn.js_TzuBmqOFVJnY6yE8iqw3.js	5217	0.21	0	0.24	ReferenceError: `document` is not defined	25.87	5.35	303096	1	  Warning: unknown identifier 'XMLHttpRequest' — assuming global; `new XMLHttpRequest()` resolves it by name on globalThis at runtime (Refer
+wikipedia	inline-00.js	6288	0.36	0	0.19	ReferenceError: `document` is not defined	20.12	2.61	183748	0	
+wikipedia	ext-rl-startup.js	71105	0.26	0	0.15	ReferenceError: `document` is not defined	71.79	23.94	377080	0	
+github	ext-52-code-menu-273ad9a1fca80904.js	283	1.06	0	0.23	SyntaxError: No such file or directory (os error 2)	0.02	0.00	52196	1	Error: Could not resolve relative namespace import `import * as ... from "./code-menu-273ad9a1fca80904.js"` in ext-52-code-menu-273ad9a1fca8
+github	pre-84-vu-fcaca94f39d251c4.js	5733	0.09	0	0.05	ReferenceError: `performance` is not defined	21.35	5.67	192288	0	
+github	pre-40-bz-217d25f1d30225b0.js	11388	0.62	0	0.20	ReferenceError: `performance` is not defined	12.77	6.17	283652	1	collect2: error: ld returned 1 exit status
+github	pre-81-p80-b8d050f5e1402ef6.js	21274	0.13	0	0.04	ReferenceError: `performance` is not defined	26.66	9.38	199528	0	
+github	pre-94-k3-5a972a18ea3b0856.js	43960	0.21	0	0.08	ReferenceError: `performance` is not defined	134.91	47.27	616824	1	collect2: error: ld returned 1 exit status
+github	pre-36-6n-7878c9a54e0bccbb.js	75597	0.19	0	0.23	ReferenceError: `performance` is not defined	128.74	55.72	816664	1	  Warning: unknown identifier 'DOMParser' — assuming global; `new DOMParser()` resolves it by name on globalThis at runtime (ReferenceError 
+github	pre-102-h3-d7e9d419e9e04195.js	322870	0.10	0	0.18	ReferenceError: `performance` is not defined	154.05	40.93	652572	0	  Warning: unknown identifier 'ResizeObserver' — assuming global; `new ResizeObserver()` resolves it by name on globalThis at runtime (Refer
+discord	inline-00.js	1736	0.16	0	0.08	ReferenceError: `window` is not defined	13.09	2.22	182008	0	
+discord	ext-562-738015.4d96bd469ad86d12.js	2563	0.23	0	0.15		12.55	2.26	183084	0	
+discord	ext-688-497662.dcc5abbaf8987718.js	219316	0.16	0	0.14		324.73	94.19	1247672	1	  Warning: unknown identifier 'ErrorEvent' — assuming global; `new ErrorEvent()` resolves it by name on globalThis at runtime (ReferenceErro
+discord	pre-13-476523.ccf5956a377f3f99.js	1283512	0.23	0	0.58		900	-	-	124	  Warning: unknown identifier 'ErrorEvent' — assuming global; `new ErrorEvent()` resolves it by name on globalThis at runtime (ReferenceErro
+discord	pre-02-web.0bcf9a9e83b2c3c7.js	12944614	1.58	0	3.73	ReferenceError: `document` is not defined	900	-	-	124	  Warning: unknown identifier 'DOMRect' — assuming global; `new DOMRect()` resolves it by name on globalThis at runtime (ReferenceError on a
+DONE

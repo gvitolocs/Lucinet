@@ -1,0 +1,55 @@
+base64 node run1 RESULT base64 17745138 TIME base64 1120 WALL 1.28 RSS 143308 
+base64 node run2 RESULT base64 17745138 TIME base64 1657 WALL 1.88 RSS 146944 
+base64 node run3 RESULT base64 17745138 TIME base64 1507 WALL 1.59 RSS 143716 
+base64 jitless run1 RESULT base64 17745138 TIME base64 3658 WALL 3.78 RSS 132284 
+base64 jitless run2 RESULT base64 17745138 TIME base64 3061 WALL 3.13 RSS 129108 
+base64 jitless run3 RESULT base64 17745138 TIME base64 3619 WALL 3.74 RSS 129212 
+base64 bs run1 RESULT base64 17745138 TIME base64 8748 WALL 8.91 RSS 1059380 
+base64 bs run2 RESULT base64 17745138 TIME base64 7888 WALL 8.03 RSS 1059848 
+base64 bs run3 RESULT base64 17745138 TIME base64 10012 WALL 10.20 RSS 1059716 
+json node run1 RESULT json 39820856080 TIME json 1538 WALL 1.72 RSS 109500 
+json node run2 RESULT json 39820856080 TIME json 1917 WALL 2.10 RSS 117764 
+json node run3 RESULT json 39820856080 TIME json 1502 WALL 1.57 RSS 117508 
+json jitless run1 RESULT json 39820856080 TIME json 1832 WALL 2.04 RSS 152744 
+json jitless run2 RESULT json 39820856080 TIME json 1619 WALL 1.77 RSS 152752 
+json jitless run3 RESULT json 39820856080 TIME json 1217 WALL 1.32 RSS 153104 
+json bs run1 RESULT json 39820856080 TIME json 4413 WALL 4.47 RSS 261676 
+json bs run2 RESULT json 39820856080 TIME json 4057 WALL 4.12 RSS 282272 
+json bs run3 RESULT json 39820856080 TIME json 4119 WALL 4.17 RSS 285520 
+lodash node run1 RESULT lodash 3166960 TIME lodash 2189 WALL 2.43 RSS 106996 
+lodash node run2 RESULT lodash 3166960 TIME lodash 1872 WALL 1.98 RSS 106476 
+lodash node run3 RESULT lodash 3166960 TIME lodash 1836 WALL 2.03 RSS 107660 
+lodash jitless run1 RESULT lodash 3166960 TIME lodash 8254 WALL 8.40 RSS 175792 
+lodash jitless run2 RESULT lodash 3166960 TIME lodash 7873 WALL 8.04 RSS 174412 
+lodash jitless run3 RESULT lodash 3166960 TIME lodash 8310 WALL 8.41 RSS 175632 
+lodash bs run1 RESULT lodash 3166960 TIME lodash 13166 WALL 13.24 RSS 282920 
+lodash bs run2 RESULT lodash 3166960 TIME lodash 11452 WALL 11.54 RSS 282808 
+lodash bs run3 RESULT lodash 3166960 TIME lodash 11984 WALL 12.10 RSS 283160 
+md5 node run1 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 454 WALL 0.57 RSS 88172 
+md5 node run2 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 506 WALL 0.54 RSS 88400 
+md5 node run3 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 662 WALL 0.77 RSS 86316 
+md5 jitless run1 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 3442 WALL 3.57 RSS 107196 
+md5 jitless run2 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 3869 WALL 3.93 RSS 107028 
+md5 jitless run3 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 3475 WALL 3.57 RSS 107948 
+md5 bs run1 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 5988 WALL 6.01 RSS 147728 
+md5 bs run2 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 4580 WALL 4.59 RSS 147804 
+md5 bs run3 RESULT md5 20d902963bd6015fcec94b94f23e1b1b TIME md5 5078 WALL 5.10 RSS 147888 
+react-ssr node run1 RESULT react-ssr 21629600 TIME react-ssr 1071 WALL 1.16 RSS 95460 
+react-ssr node run2 RESULT react-ssr 21629600 TIME react-ssr 1007 WALL 1.10 RSS 97944 
+react-ssr node run3 RESULT react-ssr 21629600 TIME react-ssr 1037 WALL 1.13 RSS 95324 
+react-ssr jitless run1 RESULT react-ssr 21629600 TIME react-ssr 4337 WALL 4.41 RSS 88836 
+react-ssr jitless run2 RESULT react-ssr 21629600 TIME react-ssr 4724 WALL 4.84 RSS 88588 
+react-ssr jitless run3 RESULT react-ssr 21629600 TIME react-ssr 4847 WALL 4.97 RSS 88584 
+react-ssr bs run1 ReferenceError: `TextEncoder` is not defined      ┌ out/react-ssr.js:1870:20      | 1870 |       var ca = new TextEncoder();      |                    ^ Stack trace:   at node_modules/react-dom/cjs/react-dom-server.browser.production.min.js (out/react-ssr.js:1870:20)   at __require (out/react-ssr.js:10:19)   at node_modules/react-dom/server.browser.js (out/react-ssr.js:3477:13)   at __require (out/react-ssr.js:10:19)   at <anonymous> (out/react-ssr.js:3493:31)   at <global> (out/react-ssr.js:2:1) Command exited with non-zero status 1 WALL 0.08 RSS 12412 
+react-ssr bs run2 ReferenceError: `TextEncoder` is not defined      ┌ out/react-ssr.js:1870:20      | 1870 |       var ca = new TextEncoder();      |                    ^ Stack trace:   at node_modules/react-dom/cjs/react-dom-server.browser.production.min.js (out/react-ssr.js:1870:20)   at __require (out/react-ssr.js:10:19)   at node_modules/react-dom/server.browser.js (out/react-ssr.js:3477:13)   at __require (out/react-ssr.js:10:19)   at <anonymous> (out/react-ssr.js:3493:31)   at <global> (out/react-ssr.js:2:1) Command exited with non-zero status 1 WALL 0.02 RSS 12560 
+react-ssr bs run3 ReferenceError: `TextEncoder` is not defined      ┌ out/react-ssr.js:1870:20      | 1870 |       var ca = new TextEncoder();      |                    ^ Stack trace:   at node_modules/react-dom/cjs/react-dom-server.browser.production.min.js (out/react-ssr.js:1870:20)   at __require (out/react-ssr.js:10:19)   at node_modules/react-dom/server.browser.js (out/react-ssr.js:3477:13)   at __require (out/react-ssr.js:10:19)   at <anonymous> (out/react-ssr.js:3493:31)   at <global> (out/react-ssr.js:2:1) Command exited with non-zero status 1 WALL 0.08 RSS 12488 
+regexp-dna node run1 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1445 WALL 1.56 RSS 110044 
+regexp-dna node run2 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1247 WALL 1.32 RSS 110188 
+regexp-dna node run3 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1259 WALL 1.43 RSS 108364 
+regexp-dna jitless run1 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1359 WALL 1.54 RSS 116024 
+regexp-dna jitless run2 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1087 WALL 1.16 RSS 116272 
+regexp-dna jitless run3 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 1207 WALL 1.30 RSS 116260 
+regexp-dna bs run1 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 2685 WALL 2.72 RSS 329476 
+regexp-dna bs run2 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 4054 WALL 4.12 RSS 330580 
+regexp-dna bs run3 RESULT regexp-dna 7978,8021,8132,7945,7951,7982,8100,8089,7939,512000,128282 TIME regexp-dna 3169 WALL 3.25 RSS 331216 
+DONE

@@ -1,0 +1,223 @@
+From e599f208f4543c0800aa1cf8c5dccc4679e6d567 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 10:18:59 +0000
+Subject: [PATCH] fonts: Keep no pointer to the Font in the HarfRust shaper
+ (LucinaNet)
+
+Shaper and the Advances it gives HarfRust held a `*const Font` to the Font
+that owns the shaper's OnceLock, as the HarfBuzz shaper did. A Font is a
+value that can move, so after a move baseline() and the advance callback
+read through a dangling pointer, reachable from the public Font::new,
+Font::baseline and Font::shape_text (unsafe audit, finding F1).
+
+Font now passes itself to Shaper::shape_text and Shaper::baseline, and
+Advances borrows it for one shaping call. Shaper is Send and Sync on its
+own, so its and Advances' `unsafe impl`s go, and with them the module's
+last unsafe code. A test shapes with a Font that moved after its shaper
+was built.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/fonts/font.rs             |  3 +-
+ components/fonts/shapers/harfrust.rs | 32 +++++---------
+ components/fonts/tests/font.rs       | 65 ++++++++++++++++++++++++++++
+ 3 files changed, 77 insertions(+), 23 deletions(-)
+
+diff --git a/components/fonts/font.rs b/components/fonts/font.rs
+index 8d90680d7..8b36c293e 100644
+--- a/components/fonts/font.rs
++++ b/components/fonts/font.rs
+@@ -546,6 +546,7 @@ impl Font {
+         } else {
+             debug!("shape_text: Using Harfbuzz.");
+             self.shaper.get_or_init(|| Shaper::new(self)).shape_text(
++                self,
+                 text,
+                 options,
+                 &lookup_key.font_features,
+@@ -683,7 +684,7 @@ impl Font {
+ 
+     /// Get the [`FontBaseline`] for this font.
+     pub fn baseline(&self) -> Option<FontBaseline> {
+-        self.shaper.get_or_init(|| Shaper::new(self)).baseline()
++        self.shaper.get_or_init(|| Shaper::new(self)).baseline(self)
+     }
+ 
+     #[cfg(not(target_os = "macos"))]
+diff --git a/components/fonts/shapers/harfrust.rs b/components/fonts/shapers/harfrust.rs
+index a774ae3de..641ef5a31 100644
+--- a/components/fonts/shapers/harfrust.rs
++++ b/components/fonts/shapers/harfrust.rs
+@@ -5,8 +5,6 @@
+ //! LucinaNet: shaping with HarfRust, the Rust port of HarfBuzz. Same scale and cluster level as
+ //! the HarfBuzz shaper this replaces, and glyph advances still come from `Font`, so layout agrees.
+ 
+-#![expect(unsafe_code)]
+-
+ use std::str::FromStr;
+ use std::sync::{Arc, RwLock};
+ 
+@@ -108,22 +106,17 @@ struct PlanKey {
+ }
+ 
+ /// What HarfRust calls back for: the advances `Font` already knows, so that they agree with its metrics.
+-struct Advances(*const Font);
+-
+-// `Font` is thread safe, and this only lives as long as one shaping call.
+-unsafe impl Sync for Advances {}
+-unsafe impl Send for Advances {}
++struct Advances<'a>(&'a Font);
+ 
+-impl FontFuncs for Advances {
++impl FontFuncs for Advances<'_> {
+     fn glyph_h_advance(&self, _: &ShaperFont, glyph: harfrust::GlyphId) -> i32 {
+-        // SAFETY: the `Font` owns the `Shaper`, which is what is calling.
+-        let advance = unsafe { (*self.0).glyph_h_advance(glyph.to_u32() as GlyphId) };
+-        Shaper::float_to_fixed(advance)
++        Shaper::float_to_fixed(self.0.glyph_h_advance(glyph.to_u32() as GlyphId))
+     }
+ }
+ 
++/// The shaping state of a `Font`, which owns it. It keeps no pointer back to its `Font`, which can
++/// be moved: every call that needs the font's metrics is given the `Font`.
+ pub(crate) struct Shaper {
+-    font: *const Font,
+     shaping_font: Option<harfrust::Font>,
+     scale: i32,
+     plans: RwLock<FxHashMap<PlanKey, Arc<ShapePlan>>>,
+@@ -135,10 +128,6 @@ impl std::fmt::Debug for Shaper {
+     }
+ }
+ 
+-// `Font` is thread safe and owns this, and the rest is read only or locked.
+-unsafe impl Sync for Shaper {}
+-unsafe impl Send for Shaper {}
+-
+ /// The font's data as HarfRust wants it to be shared.
+ struct FontBytes(crate::FontData);
+ 
+@@ -171,7 +160,6 @@ impl Shaper {
+             )
+         });
+         Shaper {
+-            font,
+             shaping_font,
+             scale: Self::float_to_fixed(pt_size),
+             plans: RwLock::default(),
+@@ -181,6 +169,7 @@ impl Shaper {
+     /// Calculate the layout metrics associated with the given text with the [`Shaper`]s font.
+     fn shaped_glyph_data(
+         &self,
++        font: &Font,
+         text: &str,
+         options: &ShapingOptions,
+         font_features: &[(Tag, u32)],
+@@ -211,7 +200,7 @@ impl Shaper {
+             .iter()
+             .map(|(tag, value)| Feature::new(*tag, *value, ..))
+             .collect();
+-        let advances = Advances(self.font);
++        let advances = Advances(font);
+         let shaper_font = ShaperFont::new(shaping_font)
+             .with_scale(self.scale)
+             .with_font_funcs(Some(&advances));
+@@ -268,6 +257,7 @@ impl Shaper {
+ 
+     pub(crate) fn shape_text(
+         &self,
++        font: &Font,
+         text: &str,
+         options: &ShapingOptions,
+         font_features: &[(Tag, u32)],
+@@ -275,13 +265,11 @@ impl Shaper {
+         ShapedText::with_shaped_glyph_data(
+             text,
+             options,
+-            &self.shaped_glyph_data(text, options, font_features),
++            &self.shaped_glyph_data(font, text, options, font_features),
+         )
+     }
+ 
+-    pub(crate) fn baseline(&self) -> Option<FontBaseline> {
+-        // SAFETY: the `Font` owns the `Shaper`.
+-        let font = unsafe { &*self.font };
++    pub(crate) fn baseline(&self, font: &Font) -> Option<FontBaseline> {
+         font.table_for_tag(BASE)?;
+         let data = font.font_data_and_index().ok()?;
+         let font_ref = FontRef::from_index(data.data.as_ref(), data.index).ok()?;
+diff --git a/components/fonts/tests/font.rs b/components/fonts/tests/font.rs
+index 83dccf49b..2c9b7dcd8 100644
+--- a/components/fonts/tests/font.rs
++++ b/components/fonts/tests/font.rs
+@@ -129,3 +129,68 @@ fn test_font_can_do_fast_shaping() {
+     assert!(!dejavu_sans.can_do_fast_shaping("WAVE", &shaping_options));
+     assert!(!dejavu_sans_fast_shapeable.can_do_fast_shaping("WAVE", &shaping_options));
+ }
++
++fn dejavu_sans_path() -> PathBuf {
++    [
++        env!("CARGO_MANIFEST_DIR"),
++        "tests",
++        "support",
++        "dejavu-fonts-ttf-2.37",
++        "ttf",
++        "DejaVuSans.ttf",
++    ]
++    .iter()
++    .collect()
++}
++
++fn latin_shaping_options() -> ShapingOptions {
++    ShapingOptions {
++        letter_spacing: Au::zero(),
++        word_spacing: Au::zero(),
++        script: Script::Latin,
++        language: Language::UNKNOWN,
++        flags: ShapingFlags::empty(),
++        ligatures: FontVariantLigatures::NORMAL,
++        numeric: FontVariantNumeric::NORMAL,
++        east_asian: FontVariantEastAsian::NORMAL,
++        feature_settings: FontFeatureSettings::normal(),
++        position: FontVariantPosition::Normal,
++        alternates: Default::default(),
++    }
++}
++
++fn advances(font: &Font, text: &str) -> Vec<Au> {
++    let shaped = font.shape_text(text, &latin_shaping_options());
++    shaped.glyphs().map(|glyph| glyph.advance()).collect()
++}
++
++/// Makes a font, makes it build its shaper, and moves it out of this frame.
++fn font_with_shaper() -> Font {
++    let font = make_font(dejavu_sans_path());
++    let _ = font.baseline();
++    assert!(!font.can_do_fast_shaping("WAVE", &latin_shaping_options()));
++    let _ = advances(&font, "WAVE");
++    font
++}
++
++/// The shaper must not keep the address of the `Font` it was built for: a `Font` is a value
++/// that can move after its shaper exists.
++#[test]
++fn test_font_shapes_after_it_moved() {
++    let moved = Box::new(font_with_shaper());
++    let fresh = make_font(dejavu_sans_path());
++
++    let baselines = |font: &Font| {
++        font.baseline().map(|baseline| {
++            (
++                baseline.ideographic_baseline,
++                baseline.alphabetic_baseline,
++                baseline.hanging_baseline,
++            )
++        })
++    };
++    assert_eq!(baselines(&moved), baselines(&fresh));
++    // Not shaped before the move, so this is not served from the shaped text cache.
++    assert_eq!(advances(&moved, "AVATAR"), advances(&fresh, "AVATAR"));
++    assert!(!advances(&moved, "AVATAR").is_empty());
++}
+-- 
+2.53.0
+

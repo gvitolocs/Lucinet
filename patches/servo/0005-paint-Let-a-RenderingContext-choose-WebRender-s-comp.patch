@@ -1,0 +1,69 @@
+From e1e0838e8c96304ec7e48c46bb2a922781e2decd Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 16:18:13 +0000
+Subject: [PATCH] paint: Let a RenderingContext choose WebRender's compositor
+
+A software context can hand WebRender SwCompositor, which moves finished tiles instead of drawing them with GL. Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Cargo.toml                                   | 2 +-
+ components/paint/painter.rs                  | 1 +
+ components/shared/paint/Cargo.toml           | 1 +
+ components/shared/paint/rendering_context.rs | 5 +++++
+ 4 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 5e9bc940a..464408abe 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -285,7 +285,7 @@ warp = "0.4.2"
+ web_atoms = "0.3.0"
+ webdriver = "0.54.0"
+ webpki-roots = "1.0"
+-webrender = { version = "0.70.1", features = ["serde"] }
++webrender = { version = "0.70.1", features = ["serde", "sw_compositor"] }
+ webrender_api = "0.70"
+ wgpu-core = "30"
+ wgpu-types = "30"
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 12f4a0baf..33b8c823a 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -267,6 +267,7 @@ impl Painter {
+                 scene_builder_hooks: Some(Box::new(BoostWebRenderThread)),
+                 shared_font_namespace: Some(painter_id.into()),
+                 clear_caches_with_quads: !software,
++                compositor_config: rendering_context.compositor_config().unwrap_or_default(),
+                 ..Default::default()
+             },
+             None,
+diff --git a/components/shared/paint/Cargo.toml b/components/shared/paint/Cargo.toml
+index d35114b04..e91cbbbc7 100644
+--- a/components/shared/paint/Cargo.toml
++++ b/components/shared/paint/Cargo.toml
+@@ -45,6 +45,7 @@ stylo = { workspace = true }
+ stylo_traits = { workspace = true }
+ surfman = { workspace = true, features = ["sm-x11"] }
+ tracing = { workspace = true, optional = true }
++webrender = { workspace = true }
+ webrender_api = { workspace = true }
+ 
+ [lints]
+diff --git a/components/shared/paint/rendering_context.rs b/components/shared/paint/rendering_context.rs
+index ef7265929..51ab5f38b 100644
+--- a/components/shared/paint/rendering_context.rs
++++ b/components/shared/paint/rendering_context.rs
+@@ -32,6 +32,11 @@ use webrender_api::units::{DeviceIntRect, DevicePixel};
+ /// management, and destruction of the rendering context and its associated
+ /// resources.
+ pub trait RenderingContext {
++    /// LucinaNet: how WebRender should composite for this context, if not by drawing tiles with GL. A
++    /// software GL context gives `SwCompositor` here, which moves finished tiles instead of drawing them.
++    fn compositor_config(&self) -> Option<webrender::CompositorConfig> {
++        None
++    }
+     /// Prepare this [`RenderingContext`] to be rendered upon by Servo. For instance,
+     /// by binding a framebuffer to the current OpenGL context.
+     fn prepare_for_rendering(&self) {}
+-- 
+2.53.0
+

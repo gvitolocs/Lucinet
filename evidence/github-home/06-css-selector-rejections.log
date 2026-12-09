@@ -1,0 +1,27 @@
+# CSS the parser rejects on the signed-out home, from the bare quiet-8000 render log.
+# 482 rejected rules total. Counts below are occurrences across the sheet set.
+:has(                235
+@container           83
+::-webkit-           79
+::-moz-selection     5
+
+# Distinct shapes, first of each kind:
+Invalid rule: 'body:has(.header-logged-out.open){'
+Invalid rule: '.cm-s-github-light .CodeMirror-line>span>span::-moz-selection{'
+Invalid rule: '.cm-s-github-light .CodeMirror-line>span::-moz-selection{'
+Invalid rule: '.CodeMirror-line>span>span::-moz-selection{'
+Invalid rule: '.CodeMirror-line>span::-moz-selection{'
+Invalid rule: '.CodeMirror-line::-moz-selection{'
+Invalid rule: '.codespaces-policy-form details>summary::-webkit-details-marker{'
+Invalid rule: '@container banner (width<=500px)'
+Invalid rule: '@container banner (width>=500px)'
+Invalid rule: '@container blankslate (width<=34rem)'
+Invalid rule: '@container controlbox (width<=500px)'
+Invalid rule: '@container homepage-signup (width>=28.5rem)'
+
+# Nothing here gates the activity feed. The only feed-adjacent rejection is the customer
+# logo strip, not the DataMarquee/Cell/RepositoryPanel content:
+Invalid rule: '.Primer_Brand__LogoSuite-module__LogoSuite__logobar-marquee____s6pK:has(:focus-visible) .Primer_Brand__LogoSuite-module__LogoSuite__logobar-marqueeGroup___bUhyS{'
+
+# Same on the repo page (control):
+262

@@ -47,7 +47,7 @@ pub fn available() -> bool {
 /// Whether planes may be handed over: BGRA only for `LUCINANET_MEDIA_YUV=0`, and planes everywhere else (unset, `1`,
 /// anything that is not `0`) on every platform.
 ///
-/// Planes were off by default for flaw a tracked flaw — a scaled video came out as vertical colour bars, one source row
+/// Planes were off by default for flaw fl-ca10a8e8 — a scaled video came out as vertical colour bars, one source row
 /// repeated over every output row, because the media planes' uv rect was handed to WebRender's software rasterizer
 /// unflipped. The engine commit 40c0ff93c fixed that; `0` stays as the way to force BGRA frames when debugging.
 fn yuv_enabled(env: Option<&str>) -> bool {
@@ -105,6 +105,9 @@ struct Registry {
     planes: HashMap<u64, (u64, usize)>,
     /// By the id the paint thread locked them under: how many of its locks are open, and the pictures they were given.
     pinned: HashMap<u64, (usize, Vec<Arc<Planes>>)>,
+    /// Ids of surfaces whose player has gone, waiting for the paint thread's last lock of them: their textures go with the
+    /// pictures ([`take_retired`]), so a player that comes and goes leaves nothing behind.
+    retired: Vec<u64>,
 }
 
 fn registry() -> &'static Mutex<Registry> {
@@ -137,6 +140,21 @@ pub fn unpin(id: u64) {
             r.pinned.remove(&id);
         }
     }
+}
+
+/// How many of the paint thread's locks of `id` are open. A lock that found no picture frees the id's textures only when it is
+/// the last one out, since an open lock's texture may still be drawn with.
+pub fn open_locks(id: u64) -> usize {
+    registry().lock().unwrap_or_else(|e| e.into_inner()).pinned.get(&id).map_or(0, |(open, _)| *open)
+}
+
+/// The ids of the surfaces whose players have gone and whose last lock the paint thread has let go of: the textures it made
+/// under them may go with them. An id still locked stays for a later call.
+pub fn take_retired() -> Vec<u64> {
+    let mut r = registry().lock().unwrap_or_else(|e| e.into_inner());
+    let (ready, held) = std::mem::take(&mut r.retired).into_iter().partition::<Vec<u64>, _>(|id| !r.pinned.contains_key(id));
+    r.retired = held;
+    ready
 }
 
 /// A player's three ids, and the buffers its pictures are copied into.
@@ -238,9 +256,11 @@ impl Drop for Surface {
         r.current.remove(&self.ids[0]);
         for id in self.ids {
             r.planes.remove(&id);
+            r.retired.push(id);
         }
         // Pinned pictures stay with their pins until the paint thread lets go; a lock after this finds nothing and gets the
-        // handler's empty texture.
+        // handler's empty texture. An id leaves `retired` only with the last of those locks, so its textures go once
+        // nothing is drawn with them ([`take_retired`]).
     }
 }
 
@@ -304,6 +324,29 @@ mod tests {
         unpin(y);
         assert_eq!((Arc::strong_count(&one), Arc::strong_count(&two)), (1, 1));
         assert!(!registry().lock().unwrap().pinned.contains_key(&y));
+    }
+
+    #[test]
+    fn a_dropped_surface_retires_its_ids_and_an_open_lock_holds_one_back() {
+        // Built by hand: `Surface::new` wants the allocator, which only the embedder installs.
+        let (y, u, v) = (u64::MAX - 303, u64::MAX - 302, u64::MAX - 301);
+        {
+            let mut r = registry().lock().unwrap();
+            for (i, id) in [y, u, v].into_iter().enumerate() {
+                r.planes.insert(id, (y, i));
+            }
+            r.current.insert(y, picture(1));
+        }
+        assert!(pin(u).is_some(), "a lock of the U plane, as the tile path takes one");
+        drop(Surface { ids: [y, u, v], pool: Vec::new() });
+        let ready = take_retired();
+        assert!(ready.contains(&y) && ready.contains(&v), "{ready:?}");
+        // The locked id waits: its texture is still what a lock was given to draw with.
+        assert!(!ready.contains(&u), "{ready:?}");
+        unpin(u);
+        assert!(take_retired().contains(&u));
+        // Retired once, not again.
+        assert!(!take_retired().contains(&u));
     }
 
     #[test]

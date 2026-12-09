@@ -9,19 +9,18 @@ edition = "2024"
 publish = false
 license = "MPL-2.0"
 
+[features]
+# The test and measurement doors of lucinanet-ui (`--render` and the rest, docs/harness-doors.md). Off in every device build.
+harness = ["lucinanet-ui/harness"]
+
 [dependencies]
 anyrender = "0.14.0"
 anyrender_vello_cpu = "0.18.0"
-blitz-dom = { path = "../third_party/blitz/packages/blitz-dom", default-features = false, features = ["svg", "woff", "floats", "accessibility"] }
-
-blitz-html = { path = "../third_party/blitz/packages/blitz-html", default-features = false }
-
-blitz-net = { path = "../third_party/blitz/packages/blitz-net", features = ["http2", "cookies"] }
-
-blitz-paint = { path = "../third_party/blitz/packages/blitz-paint", default-features = false }
-
-blitz-traits = { path = "../third_party/blitz/packages/blitz-traits", default-features = false }
-
+blitz-dom = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-dom", default-features = false, features = ["svg", "woff", "floats", "accessibility"] }
+blitz-html = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-html", default-features = false }
+blitz-net = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-net", features = ["http2", "cookies"] }
+blitz-paint = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-paint", default-features = false }
+blitz-traits = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-traits", default-features = false }
 image = { version = "0.25.6", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 keyboard-types = "0.8"
 linebender_resource_handle = "0.1"

@@ -1,7 +1,7 @@
-# LucinaNet Linux x86_64 desktop build base.
+# LucinaNet Linux x86_64 desktop build base (LN-C068).
 # Debian 12 = glibc 2.36, so the binary needs nothing newer than GLIBC_2.36 and starts on Ubuntu 22.04+, Debian 12+, Fedora 38+.
-# Only the toolchain and build deps live in the image; the release job mounts the source and the cargo directories when it runs the container.
-# Toolchain version follows rust-toolchain.toml.
+# Only the toolchain and build deps live in the image; the source, cargo registry and fork repos are bound at run time
+# (see tools/release/build-linux-desktop.sh). Toolchain version follows rust-toolchain.toml.
 FROM debian:12
 ARG RUST_TOOLCHAIN=1.99.1
 # rustup-init is pinned by version and checked against a recorded sha256. The hash is the content of

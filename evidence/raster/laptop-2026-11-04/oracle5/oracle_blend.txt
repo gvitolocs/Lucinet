@@ -1,0 +1,12 @@
+
+running 6 tests
+test muldiv255_exhaustive ... ok
+test pack_pixels_every_overload ... ok
+test blend_pixels_r8_every_key ... ok
+test source_over_exhaustive ... ok
+test commits_and_solid_spans ... ok
+test blend_pixels_rgba8_every_key ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.00s
+
+rc=0

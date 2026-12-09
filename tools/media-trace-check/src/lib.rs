@@ -7,10 +7,10 @@
 //! which properties today's trace is too thin to judge.
 //!
 //! Every shape matched here is the shape the crate actually prints (`crates/lucinanet-media/src/{mixer,mse_play,player}.rs`,
-//! read on the `mse-audio-stall` worktree on 2026-11-18, and the logs under `<work-dir>/lucinanet/` they wrote):
+//! read on the `mse-audio-stall` worktree on 2026-11-18, and the logs under `~/scratch/lucinanet/` they wrote):
 //!
 //! - `media elem event=… paused=… ended=… seeking=… potentially_playing=… player_playing=… cmd=…` — the element's own view, to
-//!   be emitted by the fork. The format is fixed here so the fork has something to aim at; no log taken before trace-format has one,
+//!   be emitted by the fork. The format is fixed here so the fork has something to aim at; no log taken before LN-C062 has one,
 //!   and on those the four `MEDIA-ELEM-*` properties are reported as *not observed*.
 //! - `show pts=… now=Some(µs)|None sound=Some(µs)|None` (player.rs) — the clock, once per picture shown.
 //! - `starving queued=… eof=… now=…`, `played VP9 seconds=…`, `clock source: …`, `screen hold on|off`.
@@ -24,7 +24,7 @@
 //! - `mixer stream N playing A -> B held=… [queued=…] from file:line`, `mixer stream N set_playing(true) …, latch H released
 //!   from file:line`, and the 2 s heartbeat `mixer stream N: taken=… heard=… held=… queued=… playing=… | device written=…
 //!   played=…` (mixer.rs). `held` is the latch: the frame the position stands at while the stream is paused, and `Some` beside
-//!   `playing=true` is case F4.
+//!   `playing=true` is NAV-05 face F4.
 //! - `player play|pause|resume|suspend|mute|seek … on THREAD mirror(paused=…,can_resume=…)` (player.rs) — the command as the
 //!   page reached the backend.
 //! - The lines that begin a player or a document: `opened: yes|no` (`player.rs:750`, in the player thread's `fn run`, the
@@ -33,10 +33,10 @@
 //!   (`mse_play.rs:203`, `:211`, inside `MseSound::open`), `first frame after N ms` (`player.rs:1034`, the first picture out
 //!   of the player that just opened) and the engine's `phase <mono> load started`
 //!   (`crates/lucinanet-servo/src/engine.rs:312` — no `lucinanet-media:` mark, so it is matched on the raw line, after any
-//!   `[t+ …]` stamp). clock-contract's state is per player and resets at every one of them, and element-contract-1 stops looking for
+//!   `[t+ …]` stamp). MEDIA-CLK's state is per player and resets at every one of them, and MEDIA-ELEM-01 stops looking for
 //!   the player's answer there: a navigation leaves the old element's clock standing at its last value and the new player
 //!   starts at 0, which is two clocks and not a step backwards, and the old element's `potentially_playing` is a belief about
-//!   a player that no longer exists — consent-navigation. Resetting at anything else is how a rule stops meaning what it says, so
+//!   a player that no longer exists — CRASH-10. Resetting at anything else is how a rule stops meaning what it says, so
 //!   `MSE sound stopped:` (a decoder giving up mid-run, same player) and the other `phase` names reset nothing:
 //!   `load complete` and `first frame painted` report the document that just ended rather than the one starting, and a load
 //!   that is aborted prints neither, so a rule keyed on them would come back as a false positive exactly when the page is
@@ -49,15 +49,15 @@ use std::fmt::Write as _;
 /// What every trace line carries, after the `[t+ …]` prefix and after any `log` envelope.
 const MARK: &str = "lucinanet-media: ";
 
-/// Every property this tool knows, in the order trace-format gives them.
+/// Every property this tool knows, in the order LN-C062 gives them.
 pub const IDS: [&str; 8] = [
-    "element-contract-1",
-    "element-contract-2",
-    "element-contract-3",
-    "element-contract-4",
+    "MEDIA-ELEM-01",
+    "MEDIA-ELEM-02",
+    "MEDIA-ELEM-03",
+    "MEDIA-ELEM-04",
     "MEDIA-STR",
     "MEDIA-STR-RING",
-    "clock-contract",
+    "MEDIA-CLK",
     "MEDIA-CUR",
 ];
 
@@ -514,12 +514,12 @@ fn flag(s: &str, key: &str) -> bool {
 
 // --------------------------------------------------------------------------------------------- properties
 
-/// element-contract-1: what the element believes about the player has to be what the player next reports. It answers with the next
+/// MEDIA-ELEM-01: what the element believes about the player has to be what the player next reports. It answers with the next
 /// element line's `player_playing`, or with the effect of the next `player …` command on the player's mirror — and only up to
 /// the point where a new player or document begins, because past that line the reports are not about the player the element
 /// was talking to at all.
 fn elem_state(log: &[Line]) -> Check {
-    const ID: &str = "element-contract-1";
+    const ID: &str = "MEDIA-ELEM-01";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Elem(_)))) {
         return (ID, Vec::new(), Some(no_elem()));
     }
@@ -551,7 +551,7 @@ fn elem_state(log: &[Line]) -> Check {
 
 /// The next line that says what the player itself is doing, after index `i` — or nothing, once a line begins a new player or a
 /// new document. The belief at `i` is about the player that existed then, so the reports past that boundary answer a different
-/// element and cannot say the old one was wrong: consent-navigation was a consent navigation mid-run, where the last
+/// element and cannot say the old one was wrong: CRASH-10 was a consent navigation mid-run, where the last
 /// `potentially_playing=1` of the old document was answered by the new one's first `player_playing=0`. It is the same boundary
 /// `clock` forgets the old player's time at, for the same reason.
 fn next_player_report(log: &[Line], i: usize) -> Option<(usize, Option<f64>, bool)> {
@@ -569,11 +569,11 @@ fn next_player_report(log: &[Line], i: usize) -> Option<(usize, Option<f64>, boo
         })
 }
 
-/// element-contract-2: a `play()` the element sends while the player is already playing is a command the player does not need, and
+/// MEDIA-ELEM-02: a `play()` the element sends while the player is already playing is a command the player does not need, and
 /// it is the path that lets `update_media_state` pause a player it just found playing. The element that finds the player
 /// playing has to stay quiet: `cmd=none`.
 fn elem_play_command(log: &[Line]) -> Check {
-    const ID: &str = "element-contract-2";
+    const ID: &str = "MEDIA-ELEM-02";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Elem(_)))) {
         return (ID, Vec::new(), Some(no_elem()));
     }
@@ -596,10 +596,10 @@ fn elem_play_command(log: &[Line]) -> Check {
     (ID, hits, None)
 }
 
-/// element-contract-3: `cmd=pause` belongs to an element that is paused, ended or seeking. Anywhere else the pause came from
+/// MEDIA-ELEM-03: `cmd=pause` belongs to an element that is paused, ended or seeking. Anywhere else the pause came from
 /// something other than the element's own state — and the element, seeing nothing of it, will not call `play()` to undo it.
 fn elem_pause_justified(log: &[Line]) -> Check {
-    const ID: &str = "element-contract-3";
+    const ID: &str = "MEDIA-ELEM-03";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Elem(_)))) {
         return (ID, Vec::new(), Some(no_elem()));
     }
@@ -642,10 +642,10 @@ fn no_elem() -> String {
     "the log has no `media elem` line: the element's own view of its state is not traced yet".into()
 }
 
-/// element-contract-4: `event=play` with data to play has to be followed, within the window, by a line that says the player plays.
+/// MEDIA-ELEM-04: `event=play` with data to play has to be followed, within the window, by a line that says the player plays.
 /// Silence there is the YouTube freeze: the page called `play()`, the element had 30 s buffered, and nothing reached the mixer.
 fn elem_play_reaches_player(log: &[Line], cfg: &Config) -> Check {
-    const ID: &str = "element-contract-4";
+    const ID: &str = "MEDIA-ELEM-04";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Elem(_)))) {
         return (ID, Vec::new(), Some(no_elem()));
     }
@@ -702,7 +702,7 @@ fn player_playing(l: &Line) -> bool {
 
 /// MEDIA-STR: the mixer's latch. `held` is the frame the position stands at while a stream is paused, and while it is set
 /// `position_us` answers that frame for ever — so a resume has to take it down (mixer.rs `set_playing`) and a stream that
-/// plays with it set is case F4.
+/// plays with it set is NAV-05 face F4.
 fn latch(log: &[Line]) -> Check {
     const ID: &str = "MEDIA-STR";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Mixer(_)))) {
@@ -833,10 +833,10 @@ fn ring_fields(l: &Line) -> Option<(i64, i64, i64)> {
     Some((pushed, out, queued))
 }
 
-/// clock-contract: the clock the page reads. It does not run backwards outside a seek, and it does not stand still beyond the
+/// MEDIA-CLK: the clock the page reads. It does not run backwards outside a seek, and it does not stand still beyond the
 /// window while the player plays with audio buffered.
 fn clock(log: &[Line], cfg: &Config) -> Check {
-    const ID: &str = "clock-contract";
+    const ID: &str = "MEDIA-CLK";
     if !log.iter().any(|l| matches!(l.event, Some(Event::Show { .. }))) {
         return (
             ID,
@@ -975,7 +975,7 @@ fn clock_stall(log: &[Line], cfg: &Config) -> Option<Violation> {
             why.push(format!("{queued} samples still queued"));
         }
         return Some(Violation {
-            id: "clock-contract",
+            id: "MEDIA-CLK",
             line: l.n,
             t: Some(t),
             reason: format!(
@@ -991,7 +991,7 @@ fn clock_stall(log: &[Line], cfg: &Config) -> Option<Violation> {
 }
 
 /// MEDIA-CUR: the producer waits for the frame after its cursor while its own line says the track holds frames beyond it.
-/// That is frozen-play face P1: a reader parked on ids that name nothing.
+/// That is NAV-05 face P1: a reader parked on ids that name nothing.
 fn cursor(log: &[Line]) -> Check {
     const ID: &str = "MEDIA-CUR";
     let waits: Vec<&Line> =
@@ -1172,7 +1172,7 @@ mod unit {
         let v = &r.violations[0];
         assert_eq!(
             (v.id, v.line),
-            ("clock-contract", 2),
+            ("MEDIA-CLK", 2),
             "two values and no boundary is a clock that went backwards: {:?}",
             r.violations
         );
@@ -1180,7 +1180,7 @@ mod unit {
     }
 
     /// What the element believed is about the player it was talking to: past a line that begins a new player or a new document
-    /// there is nothing to answer it — and the same two lines without that boundary is still the report consent-navigation wanted.
+    /// there is nothing to answer it — and the same two lines without that boundary is still the report CRASH-10 wanted.
     #[test]
     fn the_element_state_resets_at_a_new_player_and_still_bites_without_the_marker() {
         let navigation = "lucinanet-media: media elem event=play-redundant paused=0 ended=0 seeking=0 potentially_playing=1 player_playing=1 cmd=none\n\
@@ -1196,7 +1196,7 @@ mod unit {
                                                   lucinanet-media: media elem event=play paused=0 ended=0 seeking=0 potentially_playing=0 player_playing=0 cmd=play\n";
         let r = check(same_pair_without_a_boundary, &Config::default());
         let v = &r.violations[0];
-        assert_eq!((v.id, v.line), ("element-contract-1", 1), "{:?}", r.violations);
+        assert_eq!((v.id, v.line), ("MEDIA-ELEM-01", 1), "{:?}", r.violations);
         assert!(
             v.reason.contains("line 2"),
             "the report has to name the line that answers it: {}",

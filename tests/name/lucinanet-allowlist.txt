@@ -1,0 +1,73 @@
+# tests/name/lucinanet-allowlist.txt — strings that say "LucinaNet" and are not the browser's
+# name read by a person.
+#
+# One "<ERE> :: reason" per line, the same form and the same rules as servo-allowlist.txt: a
+# pattern is tried against the string's content, and only a pattern that spells [|] -
+# "<path>[|]<content>" - is tried against the path too. Every entry needs a reason. See
+# tests/name/README.md.
+#
+# The owner's word for the browser is Lucinet, and for the engine LucinaEngine, so no sentence a
+# person reads keeps the old name: CO-R273 renamed every one of them (the window title, about:home,
+# about:errors and the digest, the AX refusals, the panic message, the plists, the logos, the home
+# screen's title). What is left here is a name that is not a sentence: a command a person types, a
+# folder that holds their cookies, a key in someone else's namespace, a line a tool parses, and the
+# test expectations that read the old wording back.
+#
+# The three rules below are anchored at the START of the string and lowercase. That is what keeps
+# them narrow: a label names the browser capitalised, so no new "LucinaNet says ..." string can
+# hide behind them, and the capitalised form stays banned everywhere in the tree.
+
+# --- the executable's own name, in the class of a log target ---
+# PLAY-CRASH.md's log is full of these lines: `lucinanet: load Complete in 1102 ms`. The binary is
+# still /usr/bin/lucinanet (renaming it is the packaging change, not this one), so a line that
+# starts with the command is the command, not the product's name. CO-R250 allowed "servo built" on
+# the same ground (tests/name/servo-allowlist.txt).
+^lucinanet: :: the prefix of a console or session-log line, e.g. "lucinanet: vpn: {why}"
+^lucinanet[ ] :: --help's usage lines and the version line ("lucinanet 0.1.0"): what a person types, spelled as the shell sees it
+^lucinanet$ :: a bare token, never a label: argv[0] in a test's argv, the app name lucina-app and the AX reply carry as a field, and the profile folder as one path component (crates/lucinanet-servo/src/engine.rs:2402)
+
+# --- bundle identifiers: keys in Apple's namespace, not text ---
+# The task says these stay. Renaming a bundle id strands the installed app's own preferences,
+# its sign-in state and its update identity, and iOS matches the id to the provisioning profile.
+^io\.github\.gvitolocs\.lucinanet$ :: the macOS CFBundleIdentifier (packaging/macos/Info.plist.in's @BUNDLE_ID@, tools/release/package-macos.sh's default)
+^com\.lucina\.lucinanet(\.uitests)?$ :: the iOS bundle ids (ios/LucinaNet/project.yml:34,67)
+
+# --- the folders that hold a person's state: renaming one loses it ---
+# Renaming these needs a tested migration, which is a separate change (CO-R273 says so explicitly).
+# Until it exists, the folder names below are on the owner's disk and are what the code must open.
+^crates/lucinanet-servo/src/engine\.rs[|]Library/Application Support/LucinaNet$ :: the macOS profile folder, joined onto $HOME
+^crates/lucinanet-ui/src/lib\.rs[|]/Users/nez/Library/Application Support/LucinaNet$ :: the same folder, spelled out in the profile-directory test
+^crates/lucinanet-ui/src/lib\.rs[|]/home/nez/\.local/share/lucinanet$ :: the Linux profile folder ($XDG_DATA_HOME/lucinanet) in the same test
+^crates/lucinanet-errlog/src/tests\.rs[|]/home/nez/\.local/share/lucinanet(/errors\.jsonl)?$ :: the Linux profile folder, and its error log, in the errlog page tests' paths
+^crates/lucinanet-ui/src/session\.rs[|]Library/Logs/LucinaNet$ :: LOGS_SUBPATH: the session-log folder, named by the same decision as the profile folder
+^crates/lucinanet-ui/src/session\.rs[|]/Users/nez/Library/Logs/LucinaNet$ :: the same folder, spelled out in its test
+
+# --- where a build is installed: paths, and paths a test only pretends to read ---
+# These are install trees, not the app's name: `/opt/lucinanet` is the Linux prefix, and
+# `/Apps/LucinaNet.app` is the LucinaOS one - the tree the fonts module is handed on that system,
+# where /Apps is the install root. Renaming the Mac bundle to Lucinet.app (CO-R273 round 2, in
+# tools/release/package-macos.sh) moves neither: a macOS bundle lives under /Applications, and these
+# strings are how the engines find their fonts where they are actually read. Changing one is how the
+# app starts showing boxes instead of glyphs.
+^crates/lucinanet-ui/src/fonts\.rs[|]/Apps/LucinaNet\.app/Contents/(Resources/fonts|MacOS/lucinanet-servo)$ :: the LucinaOS install tree's font directory and engine binary, as the tests hand them in: not the Mac bundle, which package-macos.sh now names Lucinet.app
+^crates/lucinanet-ui/src/fonts\.rs[|]/opt/lucinanet(/bin/lucinanet-servo|/share/lucinanet/fonts)?$ :: the Linux install prefix and its font directory
+^crates/lucinanet-ui/src/fonts\.rs[|]share/lucinanet/fonts$ :: that prefix's font directory, relative to the prefix
+^crates/lucinanet-errlog/src/tests\.rs[|]/home/nez/Projects/LucinaNet/[^|]*$ :: a checkout path in a file-name fixture
+^crates/lucinanet-servo/src/errlog_glue\.rs[|][^|]*/home/nez/Projects/LucinaNet/[^|]*$ :: a checkout path inside a panic string, in the test of shorten_paths
+^manifest\.app[|]/usr/bin/lucinanet$ :: the exec path of the home-screen entry: the binary's file name (the entry's title, which Juno draws, says Lucinet)
+
+# --- one machine field per line, named where it lives ---
+^crates/lucinanet-ui/src/platform\.rs[|][^|]*LucinaNet/0\.1$ :: the User-Agent's product token. CO-R250 left the UA alone (tests/name/README.md:60) because sites choose what to serve from it; whether the token renames is CO's call, recorded here rather than decided in passing
+^crates/lucinanet-ui/src/frametimeline\.rs[|]# lucinanet frame log v1[^|]*$ :: the header line of the frame-log file, which scripts/scroll-bench.sh and the tables tool parse
+^crates/lucinanet-ui/src/lib\.rs[|]refs/heads/lucinanet$ :: a branch name in the pin check's test data
+^crates/lucinanet-historydb/src/tests\.rs[|]https://[^|]*$ :: a query string a history test invents: URL data, not text the app writes
+^crates/lucinanet-ios/src/tests\.rs[|](ddg lucinanet|https://duckduckgo\.com/html/\?q=ddg\+lucinanet)$ :: a search typed into the omnibox test and the URL it makes of it
+^crates/lucinanet-ui/src/browser\.rs[|]example\.com/wiki/lucinanet/the/quick/brown/fox/jumps/over$ :: a long URL used as tab-label truncation data
+
+# --- oracles: an existing test asserts the wording CO-R273 renamed ---
+# Round 2: CO sanctioned the five expectations below and they were moved to the new wording, so
+# their pins went with them. What is left here is the data a test hands in and the one negative
+# assertion, which names a phrase no string of this tree holds in either spelling.
+^crates/lucinanet-errlog/src/tests\.rs[|]This file is in your LucinaNet profile directory$ :: a negative assertion about a phrase that is in no string of this tree at all
+^crates/lucinanet-servo/src/visits\.rs[|]LucinaNet$ :: the start page's title as the visits test invents it: data the test hands in, and the assertion only checks it is not a visit
+^crates/lucinanet-ui/src/browser\.rs[|]LucinaNet$ :: the page title a tab-label test invents, and the assertion that reads it back

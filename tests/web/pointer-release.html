@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pointer-release</title>
+<!--
+  LN-C149 (B8): the page for a release that happens outside the page area. Open it in a real window with the
+  engine's console on - `LUCINANET_CONSOLE=1 "$LUCINANET_BIN" --desktop "file://$PWD/tests/web/pointer-release.html"`,
+  the same binary `tests/web/scroll-busy.sh` runs - press the slider's thumb, drag, and let go somewhere that is not
+  the page: up in the address row, on a download panel row drawn over the bottom of the page, or off the window's edge
+  with the button still held. Every pointer and mouse event the page is handed is written to the console
+  (`console Log: POINTER pointerup buttons=0 ...` on stderr), and the readout under the slider counts the presses it has
+  seen without their releases: it reads HELD 1 while the thumb is dragged and must read HELD 0 again the moment the
+  button is let go. Where the release is not forwarded the readout stays at HELD 1 and the next press on the track
+  moves the thumb by itself or not at all - the dead slider - which is what this page is there to show. Nothing is
+  fetched, and no script has to be run to use it.
+-->
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; background: #fff; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  #track { width: 420px; }
+  #read { margin-top: 12px; font-family: monospace; white-space: pre; }
+  .held { color: #b00020; font-weight: bold; }
+  .free { color: #0a7d32; }
+  p { max-width: 46em; }
+</style>
+<body>
+<h1>press the thumb, let go outside the page</h1>
+<p>The readout is the page's own count of the presses it was handed without their releases. A release the window keeps
+to itself leaves the engine holding the button, and the page has no way to say so - only the events it was handed,
+which is what the console lines are for.</p>
+<input id="track" type="range" min="0" max="100" value="30">
+<div id="read"></div>
+<script>
+(function () {
+  var read = document.getElementById("read");
+  var track = document.getElementById("track");
+  var down = 0, up = 0, last = "none";
+  var types = ["pointerdown", "pointerup", "pointercancel", "mousedown", "mouseup"];
+  function show() {
+    var held = down - up;
+    var words = held > 0 ? "  (the button is still held)"
+      : held < 0 ? "  (a release with no press the page had)"
+      : "  (the button is let go)";
+    read.textContent =
+      "HELD " + held + words + "\n" +
+      "last event: " + last + "\n" +
+      "slider value: " + track.value;
+    read.className = held === 0 ? "free" : "held";
+  }
+  // The names are what the bug turns on: a pointerdown with no pointerup after it is a button never released.
+  function log(event) {
+    if (event.type === "pointerdown") down++;
+    if (event.type === "pointerup" || event.type === "pointercancel") up++;
+    last = event.type + " buttons=" + event.buttons +
+      " client=" + Math.round(event.clientX) + "," + Math.round(event.clientY) +
+      " pointerId=" + event.pointerId;
+    console.log("POINTER " + last);
+    show();
+  }
+  for (var i = 0; i < types.length; i++) addEventListener(types[i], log, true);
+  track.addEventListener("input", function () {
+    console.log("VALUE " + track.value);
+    show();
+  });
+  show();
+})();
+</script>
+</body>
+</html>

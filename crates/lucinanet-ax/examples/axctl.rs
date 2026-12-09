@@ -1,4 +1,4 @@
-//! LucinaNet's accessibility socket by hand, with the requests `lucina-devd` sends (`lucina-ax`'s protocol), for the build host,
+//! LucinaNet's accessibility socket by hand, with the requests `lucina-devd` sends (`lucina-ax`'s protocol), for nezopt,
 //! where there is no `/run/lucina` and so no `lucina-ax` command target:
 //!
 //! ```text
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 fn ask(socket: &str, request: Value) -> Value {
     lucinanet_ax::lucina_ax::proto::request(Path::new(socket), &request, Duration::from_secs(10))
-        .expect("LucinaNet's accessibility socket answers")
+        .expect("Lucinet's accessibility socket answers")
 }
 
 fn find(reply: &Value, role: &str, name: &str) -> Option<String> {

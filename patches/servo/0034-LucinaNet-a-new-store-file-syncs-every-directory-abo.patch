@@ -1,0 +1,69 @@
+From 62359b7be3b73faafa7779ce835c23251b81c460 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 21:41:37 +0000
+Subject: [PATCH 34/34] LucinaNet: a new store file syncs every directory above
+ it, not only the ones it made
+
+Servo and LucinaNet make some of them a moment before (the profile, clientstorage/, webstorage/<origin>/) without a sync. Only on creation, so the cost is a few fsyncs once per file.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/lib.rs | 32 ++++++++++++++------------------
+ 1 file changed, 14 insertions(+), 18 deletions(-)
+
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+index f65de3813..e3348d48d 100644
+--- a/components/profile_store/lib.rs
++++ b/components/profile_store/lib.rs
+@@ -187,34 +187,30 @@ fn durable(txn: &mut WriteTransaction) {
+ impl Store {
+     /// Opens the file at `path`, or creates it and its directories.
+     ///
+-    /// A new file's name, and each directory made for it, is made durable by syncing its parent
+-    /// directory: POSIX promises a new name only then. Linux's ext4 happens to commit the name with
++    /// A new file's name, and the names of the directories above it, are made durable by syncing
++    /// each directory up to the root: POSIX promises a new name only then. Linux's ext4 happens to commit the name with
+     /// the file's own fsync; Juno's ext4 does not, and on QEMU power cuts every store created on
+     /// `/data` came back missing (LucinaOS `qemu-juno-disk.sh`, part `store`, 2026-11-04).
+     pub fn open(path: &Path) -> Result<Store, StoreError> {
+-        let mut made = Vec::new();
+         if let Some(parent) = path.parent() {
+-            let mut missing = parent;
+-            while !missing.as_os_str().is_empty() && !missing.exists() {
+-                made.push(missing.to_owned());
+-                match missing.parent() {
+-                    Some(up) => missing = up,
+-                    None => break,
+-                }
+-            }
+             std::fs::create_dir_all(parent)?;
+         }
+         let existed = path.exists();
+         let db = Database::builder().set_cache_size(CACHE_BYTES).create(path)?;
+         if !existed {
+-            // Deepest first: the file's name in its directory, then each new directory's name in its parent.
+-            if let Some(parent) = path.parent() {
+-                sync_dir(parent)?;
+-            }
+-            for dir in &made {
+-                if let Some(up) = dir.parent() {
+-                    sync_dir(up)?;
++            // Every directory up to the root, deepest first: some were made just now, others by Servo or LucinaNet
++            // a moment before (clientstorage/, webstorage/<origin>/, the profile itself), none of them synced.
++            // Only the file's own directory must succeed; one higher up that cannot be opened is skipped.
++            let mut dir = path.parent();
++            let mut first = true;
++            while let Some(d) = dir {
++                match sync_dir(d) {
++                    Ok(()) => {},
++                    Err(error) if first => return Err(error),
++                    Err(_) => {},
+                 }
++                first = false;
++                dir = d.parent();
+             }
+         }
+         Ok(Store {
+-- 
+2.53.0
+

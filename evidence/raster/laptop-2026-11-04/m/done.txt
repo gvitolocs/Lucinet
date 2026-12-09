@@ -1,0 +1,17 @@
+23:18:09 start pokoin-rust8-1
+23:18:23 end pokoin-rust8-1 rc=0
+23:18:23 start pokoin-rust1-1
+23:18:34 end pokoin-rust1-1 rc=0
+23:18:34 start pokoin-swgl-1
+23:18:45 end pokoin-swgl-1 rc=0
+23:18:45 start wiki-rust8-1
+23:18:56 end wiki-rust8-1 rc=0
+23:18:56 start wiki-rust1-1
+23:19:08 end wiki-rust1-1 rc=0
+23:19:08 start wiki-swgl-1
+23:19:21 end wiki-swgl-1 rc=0
+23:19:21 start pokoin-rust8-2
+23:19:32 end pokoin-rust8-2 rc=0
+23:19:32 start pokoin-swgl-2
+23:19:42 end pokoin-swgl-2 rc=0
+all-done

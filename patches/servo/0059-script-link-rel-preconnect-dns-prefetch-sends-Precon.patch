@@ -1,0 +1,127 @@
+From 16a7ca773246c375f67372e4241d5ce7e638c1e9 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 11 Nov 2026 14:12:55 +0000
+Subject: [PATCH 59/59] script: <link rel=preconnect|dns-prefetch> sends
+ Preconnect / DnsPrefetch to the network thread
+
+LucinaNet 0059. http and https only, when the link is inserted or its href or rel changes; preconnect covers the name lookup.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ Cargo.lock                                    |  6 +++
+ .../html/document_metadata/htmllinkelement.rs | 40 ++++++++++++++++++-
+ 2 files changed, 45 insertions(+), 1 deletion(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 850b7b7fd..439920d02 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -5094,6 +5094,10 @@ dependencies = [
+ name = "lucina-ftcompat"
+ version = "0.1.0"
+ 
++[[package]]
++name = "lucinanet-net-policy"
++version = "0.1.0"
++
+ [[package]]
+ name = "mach2"
+ version = "0.7.0"
+@@ -9166,6 +9170,7 @@ dependencies = [
+  "itertools 0.15.0",
+  "libc",
+  "log",
++ "lucinanet-net-policy",
+  "malloc_size_of_derive",
+  "mime",
+  "mime_guess",
+@@ -9438,6 +9443,7 @@ dependencies = [
+  "mime_guess",
+  "mozangle",
+  "mozjs",
++ "mozjs_sys",
+  "nom-rfc8288",
+  "num-traits",
+  "num_cpus",
+diff --git a/components/script/dom/html/document_metadata/htmllinkelement.rs b/components/script/dom/html/document_metadata/htmllinkelement.rs
+index aefab4d60..8717c8787 100644
+--- a/components/script/dom/html/document_metadata/htmllinkelement.rs
++++ b/components/script/dom/html/document_metadata/htmllinkelement.rs
+@@ -18,7 +18,8 @@ use net_traits::image_cache::{
+ };
+ use net_traits::request::{Destination, Initiator, ParserMetadata, RequestBuilder, RequestId};
+ use net_traits::{
+-    FetchMetadata, FetchResponseMsg, NetworkError, ReferrerPolicy, ResourceFetchTiming,
++    CoreResourceMsg, FetchMetadata, FetchResponseMsg, NetworkError, ReferrerPolicy,
++    ResourceFetchTiming,
+ };
+ use pixels::PixelFormat;
+ use script_bindings::cell::DomRefCell;
+@@ -311,6 +312,13 @@ impl VirtualMethods for HTMLLinkElement {
+                 if self.relations.get().contains(LinkRelations::MODULE_PRELOAD) {
+                     self.fetch_and_process_modulepreload(cx);
+                 }
++
++                if let Some(href) = self
++                    .upcast::<Element>()
++                    .get_attribute_string_value(&local_name!("href"))
++                {
++                    self.handle_connection_hint(&href);
++                }
+             },
+             local_name!("href") => {
+                 // https://html.spec.whatwg.org/multipage/#attr-link-href
+@@ -339,6 +347,8 @@ impl VirtualMethods for HTMLLinkElement {
+                     self.fetch_and_process_prefetch_link(&attr.value());
+                 }
+ 
++                self.handle_connection_hint(&attr.value());
++
+                 // https://html.spec.whatwg.org/multipage/#link-type-preload
+                 // When the href attribute of the link element of an external resource link
+                 // that is already browsing-context connected is changed.
+@@ -494,6 +504,8 @@ impl VirtualMethods for HTMLLinkElement {
+                     self.fetch_and_process_prefetch_link(&href);
+                 }
+ 
++                self.handle_connection_hint(&href);
++
+                 // https://html.spec.whatwg.org/multipage/#link-type-modulepreload
+                 if relations.contains(LinkRelations::MODULE_PRELOAD) {
+                     let link = DomRoot::from_ref(self);
+@@ -772,6 +784,32 @@ impl HTMLLinkElement {
+         }
+     }
+ 
++    /// LucinaNet: `rel=preconnect` and `rel=dns-prefetch`, which the HTML standard leaves to the user agent:
++    /// <https://html.spec.whatwg.org/multipage/#link-type-preconnect>. The network thread opens the connection
++    /// (name, TCP, TLS) or resolves the host now, so the first request of the page finds it ready.
++    fn handle_connection_hint(&self, href: &str) {
++        let relations = self.relations.get();
++        let preconnect = relations.contains(LinkRelations::PRECONNECT);
++        let dns_prefetch = relations.contains(LinkRelations::DNS_PREFETCH);
++        if href.is_empty() || !(preconnect || dns_prefetch) {
++            return;
++        }
++        let Ok(url) = self.Href().parse::<ServoUrl>() else {
++            return;
++        };
++        if !matches!(url.scheme(), "http" | "https") {
++            return;
++        }
++        let thread = self.owner_global().core_resource_thread();
++        // Preconnect covers the name lookup too.
++        let message = if preconnect {
++            CoreResourceMsg::Preconnect(url)
++        } else {
++            CoreResourceMsg::DnsPrefetch(url)
++        };
++        let _ = thread.send(message);
++    }
++
+     fn handle_favicon_url(&self, href: &str) {
+         // If el's href attribute's value is the empty string, then return.
+         if href.is_empty() {
+-- 
+2.53.0
+

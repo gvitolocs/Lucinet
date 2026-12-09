@@ -35,7 +35,7 @@ player::Presenter ◀── pace (Video app) ◀── Clock (audio master, Veru
 
 ## The original, and what was kept
 
-Porting guidelines (our porting guidelines): the GStreamer backend is the behavioural original for the player's
+Porting guidelines (SecretaryIOS `docs/porting-guidelines.md`): the GStreamer backend is the behavioural original for the player's
 contract with Servo; the Video app (`lucina-app-video`) is the original for playing on Juno.
 
 | Piece | Decision | Notes |
@@ -50,9 +50,9 @@ contract with Servo; the Video app (`lucina-app-video`) is the original for play
 | Decoders: rav1d (BSD-2-Clause), rusty_h264-decoder 0.17.0 (BSD-2-Clause), filmcraft-vp9 0.9.0 (MIT OR Apache-2.0) | **adopt** | As the Video app, each checked frame by frame against FFmpeg in LucinaOS (`docs/research/juno-media.md`) |
 | mp4parse (Mozilla) | **reject** for now | `lucina_video::mp4` already reads plain and fragmented MP4 with Juno's limits; a second MP4 parser would be two to keep right |
 | GStreamer itself | **reject** | C, does not fit the static musl build |
-| `opus1` 0.3.0 (BSD-3-Clause, pure Rust, libopus 1.6 port) | **adopt** | Measured against libopus (FFmpeg) on the build host: CELT music 103-110 dB SNR, 530-2280x real time; its README says bit-exact with libopus on 64-bit ARM, which the laptop test checks. Being wired into `lucina_audio_decode` for files and MSE packets |
+| `opus1` 0.3.0 (BSD-3-Clause, pure Rust, libopus 1.6 port) | **adopt** | Measured against libopus (FFmpeg) on nezopt: CELT music 103-110 dB SNR, 530-2280x real time; its README says bit-exact with libopus on 64-bit ARM, which the laptop test checks. Being wired into `lucina_audio_decode` for files and MSE packets |
 | `opus-pure` 0.2.2 (BSD-3) | reference | As accurate (110-113 dB), 25% slower; has an Ogg reader |
-| `opus-decoder` 0.1.1 (MIT/Apache, no `unsafe`) | **reject** | Right, but 1.7x real time on the build host's desktop CPU: too slow for the laptop |
+| `opus-decoder` 0.1.1 (MIT/Apache, no `unsafe`) | **reject** | Right, but 1.7x real time on nezopt's desktop CPU: too slow for the laptop |
 | `rusty-opus` 1.0.2 (BSD-3) | **reject** | 69-83 dB on CELT, worse than the others |
 | GStreamer's `servosrc`/`qtdemux` for MSE | reference | MSE is not in upstream Servo at all; the spec is the original (below) |
 
@@ -147,31 +147,31 @@ playback position).
   WebRender reads them. Without the handler (tests, other embedders) the BGRA path is unchanged; `LUCINANET_MEDIA_TRACE`
   says once which way the planes went; and `LUCINANET_MEDIA_YUV=0` keeps a page off this path, on BGRA.
   Adopt: Gecko's software WebRender does video this way (`RenderCompositorSWGL::LockCompositeSurface`).
-- **Planar frames were off by default for a while (flaw `a tracked flaw`, now fixed).** A video that WebRender scales came out
+- **Planar frames were off by default for a while (flaw `fl-ca10a8e8`, now fixed).** A video that WebRender scales came out
   as vertical colour bars: one source row repeated over every output row. Measured on the owner's Mac (YouTube's player) and
-  here on the build host x86_64 (a 640x360 frame in a 960x270 box, paused at 1.0 s: 480 of the picture's 480 columns constant down
-  their height, with the Rust rasterizer and with C++ swgl alike, `<work-dir>/lucinanet/copy-planes`, 2026-11-13); the same
+  here on nezopt x86_64 (a 640x360 frame in a 960x270 box, paused at 1.0 s: 480 of the picture's 480 columns constant down
+  their height, with the Rust rasterizer and with C++ swgl alike, `~/scratch/lucinanet/copy-planes`, 2026-11-13); the same
   page with BGRA frames, `frames.rs`, was correct (0 of 480), and so was the 1:1 compositor-surface picture. `surfaces.rs`
   therefore started BGRA on every platform in the meantime. The cause was not swgl's sampling but the uv rect of the media
   planes, handed to it unflipped; the engine pinned here (LucinaNet-servo `engine-next` `40c0ff93c`) hands it flipped, and
-  `tests/media/scaled-planes.sh` passes with the planes on the build host x86_64 and on the owner's Mac. Planes are the default
+  `tests/media/scaled-planes.sh` passes with the planes on nezopt x86_64 and on the owner's Mac. Planes are the default
   again; `LUCINANET_MEDIA_YUV=0` stays as the way to force BGRA frames when debugging.
   `LUCINANET_MEDIA_COPY_PLANES=1` (with the planes) was the experiment that ruled the handover out: `wrap` copies each plane
   into our own buffer, rows exactly `w` apart, kept alive past `unlock`/`unpin` by a registry keyed `(id, plane)`. Measured on
   x86 2026-11-13: byte-identical with and without it, and the same bars either way — the pointer, its pitch and its lifetime
   were out, which the uv fix later confirmed.
-- **Caps (`mime::Caps`).** YouTube asks `isTypeSupported` for every format it is offered and takes
+- **Caps (`mime::Caps`, written by Mistral Vibe).** YouTube asks `isTypeSupported` for every format it is offered and takes
   the best that says yes, so formats above Juno's smooth limits are refused: by codec level (RFC 6381 `avc1.PPCCLL`,
   `vp09.PP.LL`, `av01.P.LLT`) and by `width`/`height`/`framerate` parameters. Defaults with Venus: H.264 to level 4.1, VP9 to
   4.0, 1920x1088, 30 fps, no AV1 (Venus has none; rav1d on the CPU); without Venus: 3.1, 720p. `LUCINANET_MEDIA_CAPS`
   (`avc1=42,fps=60,av01=8`) overrides them for measuring. To be set from the laptop A/B.
 - **`getVideoPlaybackQuality()` (0057)**: frames shown and dropped from the presenter, so YouTube's player sees drops and
   steps down by itself.
-- **On x86 (the build host, lucinanet's run, watch page with consent):** YouTube took VP9 + Opus (AV1 before the caps), played
+- **On x86 (nezopt, lucinanet's run, watch page with consent):** YouTube took VP9 + Opus (AV1 before the caps), played
   1.64 to 28.8 s with 60 s buffered, 866 frames, 0 dropped at 854x480. Its SABR session (80 appends) replays in
   `real_session`: 1800 frames, 0 dropped, no append errors.
 - **Opus through MSE:** `vp9_and_opus_webm_as_youtube_play_frame_exact` (WebM split at clusters as YouTube appends) and
-  `opus_only_webm_plays_to_the_end`.
+  `opus_only_webm_plays_to_the_end` (test by Mistral Vibe; fixtures and a dump-file collision fix mine).
 - Each paint also copies the whole window for the UI (`engine.rs` `copy_frame`) and the UI draws it: the laptop A/B
   (`tests/media/laptop/ab-laptop.sh`) logs paint and copy times with the dropped frames to see whether that is the next limit.
 
@@ -183,6 +183,21 @@ playback position).
   clock that only starts with that picture.
 - A stand-in sound device that counts wall time from its first write runs ahead after a gap; a device stops counting when it
   has nothing to play, and so does `mixer::Nowhere`.
+- **`no suitable format reader found` was an MSE attach, not a file we could not read** (LOG-ISSUES #34, the Mac's "media probe
+  fails"). `player::open` probes the byte source, and `mse_attach` closes that source on purpose, so on every `<video>` of an
+  MSE page the read woke with `the player closed`; `lucina_video::demux` called that a container it cannot read, and symphonia
+  calls a stream that stops under its probe `probe reached EOF` and then `no suitable format reader found` — three log lines
+  about a format, from a player that was playing. `probe_abandoned` says when the source is no longer the media's origin, and
+  `open` stops there instead of asking either reader about a closed stream. "cannot read: the player closed" could only come
+  from `mse_attach` (`stop` and `Drop` set the player's closed flag first, which the old guard already caught), so that line in
+  a log is a page using a MediaSource and nothing else. It is in the recorded logs that way: `tools/media-trace-check/tests/
+  fixtures/yt-rec0-navigation.log:2-4` (YouTube, 2026-11-19) runs
+  `no pictures: cannot read: the player closed` / `no sound: not a format this plays: … no suitable format reader found` /
+  `opened: no`, and the lines after it are that same element playing — `buffers=2`, `mse_play.rs:418`, sound resumed. Nothing was
+  wrong with the format; nothing was probed but a source that had just been taken away.
+- No reader for MPEG-TS, and none for an HLS playlist: `video/mp2t` and `application/vnd.apple.mpegurl` are what a `<video src>`
+  pointing straight at HLS gives, and neither `lucina_video::demux::open` (LucinaOS) nor symphonia 0.6.1 reads them. That is by
+  design here — `canPlayType` answers `No` for both, so a page uses MSE/hls.js instead, which this backend does play.
 
 ## On the laptop (2026-11-05, LucinaNet main 37a8f4de5d + `--features media`, Juno probe build)
 

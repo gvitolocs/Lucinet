@@ -1,0 +1,3 @@
+# What `xcodegen generate` writes from project.yml. The project is generated, so it is not committed.
+/LucinaNet.xcodeproj/
+xcuserdata/

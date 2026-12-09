@@ -1,0 +1,29 @@
+lucinanet: rasterizer rust
+lucinanet: error log in memory only, session 1794604378 (no profile directory)
+lucinanet: HTTP disk cache in memory only (no profile directory)
+lucinanet: engine up in 29 ms, rss 39508 KiB
+lucinanet: history depth 3 over 1 tabs (was None)
+ghhome check installed
+[2026-11-13T21:12:59Z ERROR script::dom::html::embedded_content::htmlmediaelement] Player error: "lucinanet-media: H.265 video is not playable on this laptop without the server converting it"
+ghhome VERDICT page=home ok=0 upgraded=1 heroOp=0 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=215 panelBox=184x83 mainBox=1366x7230 rootKids=3 els=2084 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7230 els=2084 bodyBox=1366x8264
+ghhome WHY upgraded=1 heroPresent=1 heroOpaque=0 feedPresent=1 feedPainted=1 cellsPainted=1 mainTall=1
+ghhome VERDICT page=home ok=0 upgraded=1 heroOp=0 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=215 panelBox=184x83 mainBox=1366x7209 rootKids=3 els=2221 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7209 els=2221 bodyBox=1366x8243
+ghhome WHY upgraded=1 heroPresent=1 heroOpaque=0 feedPresent=1 feedPainted=1 cellsPainted=1 mainTall=1
+ghhome VERDICT page=home ok=0 upgraded=1 heroOp=0 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=215 panelBox=184x83 mainBox=1366x7209 rootKids=3 els=2221 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7209 els=2221 bodyBox=1366x8243
+ghhome WHY upgraded=1 heroPresent=1 heroOpaque=0 feedPresent=1 feedPainted=1 cellsPainted=1 mainTall=1
+ghhome VERDICT page=home ok=0 upgraded=1 heroOp=0 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=215 panelBox=184x83 mainBox=1366x7209 rootKids=3 els=2221 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7209 els=2221 bodyBox=1366x8243
+ghhome WHY upgraded=1 heroPresent=1 heroOpaque=0 feedPresent=1 feedPainted=1 cellsPainted=1 mainTall=1
+[2026-11-13T21:13:11Z ERROR script::dom::html::embedded_content::htmlmediaelement] Player error: "lucinanet-media: H.265 video is not playable on this laptop without the server converting it"
+console Error: Error at https://github.githubassets.com/assets/landing-pages-447907878c17a38b.js:426:105981 Error: Hero video failed to load (media error 4).
+ghhome VERDICT page=home ok=1 upgraded=1 heroOp=1 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=15 panelBox=184x83 mainBox=1366x7380 rootKids=3 els=2017 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7380 els=2017 bodyBox=1366x8414
+ghhome VERDICT page=home ok=1 upgraded=1 heroOp=1 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=15 panelBox=184x83 mainBox=1366x7380 rootKids=3 els=2017 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7380 els=2017 bodyBox=1366x8414
+ghhome VERDICT page=home ok=1 upgraded=1 heroOp=1 heroBox=1108x383 feedKids=1 feedBox=1366x109 cells=15 panelBox=184x83 mainBox=1366x7380 rootKids=3 els=2009 ready=complete
+ghhome CONTENT mainKids=1 mainBox=1366x7380 els=2009 bodyBox=1366x8414
+render: settled 24016 ms after load (796 frames, quiet 16000 ms, at most 24000 ms)
+render: complete true in 28235 ms, rss 432580 KiB

@@ -38,7 +38,7 @@ repository fills it today, and a directory that is not there is skipped.
 
 Juno needs no entry of its own: LucinaOS's `scripts/juno-fonts.sh`, run by its `juno-root-image.sh`, installs
 `NotoSans<Script>-Regular.ttf` for 14 scripts under `/usr/share/fonts/truetype/noto` and, with `--cjk`,
-`NotoSansCJK-Regular.ttc` under `/usr/share/fonts/noto`; a script in LucinaNet's own `scripts/` puts the same CJK
+`NotoSansCJK-Regular.ttc` under `/usr/share/fonts/noto`; LucinaNet's own `scripts/juno-tree.sh` puts the same CJK
 collection in that second directory. Both are under `/usr/share/fonts`, which the scan walks recursively.
 `$HOME/.local/share/fonts` is where a user drops a font without root, and is on the list for that reason.
 
@@ -53,7 +53,7 @@ collection in that second directory. Both are under `/usr/share/fonts`, which th
 Servo on macOS does not use these: it asks CoreText (`components/fonts/platform/macos/font_list.rs`), which already
 searches all four domains, and `LUCINANET_FONT_DIRS` is simply inert there. Blitz does need them, since it registers
 files itself and asks for no system fonts. The list is written from Apple's documentation of the CoreText search
-domains and **has not been run on a Mac**: the project lead can check it with `scripts/glyph-check.sh <binary>`,
+domains and **has not been run on a Mac**: the coordinator can check it with `scripts/glyph-check.sh <binary>`,
 which needs only a shell, python3 and the engine's own `--render`.
 
 `LUCINANET_FONT_DIRS` set by the caller is the whole list, with the system directories left out. That is deliberate:

@@ -13,8 +13,9 @@
 //! Formats above Juno's measured smooth limits are refused as well, so that YouTube's format choice stays within them: it asks
 //! `MediaSource.isTypeSupported` for every format it is offered, and this answers for each. The codec level carried in `codecs=` (RFC 6381
 //! `avc1.64002a` is level 42, `vp09.00.40.08` is level 40, `av01.0.08M.08` is seq level 8) and any `width=`/`height=`/`framerate=`
-//! parameters are checked against `Caps`. The limits are the `Caps::default_for` defaults until laptop measurements replace them;
-//! `LUCINANET_MEDIA_CAPS` overrides them for measurement runs, e.g. `LUCINANET_MEDIA_CAPS=avc1=42,fps=60`.
+//! parameters are checked against `Caps`. The limits are the `Caps::default_for` defaults until laptop measurements replace them, except on
+//! macOS, which has no measured cap and so starts from `Caps::unlimited`; `LUCINANET_MEDIA_CAPS` overrides either for measurement runs,
+//! e.g. `LUCINANET_MEDIA_CAPS=avc1=42,fps=60`.
 
 use crate::rules::caps::{self as caps_rules, Limits};
 use servo_media::SupportsMediaType;
@@ -90,8 +91,18 @@ impl Caps {
     }
 
     /// The caps in force now: the defaults, overridden by `LUCINANET_MEDIA_CAPS` if it is set (read once).
+    ///
+    /// On macOS the base is [`Caps::unlimited`] rather than `default_for`: Apple Silicon has no `/dev/lucina-venus`, so
+    /// `venus` is always false there and `default_for(false)` would cap the machine to Juno's software-only limits
+    /// (`avc_level` 31, 720p30), which makes Twitch answer Error #4000 to a 1080p60 or 4K60 H.264 stream. Its own
+    /// decoders carry no measured limit, so nothing is refused above them.
     pub fn current(venus: bool) -> Caps {
         static RAW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        #[cfg(target_os = "macos")]
+        let _ = venus;
+        #[cfg(target_os = "macos")]
+        let base = Caps::unlimited();
+        #[cfg(not(target_os = "macos"))]
         let base = Caps::default_for(venus);
         match RAW.get_or_init(|| std::env::var("LUCINANET_MEDIA_CAPS").ok()) {
             Some(s) => Caps::parse_override(s, base),
@@ -361,6 +372,20 @@ mod tests {
         assert_eq!(c("video/mp4; codecs=\"avc1.4d401f\""), Probably);
         assert_eq!(c("video/webm; codecs=\"vp09.00.31.08\""), Probably);
         assert_eq!(c("video/webm; codecs=\"vp09.00.40.08\""), No);
+    }
+
+    #[test]
+    fn macos_is_not_capped_to_the_software_decoder() {
+        // The macOS base is `unlimited`, so what Twitch offers at 1080p60 and 4K60 is accepted; Juno without Venus still refuses it.
+        let macos = Caps::unlimited();
+        let juno = Caps::default_for(false);
+        let high = "video/mp4; codecs=\"avc1.64002a, mp4a.40.2\"";
+        let smooth = "video/mp4; codecs=\"avc1.640028\"; framerate=60";
+        let ultra = "video/mp4; codecs=\"avc1.640034\"; width=3840; height=2160; framerate=60";
+        for mime in [high, smooth, ultra] {
+            assert_eq!(can_play_type_with(mime, false, &macos), Probably, "{mime}");
+            assert_eq!(can_play_type_with(mime, false, &juno), No, "{mime}");
+        }
     }
 
     #[test]

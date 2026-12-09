@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Check, on Linux, that the tree the Mac is built from can still be assembled: every package the Cargo.lock pins to LucinaOS has to be
+# locatable in the LucinaOS repository at the revision that pin names, by the [package] name its own Cargo.toml declares. This is
+# refresh-mac.sh's resolution step on its own: it reads only git objects, writes nothing, takes no lock and never opens mono-mac.
+#
+# Why it exists: refresh-mac.sh extracts each LucinaOS crate out of the LucinaOS object database at the pinned revision. When LucinaOS
+# 5bd41b051d moved c-gull, c-scape, eyra and origin from crates/<name> to third_party/eyra-stack/<name>, the extraction still asked for
+# crates/<name>, and the run died on the build host with "fatal: pathspec 'crates/c-gull' did not match any files" followed by a tar
+# complaint. The next pin that moves or renames a crate should cost a failed check here, not a failed Mac build.
+#
+# Usage: scripts/check-mac-tree [--rev <lucinanet rev>] [--assemble]
+#   default      resolve the Cargo.lock of the checkout this runs from
+#   --rev <rev>  resolve the Cargo.lock of that LucinaNet revision instead (a full hash or any name LucinaNet resolves)
+#   --assemble   also assemble the whole tree into a scratch directory under ~/scratch/lucinanet-ci and run the resolve check on it:
+#                the real thing, about half a minute and a few hundred MB more. The scratch tree is removed when it resolves and kept,
+#                with its logs, when it does not. mono-mac is never read or written (--out refuses it by name and by path).
+#
+# Run it through bq on a Linux host that has the Lucina repositories:
+#   ~/.local/bin/bq run --class short --who check-mac-tree -- scripts/check-mac-tree
+set -uo pipefail
+cd "$(dirname "$0")/.."
+REPO=$(pwd)
+CI=${LUCINANET_CI_BIN:-/home/nez/scratch/lucinanet-ci/bin}
+LIVE=$CI/refresh-mac.sh
+B=${LUCINANET_CI:-/home/nez/scratch/lucinanet-ci}
+SCRATCH=mac-tree-check
+
+rev=
+assemble=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        --rev) [ $# -ge 2 ] || { echo "check-mac-tree: --rev needs a value" >&2; exit 2; }; rev=$2; shift ;;
+        --assemble) assemble=1 ;;
+        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        *) echo "check-mac-tree: unknown argument '$1'" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# 1. the two copies of the tool must say the same thing, or what this checked is not what the refresh runs
+if [ -f "$LIVE" ]; then
+    if ! diff -q "$REPO/scripts/refresh-mac.sh" "$LIVE" >/dev/null; then
+        echo "check-mac-tree: FAIL: $LIVE and scripts/refresh-mac.sh differ. Sync them:" >&2
+        echo "    cp -p $LIVE $REPO/scripts/refresh-mac.sh    # or the other way, then commit" >&2
+        diff -u "$REPO/scripts/refresh-mac.sh" "$LIVE" | head -40
+        exit 1
+    fi
+    echo "check-mac-tree: the live and the versioned refresh-mac.sh are the same file"
+else
+    echo "check-mac-tree: note: no live copy at $LIVE; checking the versioned one only"
+fi
+
+# 1b. the Mac toolchain must carry and rewrite the LucinaNet-ipc-channel fork, so the [patch.crates-io] pin that lands later
+#     cannot break the owner's next Mac build: the converter maps it to an in-tree path and the assembler stages that path.
+for f in "$REPO/scripts/convert-manifests.pl" "$CI/convert-manifests.pl"; do
+    [ -f "$f" ] || continue
+    grep -q "LucinaNet-ipc-channel" "$f" || { echo "check-mac-tree: FAIL: $f does not map LucinaNet-ipc-channel to an in-tree path; the pin would be left dangling at Mac build time." >&2; exit 1; }
+done
+if [ -f "$CI/assemble-proto.sh" ]; then
+    grep -q "third_party/ipc-channel" "$CI/assemble-proto.sh" || { echo "check-mac-tree: FAIL: $CI/assemble-proto.sh does not stage third_party/ipc-channel; the Mac tree would not carry the fork." >&2; exit 1; }
+fi
+echo "check-mac-tree: the converter maps LucinaNet-ipc-channel and the assembler stages third_party/ipc-channel"
+
+# 2. the resolution, from the repository copy so what is tested is what is committed
+if [ -n "$rev" ]; then args=(--check-lucinaos --lucinanet-rev "$rev"); src="LucinaNet $rev"; else args=(--check-lucinaos --lock Cargo.lock); src="$REPO/Cargo.lock"; fi
+echo "check-mac-tree: locating every LucinaOS package of $src in /home/nez/Projects/Lucina/LucinaOS"
+if ! bash "$REPO/scripts/refresh-mac.sh" "${args[@]}"; then
+    echo "check-mac-tree: FAIL: refresh-mac.sh could not locate a pinned LucinaOS package; the Mac tree cannot be assembled from this lock." >&2
+    exit 2
+fi
+
+# 3. optional: the whole staging and resolve check, in a tree of its own
+if [ "$assemble" = 1 ]; then
+    if [ ! -f "$CI/assemble-proto.sh" ]; then echo "check-mac-tree: --assemble needs $CI/assemble-proto.sh" >&2; exit 2; fi
+    r=${rev:-$(git rev-parse HEAD)}
+    echo "check-mac-tree: assembling $r into $B/$SCRATCH (mono-mac untouched)"
+    if "$LIVE" --lucinanet-rev "$r" --out "$SCRATCH" > "$B/$SCRATCH.out" 2>&1; then
+        [ -f "$B/$SCRATCH/third_party/ipc-channel/Cargo.toml" ] || { echo "check-mac-tree: FAIL: the assembled tree did not carry third_party/ipc-channel; kept for inspection: $B/$SCRATCH" >&2; exit 1; }
+        grep -q "LucinaNet-ipc-channel" "$B/$SCRATCH/MANIFEST.txt" || { echo "check-mac-tree: FAIL: MANIFEST.txt did not name LucinaNet-ipc-channel; kept for inspection: $B/$SCRATCH/MANIFEST.txt" >&2; exit 1; }
+        echo "check-mac-tree: ok: $r assembles and resolves, and the tree carries third_party/ipc-channel (named in MANIFEST.txt)"
+        rm -rf "$B/$SCRATCH" "$B/$SCRATCH".*
+    else
+        rc=$?
+        echo "check-mac-tree: FAIL: assembling $r exited $rc; the tree and its logs are kept for inspection:" >&2
+        echo "    $B/$SCRATCH.out  $B/$SCRATCH.new.log  $B/$SCRATCH.convert.log" >&2
+        tail -20 "$B/$SCRATCH.out"
+        exit "$rc"
+    fi
+fi

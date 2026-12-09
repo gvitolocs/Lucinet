@@ -5,9 +5,9 @@ Chromium source, `chrome/browser/ui/accelerator_table.cc` and
 three BSD conditions and the disclaimer below are copied verbatim from Chromium's `LICENSE` at that revision.
 
 The Chromium parts are therefore BSD-3-Clause; the rest of this crate (`src/lib.rs`, `src/code.rs`,
-`src/matcher.rs`, the `FIREFOX` table, which is derived from MPL-2.0 licensed Firefox source) is MPL-2.0, the
-licence the workspace declares (`license = "MPL-2.0"` in the root `Cargo.toml`, inherited by this crate). See
-`PORTING.md` in this directory for what was taken from where.
+`src/matcher.rs`, the `FIREFOX` and `FIREFOX_MAC` tables, both derived from MPL-2.0 licensed Firefox source) is
+MPL-2.0, the licence the workspace declares (`license = "MPL-2.0"` in the root `Cargo.toml`, inherited by this
+crate). See `PORTING.md` in this directory for what was taken from where.
 
 ```
 // Copyright 2015 The Chromium Authors

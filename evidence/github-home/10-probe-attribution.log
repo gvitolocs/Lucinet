@@ -1,0 +1,24 @@
+# Longest uninterrupted script-thread task, three runs (gh-stall.js).
+ghm RESULT worstTaskMs=7931 at=9970 introOp=1 els=2009
+ghm RESULT worstTaskMs=11240 at=14391 introOp=1 els=2019
+ghm RESULT worstTaskMs=12339 at=17462 introOp=1 els=2017
+
+# Control: refuse ONLY customElements.define('react-app'), leave all 2084 SSR elements in
+# the document (gh-no-hydr.js). The 5 s/9 s/12 s/15 s timers land on time -- the stall is
+# gone -- and introOp stays 0. The stall is React's hydration task; so is the reveal.
+ghn 2 no-hydrate installed
+ghn 1669 refused define react-app
+ghn 3362 t3000 els=2084 introOp=0
+ghn 3671 load els=2084
+ghn 6002 t6000 els=2087 introOp=0
+ghn 9006 t9000 els=2087 introOp=0
+ghn 12003 t12000 els=2087 introOp=0
+ghn 15014 t15000 els=2087 introOp=0
+
+# Control: strip the hero <video> src at t=54 ms, before it can error (gh-no-video.js).
+# Reveal still late, at 10722 ms: the HEVC video is not the gate.
+ghz 54 stripped src=bassets.com/assets/hero-light-402fcc3b21efb4cd.mp4
+ghz 234 opacity .Intro__content__klpGdB -> 0 inline="opacity:0"
+ghz 9616 stripped src=bassets.com/assets/hero-light-402fcc3b21efb4cd.mp4
+ghz 10722 opacity .Intro__content__klpGdB -> 1 inline=""
+ghz 12004 final op=1

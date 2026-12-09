@@ -1,0 +1,69 @@
+From 0448e42cebd46834b3cc39502b7dc7cc24c69fc2 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 21:40:35 +0000
+Subject: [PATCH 33/34] LucinaNet: a new store file is durable only once its
+ directory is synced
+
+POSIX promises a new name only after an fsync of its directory. Linux ext4 commits it with the file own fsync, Juno ext4 does not: on 12 QEMU power cuts (LucinaOS qemu-juno-disk.sh, part store) every store created on /data was missing afterwards, its directory there but not the file, after thousands of durable commits. Store::open now syncs the parent directory after creating the file, and each new directory parent.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/lib.rs | 33 +++++++++++++++++++++++++++++++++
+ 1 file changed, 33 insertions(+)
+
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+index 6e79e121f..f65de3813 100644
+--- a/components/profile_store/lib.rs
++++ b/components/profile_store/lib.rs
+@@ -186,11 +186,37 @@ fn durable(txn: &mut WriteTransaction) {
+ 
+ impl Store {
+     /// Opens the file at `path`, or creates it and its directories.
++    ///
++    /// A new file's name, and each directory made for it, is made durable by syncing its parent
++    /// directory: POSIX promises a new name only then. Linux's ext4 happens to commit the name with
++    /// the file's own fsync; Juno's ext4 does not, and on QEMU power cuts every store created on
++    /// `/data` came back missing (LucinaOS `qemu-juno-disk.sh`, part `store`, 2026-11-04).
+     pub fn open(path: &Path) -> Result<Store, StoreError> {
++        let mut made = Vec::new();
+         if let Some(parent) = path.parent() {
++            let mut missing = parent;
++            while !missing.as_os_str().is_empty() && !missing.exists() {
++                made.push(missing.to_owned());
++                match missing.parent() {
++                    Some(up) => missing = up,
++                    None => break,
++                }
++            }
+             std::fs::create_dir_all(parent)?;
+         }
++        let existed = path.exists();
+         let db = Database::builder().set_cache_size(CACHE_BYTES).create(path)?;
++        if !existed {
++            // Deepest first: the file's name in its directory, then each new directory's name in its parent.
++            if let Some(parent) = path.parent() {
++                sync_dir(parent)?;
++            }
++            for dir in &made {
++                if let Some(up) = dir.parent() {
++                    sync_dir(up)?;
++                }
++            }
++        }
+         Ok(Store {
+             inner: Arc::new(Inner {
+                 db,
+@@ -358,3 +384,10 @@ impl Flusher {
+         }
+     }
+ }
++
++/// Makes the names in `dir` durable. An empty path is the current directory.
++fn sync_dir(dir: &Path) -> Result<(), StoreError> {
++    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
++    std::fs::File::open(dir)?.sync_all()?;
++    Ok(())
++}
+-- 
+2.53.0
+

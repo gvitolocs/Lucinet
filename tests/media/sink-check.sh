@@ -13,7 +13,7 @@
 #   (ii)  that WAV is longer than its 44-byte header, so frames really ran through the sink while the page's clock moved;
 #   (iii) the log carries no CoreAudio line at all: with the switch on, crates/lucinanet-media/src/mixer.rs returns the
 #         stand-in before its macOS block, so cpal is never asked for an output stream on a Mac.
-# Where there is no sound device (the build host, QEMU) the stand-in is what you get with the switch off too, so there the
+# Where there is no sound device (nezopt, QEMU) the stand-in is what you get with the switch off too, so there the
 # proof of the switch is (i), the unit tests in mixer.rs and that code path; (iii) still says the device path was not
 # walked. On a Mac (i) is the line that would be missing if the switch did not work, and the clip would be audible.
 #
@@ -21,7 +21,7 @@
 # Portable sh for the Mac's bash 3.2 and the BSD tools: no GNU-only flags, no /proc. `timeout` is GNU, and macOS names
 # it gtimeout (coreutils); with neither, the render runs uncapped and LUCINANET_RENDER_HOLD is what bounds it.
 set -u
-bin=${1:-${LUCINANET_BIN:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target-fullrust-x86/probe/lucinanet-servo}}
+bin=${1:-${LUCINANET_BIN:-$HOME/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}}
 [ $# -gt 0 ] && shift
 here=$(cd "$(dirname "$0")" && pwd)
 [ -x "$bin" ] || { echo "sink-check: FAIL no executable at $bin"; exit 2; }

@@ -1,0 +1,13 @@
+
+running 7 tests
+test scale_blit_every_format_pair ... ok
+test linear_blit_every_format ... ok
+test apply_mask ... ok
+test blit_framebuffer_through_the_gl_entry_points ... ok
+test composite_opaque_and_blended ... ok
+test empty_and_outside_rects_leave_the_destination ... ok
+test composite_yuv_every_color_space_and_depth ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.81s
+
+rc=0

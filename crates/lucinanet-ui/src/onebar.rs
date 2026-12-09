@@ -49,6 +49,13 @@ pub const TAB_FULL_MIN: f32 = 96.0;
 pub const TAB_FULL_MAX: f32 = 160.0;
 /// An inactive tab in its compact form: a favicon circle.
 pub const TAB_COMPACT: f32 = 30.0;
+/// The width of each of the row's state controls, points: the star's own square, since each of them is a glyph now rather
+/// than a word in a capsule. All six are cut out of [`Part::DragRegion`] by [`icon_slots`], the one place that says where
+/// they are, so the hit-test and the two drawers cannot land on different pixels. A control whose square the stretch has no
+/// room for is not placed at all: an empty box draws nothing and takes no press, and the room is decided here, once
+/// (LN-C014 put the first two of them on the row, LN-C018 the VPN and Fill pills among them, LN-C022 took the words off
+/// all four and LN-C169 the Chat and Adblock buttons beside them).
+pub const ICON_W: f32 = BTN;
 /// The overflow chip's width. docs/design/one-bar.md says what it shows (the folded tabs' count) and not how wide it is,
 /// so this is this module's own number: two digits in a capsule.
 pub const CHIP_W: f32 = 44.0;
@@ -133,6 +140,71 @@ impl Placed {
     pub fn overlaps(&self, o: &Placed) -> bool {
         self.w > 0.0 && o.w > 0.0 && self.x < o.right() && o.x < self.right() && self.y < o.bottom() && o.y < self.bottom()
     }
+}
+
+/// One state control's share of the drag stretch: where it starts and how wide it got. `w == 0.0` is the room running
+/// out, and an empty box draws nothing and takes no press. The height is not here: the row's buttons are of a piece, and
+/// both chromes centre the controls in the band themselves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slot {
+    pub x: f32,
+    pub w: f32,
+}
+
+/// What [`icon_slots`] placed, left to right, so that neither chrome has to remember which position is which.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowIcons {
+    /// The password Fill icon: the row carries it only while the shown page has an account stored
+    /// ([`crate::News::PasswordMatch`], `browser.rs`), and it is the first of the six to go when the room runs out.
+    pub fill: Slot,
+    pub incognito: Slot,
+    /// Lucina Chat, the bubble next to incognito (LN-C169).
+    pub chat: Slot,
+    /// Adblock, the shield with the slash through it (LN-C169).
+    pub adblock: Slot,
+    pub vpn: Slot,
+    /// History keeps the stretch's right edge and so is the star's neighbour, which is why it is the last to go.
+    pub history: Slot,
+}
+
+impl RowIcons {
+    /// The x the window's drag area stops at: where the row's controls begin. The Fill icon is the leftmost of them,
+    /// and stands at the incognito icon's own edge when there is no Fill icon to draw, so this one edge is the whole
+    /// question - which is what it was while there were only two controls and the pill was the leftmost (LN-C014).
+    pub fn left(&self) -> f32 {
+        self.fill.x
+    }
+}
+
+/// The row's state controls cut out of a stretch of the band - which is [`Part::DragRegion`], from `x` to `x + w`,
+/// in either of the two units the row is read in: device px for the browser's hit-test, points for the glass's canvas,
+/// which is why the scale is said rather than assumed. History comes off the right edge, then the VPN icon, then
+/// Adblock and the Chat bubble beside it, then the incognito one, then the Fill icon while `fill` asks for one. Each
+/// takes the whole [`ICON_W`] square or nothing at all:
+/// a glyph cut down to a narrower box would read as a clip rather than an icon, so unlike the pills these are never
+/// squeezed. What does not fit is 0 wide and stands at the edge the next one was to come off, which keeps the squares
+/// that did fit against the stretch's right edge and gives the rest of it back to the drag region - the leftmost control
+/// is the first to go, so a narrow window loses its icons and keeps its drag with no second rule to say when
+/// (LN-C014, LN-C018, LN-C022 for the squares and LN-C169 for the Chat and Adblock bubbles).
+pub fn icon_slots(x: f32, w: f32, scale: f32, fill: bool) -> RowIcons {
+    let (side, gap) = (ICON_W * scale, GAP * scale);
+    // `right` is the edge the next control's square would come off: the whole thing or nothing, and never past `x`.
+    let place = |right: f32| {
+        let right = right.max(x);
+        if right - x >= side { Slot { x: right - side, w: side } } else { Slot { x: right, w: 0.0 } }
+    };
+    // A control that gave up hands on the very edge it was given: with nothing drawn there is nothing for its gap to
+    // separate, so a chain of them collapses onto one point instead of eating a gap each from the stretch.
+    let leave = |s: Slot| if s.w > 0.0 { s.x - gap } else { s.x };
+    let history = place(x + w);
+    let vpn = place(leave(history));
+    let adblock = place(leave(vpn));
+    let chat = place(leave(adblock));
+    let incognito = place(leave(chat));
+    // With no Fill icon asked for, its slot is the empty one at the incognito icon's own edge: nothing to draw, nothing
+    // to press, and nothing that moves the other four.
+    let fill = if fill { place(leave(incognito)) } else { Slot { x: incognito.x, w: 0.0 } };
+    RowIcons { fill, incognito, chat, adblock, vpn, history }
 }
 
 /// Which branch of the fitting rule the window landed in.
@@ -1077,6 +1149,133 @@ mod tests {
         }
     }
 
+    /// LN-C014 and LN-C018: the controls cut out of the drag stretch. They are not parts, so this is the whole of their
+    /// geometry: inside the stretch, in order, never overlapping, and gone when there is no room for them. LN-C022 made
+    /// each of them the star's own square, which a stretch either has room for whole or gives up on, and LN-C169 added
+    /// the Chat bubble and the Adblock shield next to incognito under the same rule.
+    #[test]
+    fn the_row_icons_are_cut_out_of_the_stretch_they_sit_in() {
+        let slot = |x: f32, w: f32| Slot { x, w };
+        let (side, step) = (ICON_W, ICON_W + GAP);
+        for scale in [1.0f32, 2.0] {
+            // A stretch with room for the six is asked of a window that leaves room for the six: the pills these
+            // replaced wanted 238 points of it, the first four squares 130, and the two LN-C169 adds make it 198.
+            let l = BarLayout::new(&juno(1400.0, scale, 3, 1, false));
+            let drag = put(&l, Part::DragRegion);
+            let p = icon_slots(drag.x, drag.w, scale, false);
+            assert_eq!(
+                (p.incognito.w, p.chat.w, p.adblock.w, p.vpn.w, p.history.w),
+                (side * scale, side * scale, side * scale, side * scale, side * scale),
+                "a stretch with room holds them all, each at the star's own width"
+            );
+            assert_eq!(p.fill, slot(p.incognito.x, 0.0), "and a Fill icon not asked for is placed as an empty box");
+            assert!(drag.x <= p.left(), "and the controls do not reach left of the stretch");
+            for (a, b) in [
+                (p.fill, p.incognito),
+                (p.incognito, p.chat),
+                (p.chat, p.adblock),
+                (p.adblock, p.vpn),
+                (p.vpn, p.history),
+            ] {
+                // Only a control that is there keeps a gap: the Fill icon that was not asked for is the empty box
+                // standing on the incognito icon's own edge, and an empty box draws nothing to separate from.
+                let gap = if a.w > 0.0 { GAP * scale } else { 0.0 };
+                assert!(a.x + a.w + gap <= b.x, "in order, with the gap between");
+            }
+            assert!((p.history.x + p.history.w - drag.right()).abs() < 0.01, "and the last reaches the stretch's own edge");
+            // The same stretch asked for the Fill key too: the room a 1400-point window leaves is far more than the six
+            // squares and their five gaps, so all six are their own width and the row still begins inside the stretch.
+            let six = icon_slots(drag.x, drag.w, scale, true);
+            assert!(
+                six.fill.w == side * scale && six == RowIcons { fill: six.fill, ..p },
+                "a page to fill has its key, at the same square as the rest, and nothing else moves: {six:?} vs {p:?}"
+            );
+            assert!(six.left() >= drag.x, "and the six of them stay inside the stretch they were cut from");
+            // No stretch at all is no controls, and no box standing off the edge it was cut from.
+            assert_eq!(
+                icon_slots(100.0, 0.0, scale, true),
+                RowIcons {
+                    fill: slot(100.0, 0.0),
+                    incognito: slot(100.0, 0.0),
+                    chat: slot(100.0, 0.0),
+                    adblock: slot(100.0, 0.0),
+                    vpn: slot(100.0, 0.0),
+                    history: slot(100.0, 0.0),
+                },
+                "no room, no controls"
+            );
+            // What is left of the stretch goes to the controls from the right, so the leftmost gives up first, and a
+            // control that gave up takes neither a square nor its neighbour's gap with it. Every pair is (x off `100.0`,
+            // width) in reference points, each to be taken at this scale, and every row is read
+            // [fill, incognito, chat, adblock, vpn, history].
+            let row = |p: &RowIcons| [p.fill, p.incognito, p.chat, p.adblock, p.vpn, p.history];
+            for (given, fill, want) in [
+                // One square and nothing more: History keeps the stretch's edge and the rest are not there.
+                (side, false, [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side)]),
+                // Two squares' room: the VPN icon joins it and everything left of it is the control that goes.
+                (
+                    2.0 * side + GAP,
+                    false,
+                    [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side)],
+                ),
+                // Three, and the Fill icon asked for as well: four do not fit in three's room, so the Fill icon goes
+                // and the other three are exactly where they were without it.
+                (
+                    3.0 * side + 2.0 * GAP,
+                    true,
+                    [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side), (2.0 * step, side)],
+                ),
+                // Four's room: the Chat bubble takes the left end, and nothing right of it moves.
+                (
+                    4.0 * side + 3.0 * GAP,
+                    true,
+                    [(0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side), (2.0 * step, side), (3.0 * step, side)],
+                ),
+                // Five's room, Fill asked for: the hat is the leftmost control still standing, so it is the one to give
+                // up its square, and the four to its right stay exactly where they were.
+                (
+                    5.0 * side + 4.0 * GAP,
+                    true,
+                    [
+                        (0.0, 0.0),
+                        (0.0, side),
+                        (step, side),
+                        (2.0 * step, side),
+                        (3.0 * step, side),
+                        (4.0 * step, side),
+                    ],
+                ),
+                // Room for the six of them: the Fill key takes the left end, and nothing else moves.
+                (
+                    6.0 * side + 5.0 * GAP,
+                    true,
+                    [
+                        (0.0, side),
+                        (step, side),
+                        (2.0 * step, side),
+                        (3.0 * step, side),
+                        (4.0 * step, side),
+                        (5.0 * step, side),
+                    ],
+                ),
+            ] {
+                let p = icon_slots(100.0, given * scale, scale, fill);
+                for (got, (off, width)) in row(&p).iter().zip(want) {
+                    assert_eq!(*got, slot(100.0 + off * scale, width * scale), "{given} points of stretch, fill {fill}");
+                }
+                assert_eq!(
+                    p.left(),
+                    100.0 + want[0].0 * scale,
+                    "{given} points of stretch, fill {fill}: the drag area stops at the leftmost box"
+                );
+                assert!(
+                    p.left() <= p.incognito.x && p.left() >= 100.0,
+                    "which is never past the stretch it was cut from"
+                );
+            }
+        }
+    }
+
     #[test]
     fn nothing_in_a_window_with_room_is_clipped_or_moved() {
         // The safety pack that keeps parts inside the window is a no-op at sane widths: the drag region reaches the star,
@@ -1098,3 +1297,4 @@ mod tests {
         }
     }
 }
+

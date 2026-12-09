@@ -1,0 +1,1176 @@
+From 8d3310df540b666b04bc52a326d8a8cc8c6097e7 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 15:47:06 +0000
+Subject: [PATCH] Transform and opacity animations without a new display list,
+ as Chromium and Firefox
+
+A CSS animation that changes only transform, translate, rotate, scale or opacity now
+animates through WebRender property bindings. Each tick still restyles the element;
+when nothing else was damaged (no state or attribute change, every damaged element
+bound, its style unchanged but for those properties), layout sends the new matrices
+and opacities to Paint instead of a new stacking context tree and display list, and
+Paint gives them to WebRender as dynamic properties. Anything else takes the full
+path as before. A bound element keeps its reference frame and stacking context while
+a keyframe scales it to 0 or makes it transparent.
+
+Measured on nezopt, Wikipedia article with the pulsing dot of the Vector skin, idle:
+script thread 63% -> 3% of a core, scene builder 27% -> out of the top threads,
+display lists in 30 s about 1600 -> 7. Layout per tick was 8.6 ms of stacking context
+tree and display list for 0.16 ms of restyle.
+
+Also diagnostics, off unless set: LUCINANET_RENDERING_REASON (why a page keeps
+updating, which animations keep ticking), LUCINANET_LAYOUT_PHASES, the WebRender
+INVALIDATION_DBG flag, tile size (LUCINANET_WR_TILE); UserStyleSheet is exported.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/layout/compositor_animation.rs     | 131 ++++++++++++++++++
+ components/layout/context.rs                  |   4 +
+ components/layout/display_list/mod.rs         |  18 ++-
+ .../layout/display_list/stacking_context.rs   |  87 +++++++++++-
+ components/layout/layout_impl.rs              | 128 ++++++++++++++++-
+ components/layout/lib.rs                      |   1 +
+ components/layout/traversal.rs                |   7 +
+ components/paint/paint.rs                     |   5 +
+ components/paint/painter.rs                   |  63 ++++++++-
+ components/paint/pipeline_details.rs          |   7 +
+ components/paint/tracing.rs                   |   1 +
+ .../script/dom/document/animation_manager.rs  |  37 +++++
+ components/script/dom/document/document.rs    |  59 +++++---
+ components/servo/lib.rs                       |   2 +-
+ components/shared/layout/lib.rs               |   8 +-
+ components/shared/paint/display_list.rs       |   4 +
+ components/shared/paint/lib.rs                |  28 +++-
+ 17 files changed, 561 insertions(+), 29 deletions(-)
+ create mode 100644 components/layout/compositor_animation.rs
+
+diff --git a/components/layout/compositor_animation.rs b/components/layout/compositor_animation.rs
+new file mode 100644
+index 000000000..fd3f54d85
+--- /dev/null
++++ b/components/layout/compositor_animation.rs
+@@ -0,0 +1,131 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! LucinaNet: CSS animations of only `transform` and `opacity` run through WebRender property
++//! bindings, as Chromium and Firefox run them on the compositor. Each animation tick still
++//! restyles the animated element, but when nothing else changed, layout sends the new matrices
++//! and opacities to `Paint` instead of building a new stacking context tree and display list.
++//! A small pulsing dot on a long page cost a whole display list per frame before.
++
++use std::hash::{Hash, Hasher};
++use std::sync::Arc;
++
++use app_units::Au;
++use rustc_hash::{FxHashMap, FxHasher};
++use servo_arc::Arc as ServoArc;
++use style::animation::{AnimationSetKey, DocumentAnimationSet};
++use style::properties::{ComputedValues, LonghandId, OwnedPropertyDeclarationId};
++
++use crate::fragment_tree::BoxFragment;
++use crate::geom::PhysicalRect;
++
++/// Which of an element's properties are animated through bindings.
++#[derive(Clone, Copy, Debug, Default)]
++pub(crate) struct CompositorAnimated {
++    pub transform: bool,
++    pub opacity: bool,
++}
++
++/// The elements (and pseudo-elements) whose running animations change nothing but transforms
++/// and opacity, and no transition is running on them.
++pub(crate) fn compositor_animated_elements(
++    animations: &DocumentAnimationSet,
++    now: f64,
++) -> FxHashMap<AnimationSetKey, CompositorAnimated> {
++    let sets = animations.sets.read();
++    let mut animated = FxHashMap::default();
++    for (key, set) in sets.iter() {
++        if !set.has_active_animation() || set.has_active_transition() {
++            continue;
++        }
++        let Some(values) = set.get_value_map_for_active_animations(now) else {
++            continue;
++        };
++        let mut which = CompositorAnimated::default();
++        let only_compositor_properties = values.keys().all(|property| match property {
++            OwnedPropertyDeclarationId::Longhand(
++                LonghandId::Transform | LonghandId::Translate | LonghandId::Rotate | LonghandId::Scale,
++            ) => {
++                which.transform = true;
++                true
++            },
++            OwnedPropertyDeclarationId::Longhand(LonghandId::Opacity) => {
++                which.opacity = true;
++                true
++            },
++            _ => false,
++        });
++        if only_compositor_properties && (which.transform || which.opacity) {
++            animated.insert(key.clone(), which);
++        }
++    }
++    animated
++}
++
++/// A WebRender property binding id for one property of one animated element: stable across
++/// display lists, so that values sent between them keep applying.
++pub(crate) fn binding_id(key: &AnimationSetKey, opacity: bool) -> u64 {
++    let mut hasher = FxHasher::default();
++    key.hash(&mut hasher);
++    // A namespace of its own, away from those of pipelines (the caret's binding).
++    let namespace = 0x4c4e_0000u64 | opacity as u64;
++    (namespace << 32) | (hasher.finish() & 0xffff_ffff)
++}
++
++/// An element of the current display list whose transform or opacity is bound.
++pub(crate) struct AnimatedBinding {
++    pub key: AnimationSetKey,
++    pub fragment: Arc<BoxFragment>,
++    /// The containing block the fragment's reference frame was computed in.
++    pub containing_block_rect: PhysicalRect<Au>,
++    /// The style the display list was built with.
++    pub style: ServoArc<ComputedValues>,
++    pub transform: Option<u64>,
++    pub opacity: Option<u64>,
++}
++
++/// Whether `new` differs from `old` in nothing but what bindings animate. Anything else changing
++/// with an animation tick (a hover, a class) needs a new display list.
++pub(crate) fn differs_only_in_compositor_properties(
++    old: &ComputedValues,
++    new: &ComputedValues,
++) -> bool {
++    macro_rules! same {
++        ($($get:ident),*) => {
++            $((std::ptr::eq(old.$get(), new.$get()) || old.$get() == new.$get()))&&*
++        };
++    }
++    if !same!(
++        get_background,
++        get_border,
++        get_column,
++        get_counters,
++        get_font,
++        get_inherited_box,
++        get_inherited_svg,
++        get_inherited_table,
++        get_inherited_text,
++        get_inherited_ui,
++        get_list,
++        get_margin,
++        get_outline,
++        get_padding,
++        get_position,
++        get_svg,
++        get_table,
++        get_text,
++        get_ui
++    ) {
++        return false;
++    }
++    let mut old_box = old.get_box().clone();
++    let new_box = new.get_box();
++    old_box.transform = new_box.transform.clone();
++    old_box.translate = new_box.translate.clone();
++    old_box.rotate = new_box.rotate.clone();
++    old_box.scale = new_box.scale.clone();
++    let mut old_effects = old.get_effects().clone();
++    old_effects.opacity = new.get_effects().opacity;
++    old_box == *new_box && old_effects == *new.get_effects()
++}
+diff --git a/components/layout/context.rs b/components/layout/context.rs
+index 4918a59f4..c094df030 100644
+--- a/components/layout/context.rs
++++ b/components/layout/context.rs
+@@ -63,6 +63,10 @@ pub(crate) struct LayoutContext<'a> {
+ 
+     /// The device dimensions on which this layout is running, in device pixels.
+     pub device_size: Size2D<f32, DevicePixel>,
++
++    /// LucinaNet: the elements that restyle damaged, to tell whether only animations bound
++    /// to the compositor changed.
++    pub damaged_elements: Mutex<Vec<(OpaqueNode, layout_api::LayoutDamage)>>,
+ }
+ 
+ impl LayoutContext<'_> {
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index 962e7e10d..aba658da8 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -337,7 +337,14 @@ impl DisplayListBuilder<'_> {
+                         info.origin,
+                         *parent_spatial_node_id,
+                         info.transform_style,
+-                        PropertyBinding::Value(*info.transform.to_transform()),
++                        match info.animation_binding {
++                            // LucinaNet: an animated transform, updated without a new display list.
++                            Some(id) => PropertyBinding::Binding(
++                                PropertyBindingKey::new(id),
++                                *info.transform.to_transform(),
++                            ),
++                            None => PropertyBinding::Value(*info.transform.to_transform()),
++                        },
+                         info.kind,
+                     );
+                     self.wr().pop_reference_frame();
+@@ -521,6 +528,7 @@ impl DisplayListBuilder<'_> {
+                     effects.filter.0.is_empty() &&
+                     effects.backdrop_filter.0.is_empty() &&
+                     effects.opacity == 1.0 &&
++                    stacking_context.compositor_opacity_binding.is_none() &&
+                     effects.mix_blend_mode == ComputedMixBlendMode::Normal &&
+                     style.get_svg().clip_path == ComputedClipPath::None
+                 {
+@@ -535,7 +543,13 @@ impl DisplayListBuilder<'_> {
+                     .iter()
+                     .map(|filter| FilterToWebRender::to_webrender(filter, current_color))
+                     .collect();
+-                if effects.opacity != 1.0 {
++                if let Some(id) = stacking_context.compositor_opacity_binding {
++                    // LucinaNet: an animated opacity, updated without a new display list.
++                    filters.push(wr::FilterOp::Opacity(
++                        PropertyBinding::Binding(PropertyBindingKey::new(id), effects.opacity),
++                        effects.opacity,
++                    ));
++                } else if effects.opacity != 1.0 {
+                     filters.push(wr::FilterOp::Opacity(
+                         effects.opacity.into(),
+                         effects.opacity,
+diff --git a/components/layout/display_list/stacking_context.rs b/components/layout/display_list/stacking_context.rs
+index 3c1b81d0c..3244c17cb 100644
+--- a/components/layout/display_list/stacking_context.rs
++++ b/components/layout/display_list/stacking_context.rs
+@@ -18,7 +18,9 @@ use servo_base::id::ScrollTreeNodeId;
+ use servo_base::print_tree::PrintTree;
+ use servo_config::opts::{DiagnosticsLogging, DiagnosticsLoggingOption};
+ use servo_geometry::MaxRect;
++use rustc_hash::FxHashMap;
+ use style::Zero;
++use style::animation::AnimationSetKey;
+ use style::color::AbsoluteColor;
+ use style::computed_values::overflow_x::T as ComputedOverflow;
+ use style::computed_values::position::T as ComputedPosition;
+@@ -38,6 +40,7 @@ use wr::units::{LayoutPixel, LayoutSize};
+ 
+ use super::ClipId;
+ use super::clip::StackingContextTreeClipStore;
++use crate::compositor_animation::{AnimatedBinding, CompositorAnimated, binding_id};
+ use crate::display_list::conversions::ToWebRender;
+ use crate::display_list::{
+     BuilderForBoxFragment, ContainerTimingRootChain, ContainerTimingRoots, offset_radii,
+@@ -218,6 +221,15 @@ pub(crate) struct StackingContextTree {
+     /// for things like `overflow`. More clips may be created later during WebRender
+     /// display list construction, but they are never added here.
+     pub clip_store: StackingContextTreeClipStore,
++
++    /// LucinaNet: the elements whose animations run through property bindings, as decided
++    /// when this tree was built.
++    #[ignore_malloc_size_of = "small, rebuilt with the tree"]
++    pub(crate) compositor_animated: FxHashMap<AnimationSetKey, CompositorAnimated>,
++
++    /// LucinaNet: the bound elements of this tree, to update their values without a new tree.
++    #[ignore_malloc_size_of = "small, rebuilt with the tree"]
++    pub(crate) animated_bindings: Vec<AnimatedBinding>,
+ }
+ 
+ impl StackingContextTree {
+@@ -229,6 +241,7 @@ impl StackingContextTree {
+         pipeline_id: wr::PipelineId,
+         first_reflow: bool,
+         debug: &DiagnosticsLogging,
++        compositor_animated: FxHashMap<AnimationSetKey, CompositorAnimated>,
+     ) -> Self {
+         let scrollable_overflow = fragment_tree.scrollable_overflow();
+         let scroll_area = scrollable_overflow.union(&fragment_tree.initial_containing_block);
+@@ -284,6 +297,8 @@ impl StackingContextTree {
+             root_stacking_context: StackingContext::root(root_scroll_node_id),
+             paint_info,
+             clip_store: Default::default(),
++            compositor_animated,
++            animated_bindings: Vec::new(),
+         };
+ 
+         let mut root_stacking_context = StackingContext::root(root_scroll_node_id);
+@@ -316,6 +331,7 @@ impl StackingContextTree {
+         transform_style: wr::TransformStyle,
+         transform: LayoutTransform,
+         kind: wr::ReferenceFrameKind,
++        animation_binding: Option<u64>,
+     ) -> ScrollTreeNodeId {
+         self.paint_info.scroll_tree.add_scroll_tree_node(
+             Some(parent_scroll_node_id),
+@@ -325,6 +341,7 @@ impl StackingContextTree {
+                 transform_style,
+                 transform: transform.into(),
+                 kind,
++                animation_binding,
+             }),
+         )
+     }
+@@ -490,6 +507,9 @@ pub struct StackingContext {
+     /// Whether or not this [`StackingContext`] participates in a 3D rendering context.
+     /// See <https://www.w3.org/TR/css-transforms-2/#3d-rendering-contexts>
+     pub(crate) participates_in_a_3d_rendering_context: bool,
++
++    /// LucinaNet: the property binding this stacking context's opacity is animated through.
++    pub(crate) compositor_opacity_binding: Option<u64>,
+ }
+ 
+ impl StackingContext {
+@@ -506,6 +526,7 @@ impl StackingContext {
+             container_timing_roots: None,
+             reference_frame_info: None,
+             participates_in_a_3d_rendering_context: false,
++            compositor_opacity_binding: None,
+         }
+     }
+ 
+@@ -536,6 +557,7 @@ impl StackingContext {
+             reference_frame_info,
+             participates_in_a_3d_rendering_context: parent_info
+                 .participates_in_a_3d_rendering_context,
++            compositor_opacity_binding: None,
+         }
+     }
+ 
+@@ -704,10 +726,30 @@ impl BoxFragment {
+         parent_stacking_context: &mut StackingContext,
+         parent_info: &StackingContextParentInfo,
+     ) {
++        // LucinaNet: an element whose animations run through bindings gets them here, and keeps
++        // its reference frame and stacking context while a keyframe makes it invisible.
++        let compositor = self.base.tag.as_ref().and_then(|tag| {
++            let key = AnimationSetKey::new(tag.node, tag.pseudo_element_chain.primary);
++            let which = *stacking_context_tree.compositor_animated.get(&key)?;
++            Some((key, which))
++        });
+         let reference_frame_data =
+             match self.transform_reference_frame_data_if_necessary(&containing_block.rect) {
+                 Some(reference_frame_data) => reference_frame_data,
+                 None => {
++                    let opacity_binding = compositor.as_ref().and_then(|(key, which)| {
++                        which.opacity.then(|| binding_id(key, true))
++                    });
++                    if let (Some((key, _)), Some(_)) = (compositor.as_ref(), opacity_binding) {
++                        stacking_context_tree.animated_bindings.push(AnimatedBinding {
++                            key: key.clone(),
++                            fragment: self.clone(),
++                            containing_block_rect: containing_block.rect,
++                            style: self.style().clone(),
++                            transform: None,
++                            opacity: opacity_binding,
++                        });
++                    }
+                     return self.build_stacking_context_tree_maybe_creating_stacking_context(
+                         stacking_context_tree,
+                         containing_block,
+@@ -715,17 +757,38 @@ impl BoxFragment {
+                         parent_stacking_context,
+                         None, /* reference_frame_info */
+                         parent_info,
++                        opacity_binding,
+                     );
+                 },
+             };
+ 
++        let transform_binding = compositor
++            .as_ref()
++            .and_then(|(key, which)| which.transform.then(|| binding_id(key, false)));
++        let opacity_binding = compositor
++            .as_ref()
++            .and_then(|(key, which)| which.opacity.then(|| binding_id(key, true)));
++
+         // <https://drafts.csswg.org/css-transforms/#transform-function-lists>
+         // > If a transform function causes the current transformation matrix of an object
+         // > to be non-invertible, the object and its content do not get displayed.
+-        if !reference_frame_data.transform.is_invertible() {
++        // A bound transform is left to WebRender, which does not draw it either.
++        if transform_binding.is_none() && !reference_frame_data.transform.is_invertible() {
+             self.clear_stacking_context_tree_traversal_data_recursively();
+             return;
+         }
++        if let Some((key, _)) = compositor.as_ref() &&
++            (transform_binding.is_some() || opacity_binding.is_some())
++        {
++            stacking_context_tree.animated_bindings.push(AnimatedBinding {
++                key: key.clone(),
++                fragment: self.clone(),
++                containing_block_rect: containing_block.rect,
++                style: self.style().clone(),
++                transform: transform_binding,
++                opacity: opacity_binding,
++            });
++        }
+ 
+         let style = self.style();
+         let frame_origin_for_query = self
+@@ -743,6 +806,7 @@ impl BoxFragment {
+             style.used_transform_style(self.base.flags).to_webrender(),
+             reference_frame_data.transform,
+             reference_frame_data.kind,
++            transform_binding,
+         );
+ 
+         // WebRender reference frames establish a new coordinate system at their
+@@ -779,6 +843,7 @@ impl BoxFragment {
+             parent_stacking_context,
+             Some(reference_frame_info),
+             parent_info,
++            opacity_binding,
+         );
+     }
+ 
+@@ -790,10 +855,15 @@ impl BoxFragment {
+         parent_stacking_context: &mut StackingContext,
+         reference_frame_info: Option<StackingContextReferenceFrameInfo>,
+         parent_info: &StackingContextParentInfo,
++        opacity_binding: Option<u64>,
+     ) {
+         let with_style = &self.with_style();
+         let style = with_style.style();
+-        let Some(stacking_context_type) = self.stacking_context_type() else {
++        let stacking_context_type = self.stacking_context_type().or(
++            // A bound opacity needs a WebRender stacking context to apply to, also at 1.
++            opacity_binding.map(|_| StackingContextType::StackingContext),
++        );
++        let Some(stacking_context_type) = stacking_context_type else {
+             with_style.build_stacking_context_tree_for_children(
+                 stacking_context_tree,
+                 containing_block,
+@@ -859,6 +929,7 @@ impl BoxFragment {
+             reference_frame_info,
+             parent_info,
+         );
++        child_stacking_context.compositor_opacity_binding = opacity_binding;
+         with_style.build_stacking_context_tree_for_children(
+             stacking_context_tree,
+             containing_block,
+@@ -1024,6 +1095,7 @@ impl BoxFragmentWithStyle<'_> {
+             wr::ReferenceFrameKind::Perspective {
+                 scrolling_relative_to,
+             },
++            None,
+         ))
+     }
+ 
+@@ -1358,6 +1430,17 @@ impl BoxFragment {
+ 
+     /// Optionally returns the data for building a transform reference frame, without yet
+     /// building it.
++    /// LucinaNet: the transform an animation tick gives this fragment's bound reference frame.
++    pub(crate) fn animated_transform(
++        &self,
++        containing_block_rect: &PhysicalRect<Au>,
++    ) -> Option<LayoutTransform> {
++        Some(
++            self.transform_reference_frame_data_if_necessary(containing_block_rect)?
++                .transform,
++        )
++    }
++
+     fn transform_reference_frame_data_if_necessary(
+         &self,
+         containing_block_rect: &PhysicalRect<Au>,
+diff --git a/components/layout/layout_impl.rs b/components/layout/layout_impl.rs
+index f1e13bf4c..aedb3132c 100644
+--- a/components/layout/layout_impl.rs
++++ b/components/layout/layout_impl.rs
+@@ -26,7 +26,7 @@ use layout_api::{
+     ContainerTimingRecord, DangerousStyleNode, HitTestFlags, HitTestResult, IFrameSizes, Layout,
+     LayoutConfig, LayoutDamage, LayoutElement, LayoutFactory, LayoutNode, NodeRenderingType,
+     OffsetParentResponse, PhysicalSides, QueryMsg, ReflowGoal, ReflowPhasesRun, ReflowRequest,
+-    ReflowRequestAccessibility, ReflowRequestRestyle, ReflowResult, ReflowStatistics,
++    ReflowRequestAccessibility, ReflowRequestRestyle, ReflowResult, ReflowStatistics, RestyleReason,
+     ScrollContainerQueryFlags, ScrollContainerResponse, SegmentGranularity, TrustedNodeAddress,
+     with_layout_state,
+ };
+@@ -53,7 +53,7 @@ use servo_base::text::{Utf32CodeUnits, Utf32CodeUnitsOrNodeOffset};
+ use servo_config::opts::{self, DiagnosticsLogging, DiagnosticsLoggingOption};
+ use servo_config::pref;
+ use servo_url::ServoUrl;
+-use style::animation::DocumentAnimationSet;
++use style::animation::{AnimationSetKey, DocumentAnimationSet};
+ use style::context::{
+     QuirksMode, RegisteredSpeculativePainter, RegisteredSpeculativePainters, SharedStyleContext,
+ };
+@@ -86,6 +86,9 @@ use webrender_api::ExternalScrollId;
+ use webrender_api::units::{DevicePixel, LayoutVector2D};
+ 
+ use crate::accessibility::{AccessibilityContext, AccessibilityDamageMap, AccessibilityTree};
++use crate::compositor_animation::{
++    CompositorAnimated, compositor_animated_elements, differs_only_in_compositor_properties,
++};
+ use crate::context::{CachedImageOrError, ImageResolver, LayoutContext};
+ use crate::display_list::{DisplayListBuilder, HitTest, PaintTimingHandler, StackingContextTree};
+ use crate::dom::NodeExt;
+@@ -129,6 +132,9 @@ static QUIRKS_MODE_CSS: &[u8] = include_bytes!("./stylesheets/quirks-mode.css");
+ static ISO_8859_8_CSS: &[u8] = include_bytes!("./stylesheets/iso-8859-8.css");
+ 
+ /// Information needed by layout.
++/// LucinaNet: (binding id, value) of animated transforms and opacities.
++type AnimatedValues = (Vec<(u64, webrender_api::units::LayoutTransform)>, Vec<(u64, f32)>);
++
+ pub struct LayoutThread {
+     /// The ID of the pipeline that we belong to.
+     id: PipelineId,
+@@ -182,6 +188,14 @@ pub struct LayoutThread {
+     /// layout trees remain the same.
+     need_new_display_list: Cell<bool>,
+ 
++    /// LucinaNet: the elements whose animations run through property bindings, for the next
++    /// stacking context tree.
++    compositor_animated: RefCell<FxHashMap<AnimationSetKey, CompositorAnimated>>,
++
++    /// LucinaNet: values for bound transforms and opacities waiting for the next rendering update,
++    /// produced instead of a new display list.
++    pending_animated_values: RefCell<Option<AnimatedValues>>,
++
+     /// Whether or not cumulative containing blocks offsets have been set into the
+     /// [`FragmentTree`]. This typically happens during [`StackingContextTree`]
+     /// construction, but if a layout query needs these value beforehand, they are
+@@ -904,6 +918,8 @@ impl LayoutThread {
+             device_has_changed: false,
+             need_containing_block_calculation: Cell::new(false),
+             need_new_display_list: Cell::new(false),
++            compositor_animated: Default::default(),
++            pending_animated_values: Default::default(),
+             need_new_stacking_context_tree: Cell::new(false),
+             box_tree: Default::default(),
+             fragment_tree: Default::default(),
+@@ -954,6 +970,12 @@ impl LayoutThread {
+         if reflow_request.restyle.is_some() {
+             return false;
+         }
++        // Animated values are waiting to be shown.
++        if self.pending_animated_values.borrow().is_some() &&
++            matches!(reflow_request.reflow_goal, ReflowGoal::UpdateTheRendering)
++        {
++            return false;
++        }
+         // We always need to at least build a fragment tree.
+         if self.fragment_tree.borrow().is_none() {
+             return false;
+@@ -1098,6 +1120,10 @@ impl LayoutThread {
+     )]
+     fn handle_reflow(&mut self, mut reflow_request: ReflowRequest) -> Option<ReflowResult> {
+         self.maybe_print_reflow_event(&reflow_request);
++        *self.compositor_animated.borrow_mut() = compositor_animated_elements(
++            &reflow_request.animations,
++            reflow_request.animation_timeline_value,
++        );
+ 
+         if self.can_skip_reflow_request_entirely(&reflow_request) {
+             // We can skip layout, but we might need to update a scroll node.
+@@ -1137,6 +1163,8 @@ impl LayoutThread {
+                 .map(|accessibility| std::mem::take(&mut accessibility.damage)),
+         );
+ 
++        // LucinaNet: `LUCINANET_LAYOUT_PHASES` times restyle, stacking context tree and display list.
++        let phases_started = std::time::Instant::now();
+         let (mut reflow_phases_run, iframe_sizes, changed_web_fonts) = self
+             .restyle_and_build_trees(
+                 &mut reflow_request,
+@@ -1146,15 +1174,39 @@ impl LayoutThread {
+                 accessibility_damage.as_mut(),
+             );
+ 
++        let restyled = phases_started.elapsed();
+         if self.build_stacking_context_tree_for_reflow(&reflow_request) {
+             reflow_phases_run.insert(ReflowPhasesRun::BuiltStackingContextTree);
+         }
+         if self.build_display_list(&reflow_request, &image_resolver, &mut reflow_statistics) {
+             reflow_phases_run.insert(ReflowPhasesRun::BuiltDisplayList);
+         }
++        static PHASES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if *PHASES.get_or_init(|| std::env::var_os("LUCINANET_LAYOUT_PHASES").is_some()) {
++            eprintln!(
++                "layout-phases restyle+trees {:.2} ms, stacking contexts and display list {:.2} ms, ran {:?}",
++                restyled.as_secs_f64() * 1000.0,
++                (phases_started.elapsed() - restyled).as_secs_f64() * 1000.0,
++                reflow_phases_run,
++            );
++        }
+         if self.handle_update_scroll_node_request(&reflow_request) {
+             reflow_phases_run.insert(ReflowPhasesRun::UpdatedScrollNodeOffset);
+         }
++        if reflow_phases_run.contains(ReflowPhasesRun::BuiltDisplayList) {
++            // The new display list carries the current values.
++            self.pending_animated_values.borrow_mut().take();
++        } else if matches!(reflow_request.reflow_goal, ReflowGoal::UpdateTheRendering) &&
++            let Some((transforms, opacities)) = self.pending_animated_values.borrow_mut().take()
++        {
++            self.paint_api.update_animated_properties(
++                self.webview_id,
++                self.id.into(),
++                transforms,
++                opacities,
++            );
++            reflow_phases_run.insert(ReflowPhasesRun::UpdatedAnimatedProperties);
++        }
+         let mut pending_accessibility_actions = vec![];
+         if self.handle_accessibility_tree_update(
+             &root_element.as_node(),
+@@ -1285,6 +1337,17 @@ impl LayoutThread {
+         image_resolver: &Arc<ImageResolver>,
+         mut accessibility_damage: Option<&mut AccessibilityDamageMap<'dom>>,
+     ) -> (ReflowPhasesRun, IFrameSizes, WebFontSetDifference) {
++        // LucinaNet: a restyle that only animations bound to the compositor can have caused:
++        // nothing but pending restyles, none with a state or attribute change.
++        let animation_only_restyle = reflow_request.restyle.as_ref().is_some_and(|restyle| {
++            (restyle.reason - RestyleReason::PendingRestyles).is_empty() &&
++                !restyle.stylesheets_changed &&
++                restyle
++                    .pending_restyles
++                    .iter()
++                    .all(|(_, pending)| pending.snapshot.is_none())
++        });
++
+         let mut snapshot_map = SnapshotMap::new();
+         let _snapshot_setter = match reflow_request.restyle.as_mut() {
+             Some(restyle) => SnapshotSetter::new(restyle, &mut snapshot_map),
+@@ -1348,6 +1411,7 @@ impl LayoutThread {
+             allow_parallel_layout: rayon_pool.is_some(),
+             image_resolver: image_resolver.clone(),
+             painter_id: self.webview_id.into(),
++            damaged_elements: Mutex::default(),
+             parallelism_job_count_minimum: pref!(layout_parallelism_job_count_minimum) as usize,
+             parallelism_job_size_minimum: pref!(layout_parallelism_job_size_minimum) as usize,
+             device_size: reflow_request.viewport_details.device_size.cast_unit(),
+@@ -1415,6 +1479,19 @@ impl LayoutThread {
+             }
+         };
+ 
++        let damaged_elements = std::mem::take(&mut *layout_context.damaged_elements.lock());
++        if animation_only_restyle && damage_from_environment.is_empty() &&
++            let Some(values) = self.animated_values_without_new_display_list(damage, &damaged_elements)
++        {
++            *self.pending_animated_values.borrow_mut() = Some(values);
++            layout_context.style_context.stylist.rule_tree().maybe_gc();
++            return (
++                ReflowPhasesRun::empty(),
++                IFrameSizes::default(),
++                stylist_update.changed_web_fonts,
++            );
++        }
++
+         if damage.contains(LayoutDamage::RebuildStackingContextTree) {
+             self.need_new_stacking_context_tree.set(true);
+         }
+@@ -1521,6 +1598,52 @@ impl LayoutThread {
+         )
+     }
+ 
++    /// LucinaNet: if the restyle damaged nothing but bound elements, and changed nothing of theirs
++    /// but transforms and opacity, their new values; the current display list stays.
++    fn animated_values_without_new_display_list(
++        &self,
++        damage: LayoutDamage,
++        damaged_elements: &[(OpaqueNode, LayoutDamage)],
++    ) -> Option<AnimatedValues> {
++        let paint_only = LayoutDamage::Repaint |
++            LayoutDamage::RebuildStackingContextTree |
++            LayoutDamage::RecalculateOverflow;
++        if damaged_elements.is_empty() ||
++            !(damage - paint_only).is_empty() ||
++            self.need_new_stacking_context_tree.get() ||
++            self.need_new_display_list.get()
++        {
++            return None;
++        }
++        let stacking_context_tree = self.stacking_context_tree.borrow();
++        let bindings = &stacking_context_tree.as_ref()?.animated_bindings;
++        for (node, element_damage) in damaged_elements {
++            if !(*element_damage - paint_only).is_empty() ||
++                !bindings.iter().any(|binding| binding.key.node == *node)
++            {
++                return None;
++            }
++        }
++        let mut transforms = Vec::new();
++        let mut opacities = Vec::new();
++        for binding in bindings {
++            let style = binding.fragment.style();
++            if !differs_only_in_compositor_properties(&binding.style, &style) {
++                return None;
++            }
++            if let Some(id) = binding.transform {
++                let transform = binding
++                    .fragment
++                    .animated_transform(&binding.containing_block_rect)?;
++                transforms.push((id, transform));
++            }
++            if let Some(id) = binding.opacity {
++                opacities.push((id, style.get_effects().opacity));
++            }
++        }
++        Some((transforms, opacities))
++    }
++
+     fn build_stacking_context_tree_for_reflow(&self, reflow_request: &ReflowRequest) -> bool {
+         if !ReflowPhases::necessary(&reflow_request.reflow_goal)
+             .contains(ReflowPhases::StackingContextTreeConstruction)
+@@ -1557,6 +1680,7 @@ impl LayoutThread {
+             self.id.into(),
+             !self.have_ever_generated_display_list.get(),
+             &self.debug,
++            self.compositor_animated.borrow().clone(),
+         );
+ 
+         // When a new StackingContextTree is built, it contains a freshly built
+diff --git a/components/layout/lib.rs b/components/layout/lib.rs
+index cc9309efe..954c11585 100644
+--- a/components/layout/lib.rs
++++ b/components/layout/lib.rs
+@@ -9,6 +9,7 @@
+ 
+ mod accessibility;
+ mod cell;
++mod compositor_animation;
+ mod context;
+ mod display_list;
+ mod dom;
+diff --git a/components/layout/traversal.rs b/components/layout/traversal.rs
+index b9297ed1c..6e72c58e4 100644
+--- a/components/layout/traversal.rs
++++ b/components/layout/traversal.rs
+@@ -199,6 +199,13 @@ pub(crate) fn compute_damage_and_rebuild_box_tree_below_dirty_root<'dom>(
+         dangerous_style_element.unset_dirty_descendants();
+     };
+ 
++    if !element_damage.is_empty() {
++        layout_context
++            .damaged_elements
++            .lock()
++            .push((node.opaque(), element_damage));
++    }
++
+     if is_display_none {
+         node.unset_all_boxes();
+         return element_damage | damage_from_parent;
+diff --git a/components/paint/paint.rs b/components/paint/paint.rs
+index 515125600..fc36fd7b8 100644
+--- a/components/paint/paint.rs
++++ b/components/paint/paint.rs
+@@ -473,6 +473,11 @@ impl Paint {
+                     );
+                 }
+             },
++            PaintMessage::UpdateAnimatedProperties(webview_id, pipeline_id, transforms, opacities) => {
++                if let Some(mut painter) = self.maybe_painter_mut(webview_id.into()) {
++                    painter.update_animated_properties(webview_id, pipeline_id, transforms, opacities);
++                }
++            },
+             PaintMessage::ScrollViewportByDelta(webview_id, delta) => {
+                 if let Some(mut painter) = self.maybe_painter_mut(webview_id.into()) {
+                     painter.scroll_viewport_by_delta(webview_id, delta);
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index d086060e8..5e74521a6 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -246,7 +246,13 @@ impl Painter {
+                 // See: https://github.com/servo/servo/issues/31726
+                 use_optimized_shaders: true,
+                 resource_override_path: opts::get().shaders_path.clone(),
+-                debug_flags: webrender::DebugFlags::empty(),
++                // LucinaNet: `LUCINANET_WR_INVALIDATION` prints each picture cache's tiles and why
++                // they were invalidated, every frame.
++                debug_flags: if std::env::var_os("LUCINANET_WR_INVALIDATION").is_some() {
++                    webrender::DebugFlags::INVALIDATION_DBG
++                } else {
++                    webrender::DebugFlags::empty()
++                },
+                 precache_flags: if pref!(gfx_precache_shaders) {
+                     ShaderPrecacheFlags::FULL_COMPILE
+                 } else {
+@@ -268,6 +274,11 @@ impl Painter {
+                 shared_font_namespace: Some(painter_id.into()),
+                 clear_caches_with_quads: !software,
+                 compositor_config: rendering_context.compositor_config().unwrap_or_default(),
++                // LucinaNet: `LUCINANET_WR_TILE=WxH` sets the picture cache's tile size.
++                picture_tile_size: std::env::var("LUCINANET_WR_TILE").ok().and_then(|s| {
++                    let (w, h) = s.split_once('x')?;
++                    Some(webrender::api::units::DeviceIntSize::new(w.parse().ok()?, h.parse().ok()?))
++                }),
+                 ..Default::default()
+             },
+             None,
+@@ -275,6 +286,9 @@ impl Painter {
+         .expect("Unable to initialize WebRender.");
+ 
+         webrender_renderer.set_external_image_handler(external_image_handlers);
++        if std::env::var_os("LUCINANET_WR_INVALIDATION").is_some() {
++            webrender_renderer.set_debug_flags(webrender::DebugFlags::INVALIDATION_DBG);
++        }
+ 
+         let webrender_api = webrender_api_sender.create_api_by_client(painter_id.into());
+         let webrender_document = webrender_api.add_document(rendering_context.size2d().to_i32());
+@@ -675,9 +689,24 @@ impl Painter {
+                 })
+             })
+             .collect();
++        // LucinaNet: transforms and opacities of CSS animations run without a new display list.
++        let mut transforms = transforms;
++        let mut floats = Vec::new();
++        for webview_renderer in self.webview_renderers.values() {
++            webview_renderer.for_each_connected_pipeline(&mut |details| {
++                transforms.extend(details.animated_transforms.iter().map(|(key, value)| PropertyValue {
++                    key: webrender_api::PropertyBindingKey::new(*key),
++                    value: *value,
++                }));
++                floats.extend(details.animated_opacities.iter().map(|(key, value)| PropertyValue {
++                    key: webrender_api::PropertyBindingKey::new(*key),
++                    value: *value,
++                }));
++            });
++        }
+         transaction.append_dynamic_properties(DynamicProperties {
+             transforms,
+-            floats: Vec::new(),
++            floats,
+             colors,
+         });
+     }
+@@ -965,6 +994,28 @@ impl Painter {
+         self.send_transaction(txn);
+     }
+ 
++    /// LucinaNet: keep the values of transforms and opacities animated through property bindings
++    /// and give them to WebRender. Script asks for the frame that shows them.
++    pub(crate) fn update_animated_properties(
++        &mut self,
++        webview_id: WebViewId,
++        pipeline_id: WebRenderPipelineId,
++        transforms: Vec<(u64, webrender_api::units::LayoutTransform)>,
++        opacities: Vec<(u64, f32)>,
++    ) {
++        let Some(webview_renderer) = self.webview_renderers.get_mut(&webview_id) else {
++            return;
++        };
++        let Some(details) = webview_renderer.pipelines.get_mut(&pipeline_id.into()) else {
++            return;
++        };
++        details.animated_transforms = transforms;
++        details.animated_opacities = opacities;
++        let mut transaction = Transaction::new();
++        self.add_dynamic_properties_to_transaction(&mut transaction);
++        self.send_transaction(transaction);
++    }
++
+     pub(crate) fn scroll_node_by_delta(
+         &mut self,
+         webview_id: WebViewId,
+@@ -1114,6 +1165,11 @@ impl Painter {
+             display_list_info.caret_property_binding,
+             &self.web_content_animator,
+         );
++        // The new display list carries the current animated values itself.
++        let had_animated_values =
++            !details.animated_transforms.is_empty() || !details.animated_opacities.is_empty();
++        details.animated_transforms.clear();
++        details.animated_opacities.clear();
+ 
+         let mut transaction = Transaction::new();
+         let is_root_pipeline = Some(pipeline_id.into()) == webview_renderer.root_pipeline_id;
+@@ -1121,6 +1177,9 @@ impl Painter {
+             self.send_root_pipeline_display_list_in_transaction(&mut transaction);
+         }
+ 
++        if had_animated_values {
++            self.add_dynamic_properties_to_transaction(&mut transaction);
++        }
+         transaction.set_display_list(epoch, (pipeline_id, built_display_list));
+ 
+         self.update_transaction_with_all_scroll_offsets(&mut transaction);
+diff --git a/components/paint/pipeline_details.rs b/components/paint/pipeline_details.rs
+index de213d805..af022f3dc 100644
+--- a/components/paint/pipeline_details.rs
++++ b/components/paint/pipeline_details.rs
+@@ -35,6 +35,11 @@ pub(crate) struct PipelineDetails {
+     /// Whether to use less resources by stopping animations.
+     pub throttled: bool,
+ 
++    /// LucinaNet: current values of transforms and opacities animated through property bindings
++    /// (binding id, value), until the next display list of this pipeline.
++    pub animated_transforms: Vec<(u64, webrender_api::units::LayoutTransform)>,
++    pub animated_opacities: Vec<(u64, f32)>,
++
+     /// The `Paint`-side [ScrollTree]. This is used to allow finding and scrolling
+     /// nodes in `Paint` before forwarding new offsets to WebRender.
+     pub scroll_tree: ScrollTree,
+@@ -88,6 +93,8 @@ impl PipelineDetails {
+             pipeline: None,
+             parent_pipeline_id: None,
+             children: Default::default(),
++            animated_transforms: Default::default(),
++            animated_opacities: Default::default(),
+             viewport_scale: None,
+             animations_running: false,
+             animation_callbacks_running: false,
+diff --git a/components/paint/tracing.rs b/components/paint/tracing.rs
+index b8e9515dd..4f098a136 100644
+--- a/components/paint/tracing.rs
++++ b/components/paint/tracing.rs
+@@ -37,6 +37,7 @@ mod from_constellation {
+                 Self::PipelineExited(..) => target!("PipelineExited"),
+                 Self::SendInitialTransaction(..) => target!("SendInitialTransaction"),
+                 Self::ScrollNodeByDelta(..) => target!("ScrollNodeByDelta"),
++                Self::UpdateAnimatedProperties(..) => target!("UpdateAnimatedProperties"),
+                 Self::ScrollViewportByDelta(..) => target!("ScrollViewportByDelta"),
+                 Self::UpdateEpoch { .. } => target!("UpdateEpoch"),
+                 Self::SendDisplayList { .. } => target!("SendDisplayList"),
+diff --git a/components/script/dom/document/animation_manager.rs b/components/script/dom/document/animation_manager.rs
+index 86ff02994..09d3fcb51 100644
+--- a/components/script/dom/document/animation_manager.rs
++++ b/components/script/dom/document/animation_manager.rs
+@@ -227,6 +227,43 @@ impl AnimationManager {
+         // a node.
+         sets.retain(|_, state| !state.is_empty());
+         let have_running_animations = sets.values().any(|state| state.needs_animation_ticks());
++        // LucinaNet: `LUCINANET_RENDERING_REASON` also lists, once a second, what keeps animation ticks coming.
++        thread_local!(static SAID: Cell<Option<std::time::Instant>> = const { Cell::new(None) });
++        static LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if have_running_animations &&
++            *LOG.get_or_init(|| std::env::var_os("LUCINANET_RENDERING_REASON").is_some()) &&
++            SAID.with(|said| {
++                let due = said.get().is_none_or(|at| at.elapsed().as_secs() >= 1);
++                if due {
++                    said.set(Some(std::time::Instant::now()));
++                }
++                due
++            })
++        {
++            let rooted_nodes = self.rooted_animation_nodes.borrow();
++            for (key, set) in sets.iter().filter(|(_, set)| set.needs_animation_ticks()) {
++                let element = rooted_nodes.get(&NoTrace(key.node)).and_then(|node| {
++                    let element = node.downcast::<crate::dom::element::Element>()?;
++                    Some(format!(
++                        "{}.{} rendered {}",
++                        element.local_name(),
++                        element.get_string_attribute(&html5ever::local_name!("class")),
++                        node.is_being_rendered_or_delegates_rendering(key.pseudo_element),
++                    ))
++                });
++                let animations: Vec<String> = set
++                    .animations
++                    .iter()
++                    .map(|a| format!("{} {:?}", a.name, a.state))
++                    .collect();
++                let transitions: Vec<String> = set.transitions.iter().map(|t| format!("{:?}", t.state)).collect();
++                eprintln!(
++                    "animation ticks: {} {:?}: animations {animations:?} transitions {transitions:?}",
++                    element.unwrap_or_else(|| "?".into()),
++                    key.pseudo_element,
++                );
++            }
++        }
+ 
+         self.update_running_animations_presence(window, have_running_animations);
+ 
+diff --git a/components/script/dom/document/document.rs b/components/script/dom/document/document.rs
+index b0a3f874b..4ff931bf3 100644
+--- a/components/script/dom/document/document.rs
++++ b/components/script/dom/document/document.rs
+@@ -3326,43 +3326,66 @@ impl Document {
+     /// contents or pending events. This is used to decide whether or not to schedule
+     /// a call to the "update the rendering" algorithm.
+     pub(crate) fn needs_rendering_update(&self, no_gc: &NoGC) -> bool {
++        let reason = self.rendering_update_reason(no_gc);
++        // LucinaNet: `LUCINANET_RENDERING_REASON` says, once a second, why a page keeps updating.
++        thread_local!(static SAID: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
++        static LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if let Some(reason) = reason &&
++            *LOG.get_or_init(|| std::env::var_os("LUCINANET_RENDERING_REASON").is_some())
++        {
++            SAID.with(|said| {
++                if said.get().is_none_or(|at| at.elapsed().as_secs() >= 1) {
++                    said.set(Some(std::time::Instant::now()));
++                    eprintln!("rendering update: {reason}");
++                }
++            });
++        }
++        reason.is_some()
++    }
++
++    fn rendering_update_reason(&self, no_gc: &NoGC) -> Option<&'static str> {
+         if !self.is_fully_active() {
+-            return false;
++            return None;
+         }
+-        if !self.window().layout_blocked() &&
+-            (!self.restyle_reason(no_gc).is_empty() ||
+-                self.window().layout().needs_new_display_list() ||
+-                self.window().layout().needs_accessibility_update())
+-        {
+-            return true;
++        if !self.window().layout_blocked() {
++            if !self.restyle_reason(no_gc).is_empty() {
++                return Some("restyle");
++            }
++            if self.window().layout().needs_new_display_list() {
++                return Some("new display list");
++            }
++            if self.window().layout().needs_accessibility_update() {
++                return Some("accessibility");
++            }
+         }
+         if !self.rendering_update_reasons.get().is_empty() {
+-            return true;
++            return Some("rendering update reasons");
+         }
+         if self.event_handler.has_pending_input_events() {
+-            return true;
++            return Some("input events");
+         }
+         if self.has_pending_scroll_events() {
+-            return true;
++            return Some("scroll events");
+         }
+         if self.window().has_unhandled_resize_event() {
+-            return true;
++            return Some("resize");
+         }
+-        if self.has_pending_animated_image_update.get() || !self.dirty_canvases.borrow().is_empty()
+-        {
+-            return true;
++        if self.has_pending_animated_image_update.get() {
++            return Some("animated image");
++        }
++        if !self.dirty_canvases.borrow().is_empty() {
++            return Some("canvas");
+         }
+         if self.window().has_pending_media_query_evaluation() {
+-            return true;
++            return Some("media query");
+         }
+         if self
+             .selection()
+             .is_some_and(|selection| selection.visible_selection_dirty())
+         {
+-            return true;
++            return Some("selection");
+         }
+-
+-        false
++        None
+     }
+ 
+     /// <https://www.w3.org/TR/paint-timing/#mark-paint-timing>
+diff --git a/components/servo/lib.rs b/components/servo/lib.rs
+index 02a9d4cc5..8ab64e11e 100644
+--- a/components/servo/lib.rs
++++ b/components/servo/lib.rs
+@@ -64,7 +64,7 @@ mod webview_delegate;
+ // These are Servo's public exports. Everything (apart from a couple exceptions below)
+ // should be exported at the root. See <https://github.com/servo/servo/issues/18475>.
+ pub use accesskit;
+-pub use embedder_traits::user_contents::UserScript;
++pub use embedder_traits::user_contents::{UserScript, UserStyleSheet};
+ pub use embedder_traits::{submit_resource_reader, *};
+ pub use image::RgbaImage;
+ pub use keyboard_types::{
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index dbc994807..0e9eae2be 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -705,13 +705,19 @@ bitflags! {
+         /// progressing to a new animated image frame.
+         const UpdatedImageData = 1 << 5;
+         const UpdatedAccessibilityTree = 1 << 6;
++        /// Transform and opacity values animated on the compositor were sent to `Paint`, without a
++        /// new display list (LucinaNet).
++        const UpdatedAnimatedProperties = 1 << 7;
+     }
+ }
+ 
+ impl ReflowPhasesRun {
+     pub fn needs_frame(&self) -> bool {
+         self.intersects(
+-            Self::BuiltDisplayList | Self::UpdatedScrollNodeOffset | Self::UpdatedImageData,
++            Self::BuiltDisplayList |
++                Self::UpdatedScrollNodeOffset |
++                Self::UpdatedImageData |
++                Self::UpdatedAnimatedProperties,
+         )
+     }
+ }
+diff --git a/components/shared/paint/display_list.rs b/components/shared/paint/display_list.rs
+index 95b7859fc..74704f23e 100644
+--- a/components/shared/paint/display_list.rs
++++ b/components/shared/paint/display_list.rs
+@@ -218,6 +218,9 @@ pub struct ReferenceFrameNodeInfo {
+     pub transform_style: TransformStyle,
+     pub transform: FastLayoutTransform,
+     pub kind: ReferenceFrameKind,
++    /// LucinaNet: the property binding id this frame's transform is animated through, for
++    /// animations run without a new display list.
++    pub animation_binding: Option<u64>,
+ }
+ 
+ /// Data stored for nodes in the [ScrollTree] that actually scroll,
+@@ -1083,6 +1086,7 @@ impl PaintDisplayListInfo {
+                 transform_style: TransformStyle::Flat,
+                 transform: FastLayoutTransform::identity(),
+                 kind: ReferenceFrameKind::default(),
++                animation_binding: None,
+             }),
+         );
+         let root_scroll_node_id = scroll_tree.add_scroll_tree_node(
+diff --git a/components/shared/paint/lib.rs b/components/shared/paint/lib.rs
+index 7f63ee4bf..28de4899d 100644
+--- a/components/shared/paint/lib.rs
++++ b/components/shared/paint/lib.rs
+@@ -38,7 +38,7 @@ use servo_base::generic_channel::{
+     self, GenericCallback, GenericReceiver, GenericSender, GenericSharedMemory, SendError,
+ };
+ pub use webrender_api::ExternalImageSource;
+-use webrender_api::units::{DevicePixel, LayoutVector2D, TexelRect};
++use webrender_api::units::{DevicePixel, LayoutTransform, LayoutVector2D, TexelRect};
+ use webrender_api::{
+     BuiltDisplayList, BuiltDisplayListDescriptor, ExternalImage, ExternalImageData,
+     ExternalImageHandler, ExternalImageId, ExternalScrollId, FontInstanceFlags, FontInstanceKey,
+@@ -111,6 +111,14 @@ pub enum PaintMessage {
+         LayoutVector2D,
+         ExternalScrollId,
+     ),
++    /// LucinaNet: new values for transforms and opacities that animate through property bindings
++    /// (binding id, value), so that a CSS animation of only these needs no new display list.
++    UpdateAnimatedProperties(
++        WebViewId,
++        WebRenderPipelineId,
++        Vec<(u64, LayoutTransform)>,
++        Vec<(u64, f32)>,
++    ),
+     /// Scroll the WebView's viewport by the given delta. This will also do panning
+     /// in the pinch zoom viewport if possible and the remaining delta will be used
+     /// to scroll the root layer.
+@@ -279,6 +287,24 @@ impl CrossProcessPaintApi {
+         }
+     }
+ 
++    /// LucinaNet: send the current values of compositor-animated transforms and opacities.
++    pub fn update_animated_properties(
++        &self,
++        webview_id: WebViewId,
++        pipeline_id: WebRenderPipelineId,
++        transforms: Vec<(u64, LayoutTransform)>,
++        opacities: Vec<(u64, f32)>,
++    ) {
++        if let Err(error) = self.0.send(PaintMessage::UpdateAnimatedProperties(
++            webview_id,
++            pipeline_id,
++            transforms,
++            opacities,
++        )) {
++            warn!("Error updating animated properties: {error}");
++        }
++    }
++
+     /// Scroll the WebView's viewport by the given delta. This will also do panning
+     /// in the pinch zoom viewport if possible and the remaining delta will be used
+     /// to scroll the root layer.
+-- 
+2.53.0
+

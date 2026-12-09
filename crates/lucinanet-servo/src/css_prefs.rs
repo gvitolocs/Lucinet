@@ -12,9 +12,11 @@
 //!
 //! The switches turned on here are the ones whose features Stylo only has to *parse* and compute: layout either ignores
 //! them (the page looks as it did) or implements them. Features that need layout or paint support we do not have
-//! (`background-clip: text`, `anchor-positioning`, scroll-driven animations, …) stay off, because accepting the
-//! declaration then draws something worse than the fallback the page offers. `LUCINANET_CSS_PREFS` changes the set for
-//! one run: `+name` turns a switch on, `-name` off, comma separated, names as in the table below.
+//! (`anchor-positioning`, scroll-driven animations, …) stay off, because accepting the declaration then draws something
+//! worse than the fallback the page offers. `background-clip: text` is on because the engine this branch now pins
+//! (LucinaNet-servo f83946f1c5) paints `Clip::Text` where `display_list/background.rs` used to answer `unreachable!`.
+//! `LUCINANET_CSS_PREFS` changes the set for one run: `+name` turns a switch on, `-name` off, comma separated, names as
+//! in the table below.
 //!
 //! `:has()` is on, and it is the one switch on with a hole, which is why the hole is written out here rather than
 //! hidden in the table. Parsing and matching are complete; *invalidation after a mutation of an element that already
@@ -57,15 +59,14 @@ table![
     "layout.css.font-synthesis.enabled",
     "layout.css.font-size-adjust.enabled",
     "layout.css.text-emphasis.enabled",
-    "layout.css.text-underline.enabled",
     "layout.css.text-overflow.enabled",
     "layout.css.counters.enabled",
     "layout.css.dominant-baseline.enabled",
     "layout.css.forced-color-adjust.enabled",
+    "layout.css.background-clip.text.enabled",
     // On with the incomplete pass named in the module doc: matching works, invalidation of an already-styled element does not.
     "layout.css.has-selector.enabled",
     // Off by default here and not turned on: they change what is drawn or laid out, and nothing here implements them.
-    "layout.css.background-clip.text.enabled",
     "layout.css.anchor-positioning.enabled",
     "layout.css.contain.enabled",
     "layout.css.appearance.enabled",
@@ -84,11 +85,11 @@ const ON: &[&str] = &[
     "layout.css.font-synthesis.enabled",
     "layout.css.font-size-adjust.enabled",
     "layout.css.text-emphasis.enabled",
-    "layout.css.text-underline.enabled",
     "layout.css.text-overflow.enabled",
     "layout.css.counters.enabled",
     "layout.css.dominant-baseline.enabled",
     "layout.css.forced-color-adjust.enabled",
+    "layout.css.background-clip.text.enabled",
     "layout.css.has-selector.enabled",
 ];
 

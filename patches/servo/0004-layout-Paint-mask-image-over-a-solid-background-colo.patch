@@ -1,0 +1,245 @@
+From a838587b7ac887149d500751e09c2bf0b6375a81 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 15:52:59 +0000
+Subject: [PATCH] layout: Paint mask-image over a solid background colour
+
+A colour matrix filter keeps the mask's alpha and takes the box's colour. Icons on Wikipedia and other Codex sites stop being dark squares. Masks over images, gradients or children are left unpainted by the mask. Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/config/prefs.rs                   |  6 ++
+ components/layout/display_list/background.rs | 26 +++++-
+ components/layout/display_list/mod.rs        | 92 ++++++++++++++++++++
+ 3 files changed, 120 insertions(+), 4 deletions(-)
+
+diff --git a/components/config/prefs.rs b/components/config/prefs.rs
+index 012a04b59..393a7b859 100644
+--- a/components/config/prefs.rs
++++ b/components/config/prefs.rs
+@@ -56,6 +56,10 @@ pub fn set(preferences: Preferences) {
+         "layout.css.columns.enabled",
+         preferences.layout_css_columns_enabled
+     );
++    stylo_static_prefs::set_pref!(
++        "layout.css.masking.enabled",
++        preferences.layout_css_masking_enabled
++    );
+     stylo_static_prefs::set_pref!(
+         "layout.css.container-queries.enabled",
+         preferences.layout_css_container_queries_enabled
+@@ -316,6 +320,7 @@ pub struct Preferences {
+     pub layout_css_backdrop_filter_enabled: bool,
+     // feature: CSS Multicol | #22397 | Web/CSS/Guides/Multicol_layout
+     pub layout_css_columns_enabled: bool,
++    pub layout_css_masking_enabled: bool,
+     pub layout_css_container_queries_enabled: bool,
+     pub layout_css_ellipse_corners_enabled: bool,
+     // feature: Variable fonts | #38800 | Web/CSS/Guides/Fonts/Variable_fonts
+@@ -574,6 +579,7 @@ impl Preferences {
+             layout_animations_test_enabled: false,
+             layout_css_backdrop_filter_enabled: false,
+             layout_css_columns_enabled: false,
++            layout_css_masking_enabled: false,
+             layout_css_container_queries_enabled: false,
+             layout_css_ellipse_corners_enabled: false,
+             layout_css_font_variations_enabled: false,
+diff --git a/components/layout/display_list/background.rs b/components/layout/display_list/background.rs
+index 1cd6b26ae..bfe79afe6 100644
+--- a/components/layout/display_list/background.rs
++++ b/components/layout/display_list/background.rs
+@@ -45,6 +45,8 @@ pub(super) struct BackgroundPainter<'a> {
+     pub style: &'a ComputedValues,
+     pub positioning_area_override: Option<units::LayoutRect>,
+     pub painting_area_override: Option<units::LayoutRect>,
++    /// Lay out from the `mask-*` properties, which have the types and meanings of `background-*`.
++    pub mask: bool,
+ }
+ 
+ impl<'a> BackgroundPainter<'a> {
+@@ -205,7 +207,23 @@ pub(super) fn layout_layer(
+     };
+ 
+     let b = painter.style.get_background();
+-    let mut tile_size = match get_cyclic(&b.background_size.0, layer_index) {
++    let svg = painter.style.get_svg();
++    let (sizes, repeats, positions_x, positions_y) = if painter.mask {
++        (
++            &svg.mask_size.0[..],
++            &svg.mask_repeat.0[..],
++            &svg.mask_position_x.0[..],
++            &svg.mask_position_y.0[..],
++        )
++    } else {
++        (
++            &b.background_size.0[..],
++            &b.background_repeat.0[..],
++            &b.background_position_x.0[..],
++            &b.background_position_y.0[..],
++        )
++    };
++    let mut tile_size = match get_cyclic(sizes, layer_index) {
+         Size::Contain => size_contain_or_cover(ContainOrCover::Contain),
+         Size::Cover => size_contain_or_cover(ContainOrCover::Cover),
+         Size::ExplicitSize { width, height } => {
+@@ -257,11 +275,11 @@ pub(super) fn layout_layer(
+         return None;
+     }
+ 
+-    let RepeatXY(repeat_x, repeat_y) = *get_cyclic(&b.background_repeat.0, layer_index);
++    let RepeatXY(repeat_x, repeat_y) = *get_cyclic(repeats, layer_index);
+     let result_x = layout_1d(
+         &mut tile_size.width,
+         repeat_x,
+-        get_cyclic(&b.background_position_x.0, layer_index),
++        get_cyclic(positions_x, layer_index),
+         painting_area.min.x - positioning_area.min.x,
+         painting_area.size().width,
+         positioning_area.size().width,
+@@ -269,7 +287,7 @@ pub(super) fn layout_layer(
+     let result_y = layout_1d(
+         &mut tile_size.height,
+         repeat_y,
+-        get_cyclic(&b.background_position_y.0, layer_index),
++        get_cyclic(positions_y, layer_index),
+         painting_area.min.y - positioning_area.min.y,
+         painting_area.size().height,
+         positioning_area.size().height,
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index b95c6a378..962e7e10d 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -21,6 +21,7 @@ use servo_config::opts::{DiagnosticsLogging, DiagnosticsLoggingOption};
+ use servo_config::{pref, prefs};
+ use servo_url::ServoUrl;
+ use style::Zero;
++use style::values::computed::image::Image as ComputedImage;
+ use style::color::{AbsoluteColor, ColorSpace};
+ use style::computed_values::background_blend_mode::SingleComputedValue as BackgroundBlendMode;
+ use style::computed_values::border_image_outset::T as BorderImageOutset;
+@@ -1098,6 +1099,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
+             style: &source_style,
+             painting_area_override: Some(painting_area),
+             positioning_area_override: None,
++            mask: false,
+         };
+         fragment_builder.build_background_image(self, state, &painter);
+     }
+@@ -1816,6 +1818,86 @@ impl<'a> BuilderForBoxFragment<'a> {
+         );
+     }
+ 
++    /// CSS masking for what icons use it for: a solid colour seen through one mask image, the box's
++    /// `background-color` drawn in the shape of `mask-image`. The filter replaces the image's colour with
++    /// the box's and keeps its alpha. Masks over images, gradients or children are not painted.
++    fn build_masked_color(
++        &mut self,
++        builder: &mut DisplayListBuilder,
++        state: &TraversalState,
++        style: &ComputedValues,
++        color: AbsoluteColor,
++    ) {
++        let node = self.fragment.base.tag.map(|tag| tag.node);
++        let mask = &style.get_svg().mask_image.0[0];
++        // Until it loads, and if it never does, the mask shows nothing.
++        let Ok(ResolvedImage::Image { image, size, .. }) =
++            builder.image_resolver.resolve_image(node, mask)
++        else {
++            return;
++        };
++        let painter = BackgroundPainter {
++            style,
++            painting_area_override: None,
++            positioning_area_override: Some(self.border_rect),
++            mask: true,
++        };
++        let intrinsic = NaturalSizes::from_width_and_height(size.width, size.height);
++        let Some(layer) = background::layout_layer(self, &painter, builder, state, 0, intrinsic)
++        else {
++            return;
++        };
++        let scale = builder.device_pixel_ratio.get();
++        let tile = Size2D::new(layer.tile_size.width * scale, layer.tile_size.height * scale);
++        let Some(image_key) =
++            builder
++                .image_resolver
++                .image_key_from_cached_image(&image, tile.to_i32(), node)
++        else {
++            return;
++        };
++        let color = rgba(color);
++        let mut matrix = [0.0; 20];
++        matrix[15] = color.a;
++        matrix[16..19].copy_from_slice(&[color.r, color.g, color.b]);
++        let spatial_id = builder.spatial_id(state.spatial_id);
++        builder.wr().push_stacking_context(
++            spatial_id,
++            PrimitiveFlags::default(),
++            None,
++            TransformStyle::Flat,
++            wr::MixBlendMode::Normal,
++            &[wr::FilterOp::ColorMatrix(matrix)],
++            &[],
++            RasterSpace::Screen,
++            Default::default(),
++            None,
++        );
++        if layer.repeat {
++            builder.wr().push_repeating_image(
++                &layer.common,
++                layer.bounds,
++                layer.tile_size,
++                layer.tile_spacing,
++                style.get_image_rendering().to_webrender(),
++                wr::AlphaType::PremultipliedAlpha,
++                image_key,
++                wr::ColorF::WHITE,
++            );
++        } else {
++            builder.wr().push_image(
++                &layer.common,
++                layer.bounds,
++                style.get_image_rendering().to_webrender(),
++                wr::AlphaType::PremultipliedAlpha,
++                image_key,
++                wr::ColorF::WHITE,
++            );
++        }
++        builder.wr().pop_stacking_context();
++        builder.mark_is_paintable();
++    }
++
+     fn build_background_for_painter(
+         &mut self,
+         builder: &mut DisplayListBuilder,
+@@ -1824,6 +1906,14 @@ impl<'a> BuilderForBoxFragment<'a> {
+     ) {
+         let b = painter.style.get_background();
+         let background_color = painter.style.resolve_color(&b.background_color);
++        let is_none = |image: &ComputedImage| matches!(image, ComputedImage::None);
++        if background_color.alpha > 0.0 &&
++            b.background_image.0.iter().all(is_none) &&
++            !is_none(&painter.style.get_svg().mask_image.0[0])
++        {
++            self.build_masked_color(builder, state, painter.style, background_color);
++            return;
++        }
+         if background_color.alpha > 0.0 {
+             // https://drafts.csswg.org/css-backgrounds/#background-color
+             // “The background color is clipped according to the background-clip
+@@ -1914,6 +2004,7 @@ impl<'a> BuilderForBoxFragment<'a> {
+                             .translate(self.containing_block_origin.to_vector())
+                             .to_webrender(),
+                     ),
++                    mask: false,
+                 };
+                 self.build_background_for_painter(builder, state, &painter);
+             }
+@@ -1923,6 +2014,7 @@ impl<'a> BuilderForBoxFragment<'a> {
+             style: self.fragment.style(),
+             painting_area_override: None,
+             positioning_area_override: None,
++            mask: false,
+         };
+         self.build_background_for_painter(builder, state, &painter);
+     }
+-- 
+2.53.0
+

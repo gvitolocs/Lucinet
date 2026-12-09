@@ -1,0 +1,386 @@
+From 070ff5ff9f3d90d37b2ad2ac5f3c61fb5a92a5c1 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Sat, 7 Nov 2026 12:20:58 +0000
+Subject: [PATCH 56/57] script, layout: a YUV video frame becomes three R8
+ external image keys and a YuvImage WebRender may composite as a surface
+
+LucinaNet 0056. MediaFrameRenderer keeps Y/U/V keys while the size stays and updates them each frame (no pixels pass);
+MediaFrame and VideoInfo carry the planes and colour space; the display list pushes push_yuv_image with
+PREFER_COMPOSITOR_SURFACE | SUPPORTS_EXTERNAL_COMPOSITOR_SURFACE, as Gecko does for video. BGRA frames are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/layout/display_list/mod.rs         |  34 ++++-
+ components/layout/dom.rs                      |   1 +
+ components/layout/fragment_tree/fragment.rs   |   2 +
+ components/layout/replaced.rs                 |   6 +
+ .../media_elements/media_frame_renderer.rs    | 144 +++++++++++++++++-
+ components/shared/layout/lib.rs               |  14 ++
+ 6 files changed, 188 insertions(+), 13 deletions(-)
+
+diff --git a/components/layout/display_list/mod.rs b/components/layout/display_list/mod.rs
+index eb0f032a8..2341ff6b6 100644
+--- a/components/layout/display_list/mod.rs
++++ b/components/layout/display_list/mod.rs
+@@ -951,14 +951,32 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
+         let common = self.common_properties(state, clip, &style);
+ 
+         if let Some(image_key) = fragment.image_key {
+-            self.wr().push_image(
+-                &common,
+-                rect,
+-                image_rendering,
+-                wr::AlphaType::PremultipliedAlpha,
+-                image_key,
+-                wr::ColorF::WHITE,
+-            );
++            if let Some(planes) = fragment.yuv {
++                // LucinaNet: a video frame as three planes. WebRender may composite it as a
++                // surface of its own, converting and scaling as it composites, which is what
++                // Gecko asks of it for video.
++                let mut common = common;
++                common.flags |= wr::PrimitiveFlags::PREFER_COMPOSITOR_SURFACE |
++                    wr::PrimitiveFlags::SUPPORTS_EXTERNAL_COMPOSITOR_SURFACE;
++                self.wr().push_yuv_image(
++                    &common,
++                    rect,
++                    wr::YuvData::PlanarYCbCr(image_key, planes.u, planes.v),
++                    wr::ColorDepth::Color8,
++                    planes.color_space,
++                    planes.color_range,
++                    image_rendering,
++                );
++            } else {
++                self.wr().push_image(
++                    &common,
++                    rect,
++                    image_rendering,
++                    wr::AlphaType::PremultipliedAlpha,
++                    image_key,
++                    wr::ColorF::WHITE,
++                );
++            }
+ 
+             if self
+                 .paint_timing_handler
+diff --git a/components/layout/dom.rs b/components/layout/dom.rs
+index d33c202ea..dbb525653 100644
+--- a/components/layout/dom.rs
++++ b/components/layout/dom.rs
+@@ -618,6 +618,7 @@ impl<'dom> NodeExt<'dom> for ServoLayoutNode<'dom> {
+         Some((
+             VideoInfo {
+                 image_key: data.current_frame.map(|frame| frame.image_key),
++                yuv: data.current_frame.and_then(|frame| frame.yuv),
+                 poster_or_src_url: data.poster_or_src_url,
+             },
+             natural_size,
+diff --git a/components/layout/fragment_tree/fragment.rs b/components/layout/fragment_tree/fragment.rs
+index ba76911bc..1e81eb0b3 100644
+--- a/components/layout/fragment_tree/fragment.rs
++++ b/components/layout/fragment_tree/fragment.rs
+@@ -125,6 +125,8 @@ pub(crate) struct ImageFragment {
+     pub natural_width: Option<Au>,
+     /// The intrinsic (natural) height of the image, if known.
+     pub natural_height: Option<Au>,
++    /// LucinaNet: a video frame shown as YUV planes; `image_key` is then its Y plane.
++    pub yuv: Option<layout_api::MediaFrameYuv>,
+     /// Whether or not this image is selected.
+     #[conditional_malloc_size_of]
+     pub selected: Arc<AtomicBool>,
+diff --git a/components/layout/replaced.rs b/components/layout/replaced.rs
+index e8fc66cbf..c1a1eae23 100644
+--- a/components/layout/replaced.rs
++++ b/components/layout/replaced.rs
+@@ -149,6 +149,8 @@ pub(crate) struct ImageInfo {
+ #[derive(Debug, MallocSizeOf)]
+ pub(crate) struct VideoInfo {
+     pub image_key: Option<ImageKey>,
++    /// LucinaNet: the frame is YUV planes; `image_key` is then its Y plane.
++    pub yuv: Option<layout_api::MediaFrameYuv>,
+     pub poster_or_src_url: Option<ServoUrl>,
+ }
+ 
+@@ -557,6 +559,7 @@ impl ReplacedContents {
+                         natural_width: self.natural_size.width,
+                         natural_height: self.natural_size.height,
+                         selected: self.selected.clone(),
++                        yuv: None,
+                     }))
+                 })
+                 .into_iter()
+@@ -574,6 +577,7 @@ impl ReplacedContents {
+                     natural_width: self.natural_size.width,
+                     natural_height: self.natural_size.height,
+                     selected: self.selected.clone(),
++                    yuv: video_info.yuv,
+                 }))]
+             },
+             ReplacedContentKind::IFrame(iframe) => {
+@@ -621,6 +625,7 @@ impl ReplacedContents {
+                     natural_width: self.natural_size.width,
+                     natural_height: self.natural_size.height,
+                     selected: self.selected.clone(),
++                    yuv: None,
+                 }))]
+             },
+             ReplacedContentKind::SVGElement {
+@@ -679,6 +684,7 @@ impl ReplacedContents {
+                             natural_width: self.natural_size.width,
+                             natural_height: self.natural_size.height,
+                             selected: self.selected.clone(),
++                            yuv: None,
+                         }))
+                     })
+                     .into_iter()
+diff --git a/components/script/dom/html/embedded_content/media_elements/media_frame_renderer.rs b/components/script/dom/html/embedded_content/media_elements/media_frame_renderer.rs
+index 267856be1..3ffd447c7 100644
+--- a/components/script/dom/html/embedded_content/media_elements/media_frame_renderer.rs
++++ b/components/script/dom/html/embedded_content/media_elements/media_frame_renderer.rs
+@@ -5,16 +5,16 @@
+ use std::sync::{Arc, Mutex, RwLock, Weak};
+ 
+ use euclid::default::Size2D;
+-use layout_api::MediaFrame;
++use layout_api::{MediaFrame, MediaFrameYuv};
+ use media::{GLPlayerMsg, GLPlayerMsgForward, WindowGLContext};
+ use paint_api::{CrossProcessPaintApi, ImageUpdate, SerializableImageData};
+ use pixels::RasterImage;
+ use servo_base::generic_channel::{GenericCallback, GenericSharedMemory};
+ use servo_base::id::WebViewId;
+-use servo_media::player::video::{VideoFrame, VideoFrameRenderer};
++use servo_media::player::video::{ExternalYuv, VideoFrame, VideoFrameRenderer, YuvMatrix};
+ use webrender_api::{
+-    ExternalImageData, ExternalImageId, ExternalImageType, ImageBufferKind, ImageDescriptor,
+-    ImageDescriptorFlags, ImageFormat, ImageKey,
++    ColorRange, ExternalImageData, ExternalImageId, ExternalImageType, ImageBufferKind,
++    ImageDescriptor, ImageDescriptorFlags, ImageFormat, ImageKey, YuvColorSpace,
+ };
+ 
+ use crate::tasks::task_source::SendableTaskSource;
+@@ -82,6 +82,10 @@ pub(crate) struct MediaFrameRenderer {
+     current_frame_holder: Option<FrameHolder>,
+     /// <https://html.spec.whatwg.org/multipage/#poster-frame>
+     poster_frame: Option<MediaFrame>,
++    /// LucinaNet: U and V plane keys of YUV frames no longer shown, deleted a frame later as
++    /// `old_frame` and `very_old_frame` are (the display list may still name them).
++    old_planes: Vec<ImageKey>,
++    very_old_planes: Vec<ImageKey>,
+ }
+ 
+ impl MediaFrameRenderer {
+@@ -101,6 +105,8 @@ impl MediaFrameRenderer {
+             very_old_frame: None,
+             current_frame_holder: None,
+             poster_frame: None,
++            old_planes: Vec::new(),
++            very_old_planes: Vec::new(),
+         }
+     }
+ 
+@@ -187,6 +193,14 @@ impl MediaFrameRenderer {
+ 
+         if let Some(current_frame) = self.current_frame.take() {
+             updates.push(ImageUpdate::DeleteImage(current_frame.image_key));
++            if let Some(planes) = current_frame.yuv {
++                updates.push(ImageUpdate::DeleteImage(planes.u));
++                updates.push(ImageUpdate::DeleteImage(planes.v));
++            }
++        }
++
++        for key in self.old_planes.drain(..).chain(self.very_old_planes.drain(..)) {
++            updates.push(ImageUpdate::DeleteImage(key));
+         }
+ 
+         if let Some(old_image_key) = self.old_frame.take() {
+@@ -209,9 +223,119 @@ impl MediaFrameRenderer {
+                 image_key,
+                 width: image.metadata.width as i32,
+                 height: image.metadata.height as i32,
++                yuv: None,
+             })
+         });
+     }
++
++    /// LucinaNet: a frame whose Y, U and V planes the backend holds as external images. The
++    /// three keys stay while the size does; each frame updates them, which gives WebRender a new
++    /// generation to composite, and no pixels pass through here.
++    fn render_external_yuv(&mut self, frame: &VideoFrame, yuv: ExternalYuv) {
++        let (width, height) = (frame.get_width(), frame.get_height());
++        let mut updates = smallvec::smallvec![];
++
++        for key in self.very_old_planes.drain(..) {
++            updates.push(ImageUpdate::DeleteImage(key));
++        }
++        self.very_old_planes = std::mem::take(&mut self.old_planes);
++        if let Some(old_image_key) =
++            std::mem::replace(&mut self.very_old_frame, self.old_frame.take())
++        {
++            updates.push(ImageUpdate::DeleteImage(old_image_key));
++        }
++
++        let chroma = ((width + 1) / 2, (height + 1) / 2);
++        let sizes = [(width, height), chroma, chroma];
++        let descriptor = |plane: usize| {
++            ImageDescriptor::new(
++                sizes[plane].0,
++                sizes[plane].1,
++                ImageFormat::R8,
++                ImageDescriptorFlags::empty(),
++            )
++        };
++        let data = |plane: usize| {
++            SerializableImageData::External(ExternalImageData {
++                id: ExternalImageId(yuv.ids[plane]),
++                channel_index: 0,
++                image_type: ExternalImageType::TextureHandle(ImageBufferKind::Texture2D),
++                normalized_uvs: false,
++            })
++        };
++        let color_space = match yuv.matrix {
++            YuvMatrix::Bt601 => YuvColorSpace::Rec601,
++            YuvMatrix::Bt709 => YuvColorSpace::Rec709,
++            YuvMatrix::Bt2020 => YuvColorSpace::Rec2020,
++        };
++        let color_range = if yuv.full_range {
++            ColorRange::Full
++        } else {
++            ColorRange::Limited
++        };
++
++        match &mut self.current_frame {
++            Some(current)
++                if current.width == width && current.height == height && current.yuv.is_some() =>
++            {
++                let planes = current.yuv.expect("checked above");
++                let keys = [current.image_key, planes.u, planes.v];
++                for (plane, key) in keys.into_iter().enumerate() {
++                    updates.push(ImageUpdate::UpdateImage(
++                        key,
++                        descriptor(plane),
++                        data(plane),
++                        None,
++                    ));
++                }
++                current.yuv = Some(MediaFrameYuv {
++                    color_space,
++                    color_range,
++                    ..planes
++                });
++            },
++            _ => {
++                let mut keys = [ImageKey::DUMMY; 3];
++                for key in &mut keys {
++                    let Some(new_key) = self.paint_api.generate_image_key_blocking(self.webview_id)
++                    else {
++                        return;
++                    };
++                    *key = new_key;
++                }
++                if let Some(old) = self.current_frame.take() {
++                    self.old_frame = Some(old.image_key);
++                    if let Some(planes) = old.yuv {
++                        self.old_planes.extend([planes.u, planes.v]);
++                    }
++                }
++                for (plane, key) in keys.into_iter().enumerate() {
++                    updates.push(ImageUpdate::AddImage(
++                        key,
++                        descriptor(plane),
++                        data(plane),
++                        false,
++                    ));
++                }
++                self.current_frame = Some(MediaFrame {
++                    image_key: keys[0],
++                    width,
++                    height,
++                    yuv: Some(MediaFrameYuv {
++                        u: keys[1],
++                        v: keys[2],
++                        color_space,
++                        color_range,
++                    }),
++                });
++            },
++        }
++
++        // The GL player's lock and unlock are for texture frames only.
++        self.current_frame_holder = None;
++        self.paint_api
++            .update_images(self.webview_id.into(), updates);
++    }
+ }
+ 
+ impl Drop for MediaFrameRenderer {
+@@ -228,6 +352,11 @@ impl VideoFrameRenderer for MediaFrameRenderer {
+             return;
+         }
+ 
++        if let Some(yuv) = frame.external_yuv() {
++            self.render_external_yuv(&frame, yuv);
++            return;
++        }
++
+         let mut updates = smallvec::smallvec![];
+ 
+         if let Some(old_image_key) =
+@@ -246,7 +375,8 @@ impl VideoFrameRenderer for MediaFrameRenderer {
+         match &mut self.current_frame {
+             Some(current_frame)
+                 if current_frame.width == frame.get_width()
+-                    && current_frame.height == frame.get_height() =>
++                    && current_frame.height == frame.get_height()
++                    && current_frame.yuv.is_none() =>
+             {
+                 if !frame.is_gl_texture() {
+                     updates.push(ImageUpdate::UpdateImage(
+@@ -269,6 +399,9 @@ impl VideoFrameRenderer for MediaFrameRenderer {
+             },
+             Some(current_frame) => {
+                 self.old_frame = Some(current_frame.image_key);
++                if let Some(planes) = current_frame.yuv.take() {
++                    self.old_planes.extend([planes.u, planes.v]);
++                }
+ 
+                 let Some(new_image_key) =
+                     self.paint_api.generate_image_key_blocking(self.webview_id)
+@@ -328,6 +461,7 @@ impl VideoFrameRenderer for MediaFrameRenderer {
+                     image_key,
+                     width: frame.get_width(),
+                     height: frame.get_height(),
++                    yuv: None,
+                 });
+ 
+                 let image_data = self
+diff --git a/components/shared/layout/lib.rs b/components/shared/layout/lib.rs
+index 4a97e53ad..cfeecbf81 100644
+--- a/components/shared/layout/lib.rs
++++ b/components/shared/layout/lib.rs
+@@ -248,9 +248,23 @@ pub struct PendingRasterizationImage {
+ 
+ #[derive(Clone, Copy, Debug, MallocSizeOf)]
+ pub struct MediaFrame {
++    /// The picture, or with `yuv` its Y plane.
+     pub image_key: webrender_api::ImageKey,
+     pub width: i32,
+     pub height: i32,
++    /// LucinaNet: the frame is three planes WebRender composites as YUV.
++    pub yuv: Option<MediaFrameYuv>,
++}
++
++/// LucinaNet: the U and V planes of a YUV media frame, and how to turn the three into colour.
++#[derive(Clone, Copy, Debug, MallocSizeOf)]
++pub struct MediaFrameYuv {
++    pub u: webrender_api::ImageKey,
++    pub v: webrender_api::ImageKey,
++    #[ignore_malloc_size_of = "Copy enum"]
++    pub color_space: webrender_api::YuvColorSpace,
++    #[ignore_malloc_size_of = "Copy enum"]
++    pub color_range: webrender_api::ColorRange,
+ }
+ 
+ pub struct MediaMetadata {
+-- 
+2.53.0
+

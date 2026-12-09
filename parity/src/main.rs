@@ -203,10 +203,11 @@ fn run_engine(args: &Args, url: &str, png: &Path, dump: &Path) -> (bool, u128, u
         return (false, ms, 0, "could not start".into());
     };
     let log = String::from_utf8_lossy(&output.stderr).into_owned();
+    // The first `rss ` on the line is the resident set; a later one is the peak (`rss 123 KiB, rss peak 456 KiB`).
     let rss = log
         .lines()
         .rev()
-        .find_map(|l| l.strip_prefix("render: ")?.rsplit("rss ").next()?.split(' ').next()?.parse().ok())
+        .find_map(|l| l.strip_prefix("render: ")?.split("rss ").nth(1)?.split(' ').next()?.parse().ok())
         .unwrap_or(0);
     let tail: String = log.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
     (png.exists() && dump.exists(), ms, rss, tail)

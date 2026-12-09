@@ -1,0 +1,42 @@
+From ecb93c909e7b697d5fc387007b1dca9c48dad058 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 14:44:16 +0000
+Subject: [PATCH] LucinaNet: 256 KiB of HTTP/2 response headers, as in
+ Chromium; Noto in the font path
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/fonts/platform/freetype/font_list.rs | 2 +-
+ components/net/connector.rs                     | 3 +++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/components/fonts/platform/freetype/font_list.rs b/components/fonts/platform/freetype/font_list.rs
+index 260167153..9e91fbc64 100644
+--- a/components/fonts/platform/freetype/font_list.rs
++++ b/components/fonts/platform/freetype/font_list.rs
+@@ -25,7 +25,7 @@ use crate::{
+     LowercaseFontFamilyName,
+ };
+ 
+-const DEFAULT_DIRS: &str = "/usr/share/fonts/dejavu:/usr/share/fonts/truetype/dejavu";
++const DEFAULT_DIRS: &str = "/usr/share/fonts/dejavu:/usr/share/fonts/noto:/usr/share/fonts/truetype/dejavu";
+ 
+ struct Face {
+     family: String,
+diff --git a/components/net/connector.rs b/components/net/connector.rs
+index b5c90acc2..b4eb183cf 100644
+--- a/components/net/connector.rs
++++ b/components/net/connector.rs
+@@ -673,6 +673,9 @@ pub fn create_http_client(tls_config: TlsConfig) -> ServoClient {
+ 
+     Client::builder(TokioExecutor {})
+         .http1_title_case_headers(true)
++        // LucinaNet: hyper allows 16 KiB of response headers and resets the stream above that as a
++        // protocol error. YouTube sends more. Chromium allows 256 KiB.
++        .http2_max_header_list_size(256 * 1024)
+         // This is necessary to allow hyper to perform various background tasks for HTTP/2.
+         .timer(TokioTimer::new())
+         // This is necessary for hyper to reap unused idle keep-alive connections.
+-- 
+2.53.0
+

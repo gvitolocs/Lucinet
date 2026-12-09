@@ -1,0 +1,74 @@
+From 22ac85f766d6d368546108891723d346d83c0450 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 19:06:06 +0000
+Subject: [PATCH 29/30] LucinaNet: servo-zstd review fixes: no spin on a
+ zero-length read; the four lenient bit flips must decode to the original
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/zstd/lib.rs          |  4 ++++
+ components/zstd/tests/parity.rs | 19 +++++++++++++++++--
+ 2 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/components/zstd/lib.rs b/components/zstd/lib.rs
+index b811bf7ec..661afb9e6 100644
+--- a/components/zstd/lib.rs
++++ b/components/zstd/lib.rs
+@@ -236,6 +236,10 @@ impl<R: AsyncBufRead> AsyncRead for ZstdDecoder<R> {
+         buf: &mut ReadBuf<'_>,
+     ) -> Poll<io::Result<()>> {
+         let mut this = self.project();
++        // Nothing can be written: return at once instead of buffering input for ever.
++        if buf.remaining() == 0 {
++            return Poll::Ready(Ok(()));
++        }
+         loop {
+             if *this.eof && this.core.is_finished() {
+                 return Poll::Ready(Ok(()));
+diff --git a/components/zstd/tests/parity.rs b/components/zstd/tests/parity.rs
+index e2b68c5ee..23aa53631 100644
+--- a/components/zstd/tests/parity.rs
++++ b/components/zstd/tests/parity.rs
+@@ -144,6 +144,11 @@ impl Counters {
+         Counters { cases: 0, agreed: 0 }
+     }
+     fn check(&mut self, name: &str, data: &[u8]) {
++        self.check_against(name, data, None)
++    }
++
++    /// As `check`; `original` is the content before compression, for the listed leniency cases.
++    fn check_against(&mut self, name: &str, data: &[u8], original: Option<&[u8]>) {
+         self.cases += 1;
+         let expected = oracle(data);
+         let mut ok = true;
+@@ -178,7 +183,17 @@ impl Counters {
+             // content (checksum valid), while libzstd's stricter bitstream
+             // validation rejects it. The fix belongs inside ruzstd's block
+             // decoder, not in this crate. Listed precisely, never generalized.
+-            println!("known ruzstd leniency: {name}");
++            // The claim, checked: every path gives back exactly the original content.
++            let original = original.unwrap_or_else(|| panic!("{name}: leniency case without its original"));
++            for chunk in [1usize, 7, 4096, usize::MAX] {
++                let got = run_sync_chunked(data, chunk).unwrap_or_else(|e| panic!("{name}: sync chunk {chunk}: {e}"));
++                assert!(got == original, "{name}: sync chunk {chunk} decodes to other content");
++            }
++            for cap in [1usize, 7, 8192] {
++                let got = tokio_test_block(run_async(data, cap)).unwrap_or_else(|e| panic!("{name}: async cap {cap}: {e}"));
++                assert!(got == original, "{name}: async cap {cap} decodes to other content");
++            }
++            println!("known ruzstd leniency: {name}: decodes to the original content on every path");
+             self.agreed += 1;
+         } else {
+             let hex = if data.len() <= 64 {
+@@ -288,7 +303,7 @@ fn hostile_corpus() -> Counters {
+                 let pos = rng.gen_range(0..flipped.len());
+                 let bit = rng.gen_range(0..8);
+                 flipped[pos] ^= 1 << bit;
+-                c.check(&format!("bitflip {kind}-{size} #{i} pos={pos} bit={bit}"), &flipped);
++                c.check_against(&format!("bitflip {kind}-{size} #{i} pos={pos} bit={bit}"), &flipped, Some(&data));
+             }
+         }
+     }
+-- 
+2.53.0
+

@@ -6,13 +6,33 @@
 //! an option that is not understood must never turn into "block everything".
 
 use crate::ResourceType;
+use crate::domain;
 use crate::pattern::Pattern;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Party {
     Any,
+    /// `$third-party`, `$3p`: a different registrable domain than the page.
     Third,
+    /// `$first-party`, `$1p`.
     First,
+    /// `$strict3p`: a different host, with no domain folding behind it.
+    StrictThird,
+    /// `$strict1p`.
+    StrictFirst,
+}
+
+/// What a matching block filter tells the network layer to do. Only the [`Action::Block`] kind has no payload; a redirect
+/// names one of the resources in [`crate::redirects`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    /// Cancel the request.
+    Block,
+    /// `$redirect=<name>`, `$empty`: cancel it and answer with the named resource. A redirect of this kind is what uBlock
+    /// Origin calls a filter that "overrides the exception rules": it wins over a matching `@@`.
+    Redirect(String),
+    /// `$redirect-rule=<name>`: the same answer, but it steps aside for a matching `@@`.
+    RedirectRule(String),
 }
 
 #[derive(Clone, Debug)]
@@ -21,10 +41,13 @@ pub(crate) struct Filter {
     pub exception: bool,
     pub important: bool,
     pub match_case: bool,
+    /// `$badfilter`: it cancels other filters and never matches a request itself.
+    pub badfilter: bool,
+    pub action: Action,
     pub pattern: Pattern,
     /// Bit set of `type_bit`; zero means "no type option".
-    pub include: u16,
-    pub exclude: u16,
+    pub include: u32,
+    pub exclude: u32,
     pub party: Party,
     pub dom_inc: Vec<String>,
     pub dom_exc: Vec<String>,
@@ -33,17 +56,20 @@ pub(crate) struct Filter {
 pub(crate) enum Parsed {
     Blank,
     Comment,
-    Cosmetic,
+    /// A `##`, `#@#` or scriptlet line, kept whole so the cosmetic engine can take it apart.
+    Cosmetic(String),
     Unsupported(String),
     Invalid(String),
     Filter(Box<Filter>),
 }
 
-pub(crate) fn type_bit(t: ResourceType) -> u16 {
-    1 << (t as u16)
+pub(crate) fn type_bit(t: ResourceType) -> u32 {
+    1 << (t as u32)
 }
 
-const DOCUMENT_BIT: u16 = 1 << (ResourceType::Document as u16);
+const DOCUMENT_BIT: u32 = 1 << (ResourceType::Document as u32);
+/// Every type this matcher knows, which is what `$all` selects.
+const ALL_BITS: u32 = (1 << (ResourceType::Popup as u32 + 1)) - 1;
 
 fn type_by_name(name: &str) -> Option<ResourceType> {
     Some(match name {
@@ -53,11 +79,12 @@ fn type_by_name(name: &str) -> Option<ResourceType> {
         "font" => ResourceType::Font,
         "media" => ResourceType::Media,
         "xmlhttprequest" | "xhr" => ResourceType::XmlHttpRequest,
-        "subdocument" | "frame" => ResourceType::Subdocument,
-        "document" | "doc" => ResourceType::Document,
+        "subdocument" | "frame" | "sub_frame" => ResourceType::Subdocument,
+        "document" | "doc" | "main_frame" => ResourceType::Document,
         "ping" => ResourceType::Ping,
         "websocket" => ResourceType::WebSocket,
         "object" => ResourceType::Object,
+        "popup" => ResourceType::Popup,
         "other" => ResourceType::Other,
         _ => return None,
     })
@@ -73,11 +100,15 @@ impl Filter {
         }
     }
 
-    pub fn party_ok(&self, third_party: bool) -> bool {
+    /// `third_party` folds both hosts to their registrable domain, as the filter syntax says; `same_host` is the unfolded
+    /// compare the `strict` options ask for.
+    pub fn party_ok(&self, third_party: bool, same_host: bool) -> bool {
         match self.party {
             Party::Any => true,
             Party::Third => third_party,
             Party::First => !third_party,
+            Party::StrictThird => !same_host,
+            Party::StrictFirst => same_host,
         }
     }
 
@@ -87,10 +118,10 @@ impl Filter {
             return true;
         }
         let Some(h) = source else { return self.dom_inc.is_empty() };
-        if self.dom_exc.iter().any(|d| covers(d, h)) {
+        if self.dom_exc.iter().any(|d| domain::covers(d, h)) {
             return false;
         }
-        self.dom_inc.is_empty() || self.dom_inc.iter().any(|d| covers(d, h))
+        self.dom_inc.is_empty() || self.dom_inc.iter().any(|d| domain::covers(d, h))
     }
 
     /// An `@@` filter with `$document`: it exempts the whole page, see `Engine::check`.
@@ -99,10 +130,13 @@ impl Filter {
     }
 }
 
-/// `domain` is `host` or a parent of it.
-fn covers(domain: &str, host: &str) -> bool {
-    host == domain
-        || (host.len() > domain.len() && host.ends_with(domain) && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
+/// The pattern part of a filter line: no `@@`, no options. This is what a `$badfilter` compares against.
+pub(crate) fn pattern_part(line: &str) -> &str {
+    let rest = line.strip_prefix("@@").unwrap_or(line);
+    match rest.rfind('$') {
+        Some(i) => &rest[..i],
+        None => rest,
+    }
 }
 
 fn starts_with_ci(s: &str, prefix: &str) -> bool {
@@ -115,13 +149,15 @@ enum OptErr {
 }
 
 struct Options {
-    include: u16,
-    exclude: u16,
+    include: u32,
+    exclude: u32,
     party: Party,
     dom_inc: Vec<String>,
     dom_exc: Vec<String>,
     match_case: bool,
     important: bool,
+    badfilter: bool,
+    action: Action,
 }
 
 fn parse_options(text: &str) -> Result<Options, OptErr> {
@@ -133,12 +169,33 @@ fn parse_options(text: &str) -> Result<Options, OptErr> {
         dom_exc: Vec::new(),
         match_case: false,
         important: false,
+        badfilter: false,
+        action: Action::Block,
     };
     fn set_party(o: &mut Options, p: Party) -> Result<(), OptErr> {
         if o.party != Party::Any && o.party != p {
             return Err(OptErr::Invalid("conflicting party options".into()));
         }
         o.party = p;
+        Ok(())
+    }
+    /// The resource a redirect option names. An empty name is a broken filter, not a request to guess at.
+    fn redirect_target(neg: bool, value: &str) -> Result<String, OptErr> {
+        if neg {
+            return Err(OptErr::Invalid("a redirect option cannot be negated".into()));
+        }
+        let name = value.trim();
+        if name.is_empty() {
+            return Err(OptErr::Invalid("redirect with no resource name".into()));
+        }
+        Ok(name.to_string())
+    }
+    /// `$redirect=x` and `$redirect-rule=y` are two names for one answer, and the second one is the weaker.
+    fn set_action(o: &mut Options, a: Action) -> Result<(), OptErr> {
+        if o.action != Action::Block && o.action != a {
+            return Err(OptErr::Invalid("conflicting redirect options".into()));
+        }
+        o.action = a;
         Ok(())
     }
     for raw in text.split(',') {
@@ -173,6 +230,14 @@ fn parse_options(text: &str) -> Result<Options, OptErr> {
                     set_party(&mut o, if neg { Party::Third } else { Party::First })?;
                     continue;
                 }
+                "strict3p" | "strict-third-party" => {
+                    set_party(&mut o, if neg { Party::StrictFirst } else { Party::StrictThird })?;
+                    continue;
+                }
+                "strict1p" | "strict-first-party" => {
+                    set_party(&mut o, if neg { Party::StrictThird } else { Party::StrictFirst })?;
+                    continue;
+                }
                 "match-case" if !neg => {
                     o.match_case = true;
                     continue;
@@ -181,8 +246,25 @@ fn parse_options(text: &str) -> Result<Options, OptErr> {
                     o.important = true;
                     continue;
                 }
+                "badfilter" if !neg => {
+                    o.badfilter = true;
+                    continue;
+                }
+                "all" if !neg => {
+                    o.include |= ALL_BITS;
+                    continue;
+                }
+                "empty" if !neg => {
+                    set_action(&mut o, Action::Redirect("empty".to_string()))?;
+                    continue;
+                }
                 _ => {}
             }
+        } else if matches!(name.as_str(), "redirect" | "redirect-rule") {
+            let target = redirect_target(neg, value.unwrap_or(""))?;
+            let action = if name == "redirect" { Action::Redirect(target) } else { Action::RedirectRule(target) };
+            set_action(&mut o, action)?;
+            continue;
         } else if name == "domain" && !neg {
             for d in value.unwrap_or("").split('|') {
                 let d = d.trim().to_ascii_lowercase();
@@ -215,7 +297,7 @@ pub(crate) fn parse_line(line: &str) -> Parsed {
         return Parsed::Comment;
     }
     if ["##", "#@#", "#?#", "#$#", "#%#", "$$"].iter().any(|m| line.contains(m)) {
-        return Parsed::Cosmetic;
+        return Parsed::Cosmetic(line.to_string());
     }
     let (exception, rest) = match line.strip_prefix("@@") {
         Some(r) => (true, r),
@@ -235,9 +317,9 @@ pub(crate) fn parse_line(line: &str) -> Parsed {
         Err(OptErr::Unsupported(n)) => return Parsed::Unsupported(n),
         Err(OptErr::Invalid(m)) => return Parsed::Invalid(m),
     };
-    let (include, exclude, party, dom_inc, dom_exc, match_case, important) = match opts {
-        Some(o) => (o.include, o.exclude, o.party, o.dom_inc, o.dom_exc, o.match_case, o.important),
-        None => (0, 0, Party::Any, Vec::new(), Vec::new(), false, false),
+    let (include, exclude, party, dom_inc, dom_exc, match_case, important, badfilter, action) = match opts {
+        Some(o) => (o.include, o.exclude, o.party, o.dom_inc, o.dom_exc, o.match_case, o.important, o.badfilter, o.action),
+        None => (0, 0, Party::Any, Vec::new(), Vec::new(), false, false, false, Action::Block),
     };
     let pattern = Pattern::parse(pat_text, match_case);
     if pattern.is_empty() && pat_text.bytes().any(|b| b != b'*') && pat_text.bytes().all(|b| b == b'|') {
@@ -251,6 +333,8 @@ pub(crate) fn parse_line(line: &str) -> Parsed {
         exception,
         important,
         match_case,
+        badfilter,
+        action,
         pattern,
         include,
         exclude,
@@ -272,7 +356,7 @@ mod tests {
         }
     }
 
-    fn bit(t: ResourceType) -> u16 {
+    fn bit(t: ResourceType) -> u32 {
         type_bit(t)
     }
 
@@ -299,7 +383,7 @@ mod tests {
 
     #[test]
     fn unknown_option_is_unsupported_not_blocking_everything() {
-        let (e, r) = Engine::from_text("||a.test^$frobnicate\n$popup\n||b.test^$all\n");
+        let (e, r) = Engine::from_text("||a.test^$frobnicate\n$denyallow=a.com\n||b.test^$specify-header\n");
         assert!(e.is_empty());
         assert_eq!(r.unsupported.len(), 3);
         assert_eq!(r.unsupported[0].1, "frobnicate");
@@ -308,11 +392,49 @@ mod tests {
     }
 
     #[test]
-    fn redirect_and_removeparam_unsupported() {
-        let (e, r) = Engine::from_text("||a.test^$redirect=noop.js\n||b.test^$removeparam=x\n||c.test^$csp=default-src 'none'\n");
+    fn removeparam_and_csp_stay_unsupported() {
+        let (e, r) = Engine::from_text("||b.test^$removeparam=x\n||c.test^$csp=default-src 'none'\n");
         assert!(e.is_empty());
         let names: Vec<_> = r.unsupported.iter().map(|u| u.1.as_str()).collect();
-        assert_eq!(names, ["redirect", "removeparam", "csp"]);
+        assert_eq!(names, ["removeparam", "csp"]);
+    }
+
+    #[test]
+    fn redirect_options_keep_their_resource_name() {
+        assert_eq!(filter("||a.test^$redirect=noop.js").action, Action::Redirect("noop.js".into()));
+        assert_eq!(filter("||a.test^$redirect-rule=noopcss").action, Action::RedirectRule("noopcss".into()));
+        assert_eq!(filter("||a.test^$empty").action, Action::Redirect("empty".into()));
+        assert_eq!(filter("||a.test^$redirect=empty").action, Action::Redirect("empty".into()));
+    }
+
+    #[test]
+    fn a_redirect_the_matcher_cannot_honour_is_dropped_not_ignored() {
+        // Reading `$redirect=x` as a plain block would answer a request the filter author did not mean to cancel, and
+        // reading a broken one as "no action" would let an advert through, so both are errors rather than guesses.
+        assert!(matches!(parse_line("||a^$redirect="), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$~redirect=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$redirect=noop,redirect-rule=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$redirect=noop,empty"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$empty,redirect=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("@@||a^$empty"), Parsed::Filter(_)));
+    }
+
+    #[test]
+    fn badfilter_and_the_options_that_used_to_be_unsupported() {
+        let f = filter("||a.test^$badfilter");
+        assert!(f.badfilter);
+        assert_eq!(filter("||a^$popup").include, bit(ResourceType::Popup));
+        let all = filter("||a^$all").include;
+        assert_ne!(all, 0, "$all selects nothing");
+        for t in [ResourceType::Document, ResourceType::Popup, ResourceType::Script, ResourceType::Image, ResourceType::Other] {
+            assert_ne!(all & bit(t), 0, "$all skips {t:?}");
+        }
+        assert_eq!(filter("||a^$main_frame,sub_frame").include, bit(ResourceType::Document) | bit(ResourceType::Subdocument));
+        assert_eq!(filter("||a^$strict3p").party, Party::StrictThird);
+        assert_eq!(filter("||a^$strict-third-party").party, Party::StrictThird);
+        assert_eq!(filter("||a^$strict1p").party, Party::StrictFirst);
+        assert_eq!(filter("||a^$~strict1p").party, Party::StrictThird);
+        assert!(matches!(parse_line("||a^$3p,strict1p"), Parsed::Invalid(_)));
     }
 
     #[test]

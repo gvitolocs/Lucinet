@@ -17,31 +17,24 @@ libc = "0.2"
 log = "0.4"
 
 # LucinaOS: the Video app's demuxers, decoders, Venus client, pacing and clock, and the sound decoder and device.
-# Path dependencies into lucinaos/ (the crates are MIT; see lucinaos/LICENSE).
-lucina-video = { path = "../../lucinaos/crates/lucina-video" }
+# Pinned to LucinaOS main, as lucina-ax (LucinaNet media work merged there; 5bd41b051d includes 13d1b906bb: decode thread niceness).
+lucina-video = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }
+lucina-video-play = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf", default-features = false }
+lucina-audio-decode = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }
 
-lucina-video-play = { path = "../../lucinaos/crates/lucina-video-play", default-features = false }
-
-lucina-audio-decode = { path = "../../lucinaos/crates/lucina-audio-decode" }
-
-
-# servo-media's traits, from the engine fork under third_party/servo that lucinanet-servo builds.
-servo-base = { path = "../../third_party/servo/components/shared/base" }
-
-servo-media = { path = "../../third_party/servo/components/media/servo-media" }
-
-servo-media-audio = { path = "../../third_party/servo/components/media/audio" }
-
-servo-media-dummy = { path = "../../third_party/servo/components/media/backends/dummy" }
-
-servo-media-player = { path = "../../third_party/servo/components/media/player" }
-
-servo-media-streams = { path = "../../third_party/servo/components/media/streams" }
-
-servo-media-traits = { path = "../../third_party/servo/components/media/traits" }
-
-servo-media-webrtc = { path = "../../third_party/servo/components/media/webrtc" }
-
+# servo-media's traits, from the same Servo checkout lucinanet-servo builds: one rev for the whole fork family, the engine
+# pin above (fd3fd2cef = cd17809f4d plus an explicit 8 MiB stack for every JS thread (5c43b15206) and: a play() on a playing element no longer pauses the player (LN-C061), fork trunk lucinanet
+# fast-forward over cd17809f4d = 4d77e8ddf4 plus structured-clone-clonable: the cssrule pin 02a1adb207a6720171, plus csp-origin, plus the pacing fix).
+# The engine is rebranded at d57ff2ee3f: every component package is `lucina-*` now. The dependency keys stay `servo-*`, so
+# the `use servo_media` statements in src/ do not move.
+servo-base = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-base" }
+servo-media = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media" }
+servo-media-audio = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-audio" }
+servo-media-dummy = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-dummy" }
+servo-media-player = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-player" }
+servo-media-streams = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-streams" }
+servo-media-traits = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-traits" }
+servo-media-webrtc = { git = "file:///home/nez/Projects/Lucina/LucinaNet-servo", rev = "f4ee42c53572a2befa0d0a39c8623f64d585cd52", package = "lucina-media-webrtc" }
 
 # macOS: CoreAudio is the sound server, and `mixer`'s sink is one output stream (src/coreaudio.rs).
 # Linux builds never compile it. 0.18.2 because that cpal wants the cached coreaudio-rs 0.14.2;
@@ -52,7 +45,5 @@ cpal = { version = "0.18.2", default-features = false }
 [dev-dependencies]
 md-5 = "0.10"
 libc = "0.2"
-lucina-video = { path = "../../lucinaos/crates/lucina-video" }
-
-lucina-video-play = { path = "../../lucinaos/crates/lucina-video-play", default-features = false }
-
+lucina-video = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }
+lucina-video-play = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf", default-features = false }

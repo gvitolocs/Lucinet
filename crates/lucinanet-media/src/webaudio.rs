@@ -162,6 +162,14 @@ impl AudioDecoder for LucinaAudioDecoder {
     fn decode(&self, data: Vec<u8>, callbacks: AudioDecoderCallbacks, options: Option<AudioDecoderOptions>) {
         let rate = options.map_or(44_100.0, |o| o.sample_rate).round() as u32;
         let spawned = std::thread::Builder::new().name("lucinanet-decode-audio".into()).spawn(move || {
+            // Nothing to decode, and symphonia is not asked: probing an empty buffer reads it to its end, writes
+            // `probe reached EOF at 0 bytes` through symphonia's own logger and then gives this same refusal — the byte-source
+            // side of that noise is `player::open`, and `decodeAudioData(new ArrayBuffer(0))` is this side (LOG-ISSUES #34).
+            if data.is_empty() {
+                log::info!("lucinanet-media: decodeAudioData: the buffer has no bytes");
+                callbacks.error(AudioDecoderError::InvalidMediaFormat);
+                return;
+            }
             let mut decoder = match Decoder::from_reader(Cursor::new(data)) {
                 Ok(d) => d,
                 Err(e) => {

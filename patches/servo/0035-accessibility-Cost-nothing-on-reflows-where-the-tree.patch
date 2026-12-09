@@ -1,0 +1,174 @@
+From ae9d272c36d577786088b659ec1eec2a340abee4 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 21:57:19 +0000
+Subject: [PATCH] accessibility: Cost nothing on reflows where the tree can't
+ change
+
+With accessibility active, every animation tick cost a full walk of the page:
+the facts walk keyed on the document's version, which Servo bumps on each tick
+with nothing changed (17-20 ms per walk on Wikipedia's Rust article; the
+Script thread went from 3% to 40% idle, and Juno lost the compositor-animation
+fast path, 291 to 104 frames in 10 s). And script attached an accessibility
+request to every rendering reflow, which alone stops layout from skipping a
+reflow that has nothing to do.
+
+- Facts are recomputed only when accessibility damage is pending (tree and
+  text changes, a field's value included) or an element's state or an
+  attribute changed; attributes no fact reads (style, class, data-*) don't
+  count, as pages animate them every frame.
+- The reflow carries an accessibility request only when the tree may change:
+  a restyle, new facts or damage, a focus move, or layout's own need.
+
+On nezopt, the Rust article idle: Script 3% with the tree off, open, or read.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../script/dom/document/accessibility_data.rs | 37 ++++++++++---------
+ .../dom/document/accessibility_facts.rs       | 10 +----
+ components/script/dom/element/element.rs      | 10 ++++-
+ components/script/dom/window/window.rs        | 15 +++++++-
+ 4 files changed, 45 insertions(+), 27 deletions(-)
+
+diff --git a/components/script/dom/document/accessibility_data.rs b/components/script/dom/document/accessibility_data.rs
+index f91a9f9f2..37d8b1ecc 100644
+--- a/components/script/dom/document/accessibility_data.rs
++++ b/components/script/dom/document/accessibility_data.rs
+@@ -32,12 +32,16 @@ pub(crate) struct AccessibilityData {
+     #[ignore_malloc_size_of = "Only while accessibility is active, and small"]
+     facts: FxHashMap<OpaqueNode, AccessibilityFacts>,
+ 
+-    /// The document's `inclusive_descendants_version` when the facts were last computed.
+-    facts_version: Cell<u64>,
+-
+-    /// Something the facts depend on changed without bumping the document's version: an element's
+-    /// state (checkedness, focus, selectedness) or an attribute.
++    /// Something the facts depend on changed: an element's state (checkedness, focus,
++    /// selectedness) or an attribute other than `style`, `class` and `data-*`. Changes to the tree
++    /// and to text (a field's value included) arrive as accessibility damage instead. Not the
++    /// document's version: an animation tick bumps it with nothing changed.
+     facts_dirty: Cell<bool>,
++
++    /// The focused element sent with the last accessibility reflow request.
++    #[no_trace]
++    #[ignore_malloc_size_of = "Only an address"]
++    last_focus: Cell<Option<OpaqueNode>>,
+ }
+ 
+ impl AccessibilityData {
+@@ -135,28 +139,27 @@ impl AccessibilityData {
+     pub(crate) fn reset_facts(&mut self) {
+         self.facts.clear();
+         self.facts_dirty.set(true);
++        self.last_focus.set(None);
+     }
+ 
+-    /// The facts last sent, if they may be stale given the document's current version.
+-    pub(crate) fn take_facts_if_stale(
+-        &mut self,
+-        version: u64,
+-    ) -> Option<FxHashMap<OpaqueNode, AccessibilityFacts>> {
++    /// The facts last sent, if they may be stale: an element's state or attribute changed, or
++    /// the tree or a text did.
++    pub(crate) fn take_facts_if_stale(&mut self) -> Option<FxHashMap<OpaqueNode, AccessibilityFacts>> {
+         let pending_damage = !self.pending_damage.borrow().is_empty();
+-        if !self.facts_dirty.get() && version == self.facts_version.get() && !pending_damage {
++        if !self.facts_dirty.get() && !pending_damage {
+             return None;
+         }
+         Some(std::mem::take(&mut self.facts))
+     }
+ 
+     /// Keep the facts just sent.
+-    pub(crate) fn store_facts(
+-        &mut self,
+-        facts: FxHashMap<OpaqueNode, AccessibilityFacts>,
+-        version: u64,
+-    ) {
++    pub(crate) fn store_facts(&mut self, facts: FxHashMap<OpaqueNode, AccessibilityFacts>) {
+         self.facts = facts;
+-        self.facts_version.set(version);
+         self.facts_dirty.set(false);
+     }
++
++    /// Whether the focused element differs from the one last sent, noting it as sent.
++    pub(crate) fn focus_changed(&self, focus: Option<OpaqueNode>) -> bool {
++        self.last_focus.replace(focus) != focus
++    }
+ }
+diff --git a/components/script/dom/document/accessibility_facts.rs b/components/script/dom/document/accessibility_facts.rs
+index 2a82a92f5..6a784d86a 100644
+--- a/components/script/dom/document/accessibility_facts.rs
++++ b/components/script/dom/document/accessibility_facts.rs
+@@ -471,11 +471,7 @@ pub(crate) fn collect_fact_changes(
+     document: &Document,
+     no_gc: &NoGC,
+ ) -> Vec<(OpaqueNode, Option<AccessibilityFacts>)> {
+-    let version = document.upcast::<Node>().inclusive_descendants_version();
+-    let Some(mut previous) = document
+-        .accessibility_data_mut()
+-        .take_facts_if_stale(version)
+-    else {
++    let Some(mut previous) = document.accessibility_data_mut().take_facts_if_stale() else {
+         return vec![];
+     };
+ 
+@@ -509,8 +505,6 @@ pub(crate) fn collect_fact_changes(
+         }
+     }
+     changes.extend(previous.into_keys().map(|opaque| (opaque, None)));
+-    document
+-        .accessibility_data_mut()
+-        .store_facts(current, version);
++    document.accessibility_data_mut().store_facts(current);
+     changes
+ }
+diff --git a/components/script/dom/element/element.rs b/components/script/dom/element/element.rs
+index eabc6d37f..1dee8a13a 100644
+--- a/components/script/dom/element/element.rs
++++ b/components/script/dom/element/element.rs
+@@ -4838,7 +4838,15 @@ impl VirtualMethods for Element {
+         self.super_type()
+             .unwrap()
+             .attribute_mutated(cx, attr, mutation);
+-        self.note_accessibility_facts_may_change(cx.no_gc());
++        // No accessibility fact reads style, classes or data attributes (what they hide, layout
++        // sees), and pages animate them every frame.
++        let name = attr.local_name();
++        if *name != local_name!("style") &&
++            *name != local_name!("class") &&
++            !name.starts_with("data-")
++        {
++            self.note_accessibility_facts_may_change(cx.no_gc());
++        }
+         let node = self.upcast::<Node>();
+         match *attr.local_name() {
+             // https://html.spec.whatwg.org/multipage/#event-handler-attributes:event-handler-content-attributes-3
+diff --git a/components/script/dom/window/window.rs b/components/script/dom/window/window.rs
+index 89513757c..e2a19917b 100644
+--- a/components/script/dom/window/window.rs
++++ b/components/script/dom/window/window.rs
+@@ -2818,7 +2818,20 @@ impl Window {
+                 let damage = document
+                     .accessibility_data_mut()
+                     .drain_pending_accessibility_damage();
+-                Some(ReflowRequestAccessibility {
++                let focus_changed = document
++                    .accessibility_data_mut()
++                    .focus_changed(focused_element);
++                // A request with nothing in it would still stop layout from skipping a reflow
++                // that has nothing to do (an animation tick on the compositor's fast path), so
++                // send one only when the tree may change: a restyle (its layout damages bounds),
++                // new facts or damage, a focus move, or layout's own need (an action, a scroll).
++                let wanted = restyle.is_some() ||
++                    !facts.is_empty() ||
++                    !damage.is_empty() ||
++                    focus_changed ||
++                    rooted_nodes_for_integrity_check.is_some() ||
++                    self.layout().needs_accessibility_update();
++                wanted.then_some(ReflowRequestAccessibility {
+                     damage,
+                     focused_element,
+                     rooted_nodes_for_integrity_check,
+-- 
+2.53.0
+

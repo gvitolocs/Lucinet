@@ -1228,10 +1228,15 @@ impl Context {
     /// switches on it; this looks the tuple up in `rules::BLEND_TABLE` instead (Verus-proved). The two agree on
     /// every state except the 22 aliased ones `raster/rules/tests/blend_hash.rs` lists, where swgl's hash happens to
     /// equal a table entry's (or misses one) and the tuple comparison gives the honest answer. A state outside the
-    /// table falls back to premultiplied source-over, as LucinaNet's swgl does (patches/swgl), with its message.
+    /// table falls back to premultiplied source-over, as LucinaNet's swgl does (patches/swgl), with its message —
+    /// except the one state the port implements and gl.cc does not, [crate::blend::BLEND_MULTIPLY_DUAL_SOURCE].
     fn hash_blend_key(&mut self) {
         let (srgb, drgb, sa, da, eq) =
             (self.blendfunc_srgb, self.blendfunc_drgb, self.blendfunc_sa, self.blendfunc_da, self.blend_equation);
+        if rules::blend_tuple(srgb, drgb, sa, da, eq) == crate::blend::MULTIPLY_DUAL_SOURCE {
+            self.blend_key = crate::blend::BLEND_MULTIPLY_DUAL_SOURCE;
+            return;
+        }
         if rules::blend_key(srgb, drgb, sa, da, eq).is_none() {
             eprintln!("swgl: unknown blend {srgb:x}, {drgb:x}, separate: {sa:x}, {da:x}, equation: {eq:x}");
         }

@@ -1,0 +1,14 @@
+
+running 8 tests
+test lookup_sampler_binds_like_init_sampler ... ok
+test texel_fetch_isampler ... ok
+test gaussian_blur_taps ... ok
+test delayed_clears ... ok
+test texel_fetch_ptr_and_unchecked ... ok
+test packed_linear_filters ... ok
+test texel_fetch_every_sampler_and_format ... ok
+test texture_nearest_and_linear_every_format ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+rc=0

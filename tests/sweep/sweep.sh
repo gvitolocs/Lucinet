@@ -77,7 +77,7 @@ state=$out/.state
 rm -rf "$state"; mkdir -p "$state" || exit 2
 rm -f "$out/MUTE-VIOLATION" "$out/results.tsv"
 
-TMPDIR=${TMPDIR:-${WORK_DIR:-$(mktemp -d)}/tmp}
+TMPDIR=${TMPDIR:-$HOME/scratch/tmp}
 mkdir -p "$TMPDIR" 2>/dev/null
 export TMPDIR
 
@@ -225,7 +225,7 @@ if [ -n "$scorer" ] && [ -x "$scorer" ]; then
   "$scorer" score "$out" || { echo "sweep: the scorer failed" >&2; exit 4; }
   if command -v sha256sum >/dev/null 2>&1; then sha=$(sha256sum "$bin" | cut -c1-12); else sha=$(shasum -a 256 "$bin" | cut -c1-12); fi
   id=$sha; [ -n "$build_id" ] && id=$build_id-$sha
-  hist=${SWEEP_HISTORY:-${WORK_DIR:-$(mktemp -d)}/lucinanet/sweep-results}
+  hist=${SWEEP_HISTORY:-$HOME/scratch/lucinanet/sweep-results}
   dest=$hist/$id-$(date -u +%Y%m%dT%H%M%SZ)
   mkdir -p "$dest" && cp "$out/results.tsv" "$dest/results.tsv" || exit 4
   diff_rc=0

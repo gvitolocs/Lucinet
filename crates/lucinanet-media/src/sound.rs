@@ -58,6 +58,12 @@ impl Sound {
         self.stream.set_gain(gain);
     }
 
+    /// The mixer stream this sound feeds. The player writes the page's volume to it itself, so a change said while this
+    /// thread is decoding is heard at once rather than when the thread next reads a command.
+    pub fn stream(&self) -> Arc<Stream> {
+        self.stream.clone()
+    }
+
     /// All of it decoded and heard.
     pub fn drained(&self) -> bool {
         self.failed.load(Ordering::Relaxed) || self.stream.drained()

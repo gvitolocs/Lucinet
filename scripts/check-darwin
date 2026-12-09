@@ -1,0 +1,69 @@
+#!/bin/bash
+# Check LucinaNet's Mac path on this Linux host: `cargo check --target aarch64-apple-darwin`, which
+# type- and name-checks the aarch64-apple-darwin code of every crate below without a linker, an
+# .app bundle or a Mac. Nothing is installed; the target is the one rustup has for toolchain 1.99.1.
+#
+# The crates are the ones whose dependency tree is pure Rust. The ones that cannot be checked this
+# way (rav1d and swgl run a C build script that needs the macOS SDK; lucina-app's
+# `lucina-sendkeys` bin is the Linux evdev ABI) are listed with their reason in docs/darwin-check.md
+# and left out here.
+#
+# Run it through bq, on the warm probe tree:
+#   ~/.local/bin/bq run --class short --who check-darwin -- \
+#     env CARGO_TARGET_DIR=/home/nez/scratch/lucinanet/target-darwin-probe scripts/check-darwin
+set -u
+cd "$(dirname "$0")/.."
+target=aarch64-apple-darwin
+
+# The LucinaNet crates of the Mac path, then the LucinaOS ones it goes through. A git dependency is
+# selectable with -p from the lock, so the LucinaOS crates need no LucinaNet crate to reach them.
+# An entry is a crate, and after its name whatever flags to pass to cargo as given. A plain name
+# checks what the default features compile; a `--features` form checks a gated target too.
+# `lucinanet-ui --features desktop` is the desktop window: `desktop.rs` is `cfg(feature = "desktop")`,
+# so no plain entry compiles it for darwin at all — that is how a macOS-only E0382 in it stayed
+# hidden. `--all-targets` adds the crate's own tests, which carry the same cfg arms.
+entries=(
+    lucinanet-ax
+    lucinanet-ui
+    "lucinanet-ui --features desktop"
+    "lucinanet-ui --features desktop --all-targets"
+    lucinanet-history
+    lucinanet-find
+    lucinanet-zoom
+    lucinanet-historydb
+    lucinanet-bookmarks
+    lucinanet-blocklist
+    lucinanet-omnibox
+    lucinanet-permissions
+    lucinanet-shortcuts
+    lucinanet-settings
+    lucina-ax
+    lucina-events
+    lucina-glass
+    lucina-video
+    lucina-audio-decode
+)
+
+[ -n "${CARGO_TARGET_DIR:-}" ] || echo "note: CARGO_TARGET_DIR is unset: this builds into $PWD/target"
+
+status=0
+for entry in "${entries[@]}"; do
+    # cc-rs looks for a darwin linker of its own; with none, the host cc is what a C build script
+    # meets, which is how a crate that needs the SDK shows the reason rather than a missing tool.
+    # The entry splits into -p's crate and its flags; that split is the point.
+    # shellcheck disable=SC2086
+    if out=$(env -u CARGO_TARGET_APPLE_DARWIN_LINKER \
+        cargo +1.99.1 check --target "$target" --offline --keep-going -p $entry 2>&1); then
+        echo "ok   $entry"
+    else
+        echo "FAIL $entry"
+        printf '%s\n' "$out" | grep -i error | head -40
+        status=1
+    fi
+done
+if [ $status -eq 0 ]; then
+    echo "check-darwin: ${#entries[@]} entries check clean for $target"
+else
+    echo "check-darwin: $target check failed, see the error lines above"
+fi
+exit $status

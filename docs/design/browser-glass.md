@@ -6,9 +6,9 @@ type-checked by `scripts/check-darwin`. The overlays below (sheets, dialogs, the
 so what follows stays the design reference.
 
 Mockups only: no Servo, no wiring into `lucinanet-ui`. Rendered by `docs/design/browser-glass/render/` (a standalone crate
-over the `lucina-glass` kit of LucinaOS, path `/home/user/Projects/Lucina/LucinaOS/crates/lucina-glass`; it needs the kit with the browser widgets):
+over the `lucina-glass` kit of LucinaOS, path `/home/nez/Projects/Lucina/LucinaOS/crates/lucina-glass`; it needs the kit with the browser widgets):
 
-    CARGO_TARGET_DIR=/home/user/Projects/Lucina/LucinaOS/target cargo +1.99.1 build --offline -j 4
+    CARGO_TARGET_DIR=/home/nez/Projects/Lucina/LucinaOS/target cargo +1.99.1 build --offline -j 4
     $CARGO_TARGET_DIR/debug/browser-glass-render docs/design/browser-glass [juno|phone|tablet] [shot]
 
 Rules followed: `LucinaOS/docs/design/rules.md`. Glass on the control layer (bars, popovers, sheets), the thicker

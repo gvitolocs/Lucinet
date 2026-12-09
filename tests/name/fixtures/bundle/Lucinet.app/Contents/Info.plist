@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What a correct built bundle looks like. CFBundleIdentifier keeps the old name on purpose:
+     it is a reverse-DNS key, and renaming it strands the app's own preferences. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Lucinet</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lucinet</string>
+	<key>CFBundleExecutable</key>
+	<string>lucinanet-bin</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.gvitolocs.lucinanet</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright 2026. Lucinet, built on LucinaEngine.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Lucinet asks before a website can use the camera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lucinet asks before a website can use the microphone.</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+</dict>
+</plist>

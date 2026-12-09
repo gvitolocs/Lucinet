@@ -1,0 +1,119 @@
+# LucinaNet upstreams (same keys as SecretaryIOS docs/upstreams.toml; copy these entries there on merge).
+# Porting rules: SecretaryIOS docs/porting-guidelines.md. Behaviour and numbers only, no code taken.
+
+[[upstream]]
+id = "firefox-shistory"
+name = "Firefox session history / DocumentViewer cache (nsSHistory)"
+url = "https://github.com/mozilla/gecko-dev"
+source = "github"
+repo = "mozilla/gecko-dev"
+branch = "master"
+track = "commits"
+pin = "f6049f2e8076d51d0e9e77928b5697a59407c1d2"
+pin_date = "2025-07-07"
+paths = ["docshell/shistory/nsSHistory.cpp", "docshell/shistory/nsSHistory.h", "modules/libpref/init/all.js"]
+ours = [{ repo = "/home/nez/Projects/Lucina/LucinaNet", path = "crates/lucinanet-history", base = "main" }]
+licence_upstream = "MPL-2.0"
+licence_ours = "MPL-2.0"
+relation = "reference"
+confidence = "confirmed"
+rely_on = ["CalcMaxTotalViewers formula (bias 14) and cap 8", "VIEWER_WINDOW = 3", "contentViewerTimeout default 30 min", "memory-pressure evicts all viewers"]
+notes = "Read 2026-11-11 from raw.githubusercontent.com/mozilla/gecko-dev; the mirror head was 5836a062 (2025-07-08), months behind mozilla-central, so re-read searchfox. Spec: docs/specs/history-depth.md."
+
+[[upstream]]
+id = "chromium-bfcache"
+name = "Chromium back/forward cache (BackForwardCacheImpl)"
+url = "https://chromium.googlesource.com/chromium/src"
+source = "git"
+branch = "main"
+track = "commits"
+pin = "2656708d386d0176b57be845a59098c23ef375b1"
+pin_date = "2026-11-11"
+paths = ["content/browser/back_forward_cache/back_forward_cache_impl.cc"]
+ours = [{ repo = "/home/nez/Projects/Lucina/LucinaNet", path = "crates/lucinanet-history", base = "main" }]
+licence_upstream = "BSD-3-Clause"
+licence_ours = "MPL-2.0"
+relation = "reference"
+confidence = "confirmed"
+rely_on = ["time to live 600 s", "cache_size 6", "pressure limits: moderate 3, critical 0"]
+notes = "Read 2026-11-11 from chromium.googlesource.com at the pin. Spec: docs/specs/history-depth.md."
+
+[[upstream]]
+id = "chromium-net-connector"
+name = "Chromium network stack: host cache, socket pools, SSL session cache"
+url = "https://chromium.googlesource.com/chromium/src"
+source = "github"
+repo = "chromium/chromium"
+branch = "main"
+track = "commits"
+pin = "c75b41dc339e027c017f7f2944817f58520015ea"
+pin_date = "2026-11-11"
+paths = [
+  "net/dns/host_resolver_manager_job.cc", "net/dns/host_resolver_manager.cc", "net/dns/host_cache.cc",
+  "net/socket/client_socket_pool_manager.cc", "net/socket/client_socket_pool.cc", "net/ssl/ssl_client_session_cache.h",
+  "net/spdy/spdy_session_pool.cc", "net/http/http_stream_factory_job_controller.cc",
+]
+ours = [{ repo = "/home/nez/Projects/Lucina/LucinaNet-servo", path = "components/net_policy", base = "bccec92f" }]
+licence_upstream = "BSD-3-Clause"
+licence_ours = "MPL-2.0"
+relation = "reference"
+confidence = "confirmed"
+rely_on = [
+  "system resolver positive TTL 60 s, failures not cached (kCacheEntryTTLSeconds, kNegativeCacheEntryTTLSeconds)",
+  "6 sockets per group (g_max_sockets_per_group), unused idle socket 60 s, used idle 300 s",
+  "SSL client session cache 1024 entries",
+]
+notes = "Read 2026-11-11 from raw.githubusercontent.com/chromium/chromium at the pin. Spec: docs/specs/connector.md."
+
+[[upstream]]
+id = "firefox-netwerk-connector"
+name = "Firefox netwerk: nsHostResolver, nsHttpHandler, libpref network.* defaults"
+url = "https://github.com/mozilla/gecko-dev"
+source = "github"
+repo = "mozilla/gecko-dev"
+branch = "master"
+track = "commits"
+pin = "5836a062726f715fda621338a17b51aff30d0a8c"
+pin_date = "2025-07-08"
+paths = [
+  "netwerk/dns/nsHostResolver.cpp", "netwerk/protocol/http/nsHttpHandler.cpp",
+  "modules/libpref/init/StaticPrefList.yaml", "modules/libpref/init/all.js",
+]
+ours = [{ repo = "/home/nez/Projects/Lucina/LucinaNet-servo", path = "components/net_policy", base = "bccec92f" }]
+licence_upstream = "MPL-2.0"
+licence_ours = "MPL-2.0"
+relation = "reference"
+confidence = "confirmed"
+rely_on = [
+  "network.dnsCacheExpiration 60 s, network.dnsCacheEntries 800, grace period 60 s",
+  "NEGATIVE_RECORD_LIFETIME 60 s (ours differs: 5 s)",
+  "network.http.max-persistent-connections-per-server 6, speculative-parallel-limit 20",
+]
+notes = "Read 2026-11-11. The gecko-dev mirror head is months behind mozilla-central: re-read searchfox before relying on a number that matters. Spec: docs/specs/connector.md."
+
+[[upstream]]
+id = "ipc-channel"
+name = "ipc-channel 0.23.1 (Servo's multiprocess channel router) — local fork, kept pristine, to be patched"
+url = "https://github.com/servo/ipc-channel"
+source = "github"
+repo = "servo/ipc-channel"
+crates_io = "ipc-channel 0.23.1"
+crates_io_checksum = "cf1d9c442a2ec790209da8a49f99f7dae0fad31ba24c9947b01ce5e8de8bddcb"
+branch = "lucinanet"
+track = "commits"
+# The pristine crates.io 0.23.1 is our fork's first commit; the [patch.crates-io] pin that uses it is a SEPARATE later task, so nothing
+# depends on this fork yet. pin_date is when the fork was cut, not when the pin lands.
+pin = "e5672e1e10a2475663073fdc99de222d27bfa624"
+pin_date = "2026-11-17"
+fork = "/home/nez/Projects/Lucina/LucinaNet-ipc-channel"
+paths = ["src/router.rs"]
+ours = [{ repo = "/home/nez/Projects/Lucina/LucinaNet-ipc-channel", path = ".", base = "lucinanet" }]
+disposition = "adapt"
+# Licence as found in the fork: Cargo.toml `license = "MIT OR Apache-2.0"`, and both texts are present in the crate root
+# (LICENSE-MIT is the Mozilla Foundation MIT licence, copyright 2012-2013; LICENSE-APACHE is the Apache License 2.0). Dual MIT OR Apache-2.0.
+licence_upstream = "MIT OR Apache-2.0"
+licence_ours = "MIT OR Apache-2.0"
+relation = "fork"
+confidence = "confirmed"
+reason = "The router thread exits silently on a select() error (src/router.rs `Err(_) => break`), so add_route's `.send(...).unwrap()` then panics on the disconnected channel while holding the comm mutex, poisoning it; shutdown also holds comm across its blocking handshake and panics the same way. Patch stays in our fork only: origin is https://github.com/servo/ipc-channel with push URL `no-push` and nothing is contributed upstream (Servo-organisation crate; its policy excludes AI-written contributions)."
+notes = "Local fork of crates.io ipc-channel 0.23.1. branch `main` = pristine source (tag upstream-0.23.1, checksum ...=cf1d9c44... equals LucinaNet Cargo.lock); branch `lucinanet` = trunk at the same commit. origin fetch = https://github.com/servo/ipc-channel, push URL = no-push, so nothing goes upstream. The `[patch.crates-io]` line pinning this fork into LucinaNet's root Cargo.toml (next to wr_glyph_rasterizer at Cargo.toml:33-37) is a LATER task; this slice only records the fork. The Mac tree carries the repo so that pin will assemble; the router failure analysis lives in ~/scratch/lucinanet/yt-nav-ev/race/router-death.md (no doc under docs/analysis yet)."

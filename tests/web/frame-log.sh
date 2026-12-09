@@ -10,7 +10,7 @@
 # Portable sh and awk, no GNU-only flags. No network, no media. Exit 0 pass, 1 fail, 2 binary not executable.
 set -u
 
-bin=${LUCINANET_BIN:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target/probe/lucinanet-servo}
+bin=${LUCINANET_BIN:-$HOME/scratch/lucinanet/target/probe/lucinanet-servo}
 while [ $# -gt 0 ]; do
     case $1 in
         --bin) bin=$2; shift 2 ;;

@@ -1,0 +1,6 @@
+lucinanet  [version 9d1c8addc2e8, 6 nodes]
+  root_web_area 0000000000000032
+    heading 0000000000000036 "Results" level 1  actions: scroll_into_view
+      text_run 000000000000003b = "Results"
+    paragraph 0000000000000037
+      text_run 000000000000003c = "Searched for eggs at Rema 1000, organic only"

@@ -1,0 +1,158 @@
+From f48ba2c2edc593f268733cf605ec333fcfea3390 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Sat, 7 Nov 2026 12:20:56 +0000
+Subject: [PATCH 55/57] media, servo: video frames as YUV planes the embedder
+ holds (VideoFrameData::ExternalYuv), and an embedder Media image handler
+
+LucinaNet 0055. A backend can hand a frame as three external images (Y, U, V) of the Media handler type instead of BGRA
+bytes; Buffer::bgra gives pixels to readers that want them. servo::media_images::set_embedder_image_handler installs the
+embedder handler for the Media type in place of the GL player, with the id manager its ids come from. Without one,
+nothing changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/media/media-thread/lib.rs | 25 +++++++++++++++++-
+ components/media/player/video.rs     | 38 ++++++++++++++++++++++++++++
+ components/servo/lib.rs              |  9 +++++++
+ 3 files changed, 71 insertions(+), 1 deletion(-)
+
+diff --git a/components/media/media-thread/lib.rs b/components/media/media-thread/lib.rs
+index dc13381e6..b5cb086d8 100644
+--- a/components/media/media-thread/lib.rs
++++ b/components/media/media-thread/lib.rs
+@@ -14,7 +14,7 @@ use log::warn;
+ use malloc_size_of_derive::MallocSizeOf;
+ use paint_api::{
+     ExternalImageSource, WebRenderExternalImageApi, WebRenderExternalImageHandlers,
+-    WebRenderImageHandlerType,
++    WebRenderExternalImageIdManager, WebRenderImageHandlerType,
+ };
+ use serde::{Deserialize, Serialize};
+ use servo_base::generic_channel::{self, GenericCallback, GenericReceiver, GenericSender};
+@@ -23,6 +23,22 @@ pub use servo_media::player::context::{GlApi, GlContext, NativeDisplay, PlayerGL
+ 
+ use crate::media_thread::GLPlayerThread;
+ 
++/// LucinaNet: makes the `Media` external image handler of a painter, given the id manager the
++/// embedder's backend allocates its frames' ids from.
++pub type EmbedderImageHandlerFactory = Box<
++    dyn Fn(WebRenderExternalImageIdManager) -> Box<dyn WebRenderExternalImageApi> + Send + Sync,
++>;
++
++static EMBEDDER_IMAGE_HANDLER: std::sync::OnceLock<EmbedderImageHandlerFactory> =
++    std::sync::OnceLock::new();
++
++/// LucinaNet: an external image handler of the embedder's own for media frames
++/// (`VideoFrameData::ExternalYuv`), used in place of the GL player's. Call it before the first
++/// painter is made; it returns `false` if one was set already.
++pub fn set_embedder_image_handler(factory: EmbedderImageHandlerFactory) -> bool {
++    EMBEDDER_IMAGE_HANDLER.set(factory).is_ok()
++}
++
+ /// A global version of the [`WindowGLContext`] to be shared between the embedder and the
+ /// constellation. This is only okay to do because OpenGL contexts cannot be used across processes
+ /// anyway.
+@@ -144,6 +160,13 @@ impl WindowGLContext {
+     }
+ 
+     pub fn initialize_image_handler(external_image_handlers: &mut WebRenderExternalImageHandlers) {
++        // LucinaNet: the embedder's media backend hands its pictures to WebRender itself.
++        if let Some(factory) = EMBEDDER_IMAGE_HANDLER.get() {
++            let handler = factory(external_image_handlers.id_manager());
++            external_image_handlers.set_handler(handler, WebRenderImageHandlerType::Media);
++            return;
++        }
++
+         if !pref!(media_glvideo_enabled) {
+             return;
+         }
+diff --git a/components/media/player/video.rs b/components/media/player/video.rs
+index bf7e7afcd..8c584bb26 100644
+--- a/components/media/player/video.rs
++++ b/components/media/player/video.rs
+@@ -11,10 +11,37 @@ pub enum VideoFrameData {
+     Raw(#[conditional_malloc_size_of] Arc<Vec<u8>>),
+     Texture(u32),
+     OESTexture(u32),
++    /// LucinaNet: a 4:2:0 picture whose Y, U and V planes the backend holds as WebRender external
++    /// images of the `Media` handler type (one id per plane), so that WebRender converts and scales
++    /// it while compositing. Readers that want pixels get BGRA from [`Buffer::bgra`].
++    ExternalYuv(ExternalYuv),
++}
++
++/// The matrix of a YUV picture.
++#[derive(Clone, Copy, Debug, MallocSizeOf, PartialEq)]
++pub enum YuvMatrix {
++    Bt601,
++    Bt709,
++    Bt2020,
++}
++
++/// LucinaNet: where WebRender finds a picture's planes, and how to turn them into colour.
++#[derive(Clone, Copy, Debug, MallocSizeOf, PartialEq)]
++pub struct ExternalYuv {
++    /// External image ids of the Y, U and V planes, allocated by the backend for the `Media`
++    /// handler type. They stay the same for a player; each new frame is a new generation.
++    pub ids: [u64; 3],
++    pub matrix: YuvMatrix,
++    pub full_range: bool,
+ }
+ 
+ pub trait Buffer: Send + Sync {
+     fn to_vec(&self) -> Option<VideoFrameData>;
++
++    /// The picture as BGRA, for frames whose data is not raw (LucinaNet: `ExternalYuv`).
++    fn bgra(&self) -> Option<Arc<Vec<u8>>> {
++        None
++    }
+ }
+ 
+ #[derive(Clone, MallocSizeOf)]
+@@ -48,6 +75,9 @@ impl VideoFrame {
+     pub fn get_data(&self) -> Arc<Vec<u8>> {
+         match self.data {
+             VideoFrameData::Raw(ref data) => data.clone(),
++            VideoFrameData::ExternalYuv(_) => self._buffer.bgra().unwrap_or_else(|| {
++                Arc::new(vec![0; self.width.max(0) as usize * self.height.max(0) as usize * 4])
++            }),
+             _ => unreachable!("invalid raw data request for texture frame"),
+         }
+     }
+@@ -69,6 +99,14 @@ impl VideoFrame {
+     pub fn is_external_oes(&self) -> bool {
+         matches!(self.data, VideoFrameData::OESTexture(_))
+     }
++
++    /// LucinaNet: the planes' external images, for a frame WebRender composites as YUV.
++    pub fn external_yuv(&self) -> Option<ExternalYuv> {
++        match self.data {
++            VideoFrameData::ExternalYuv(yuv) => Some(yuv),
++            _ => None,
++        }
++    }
+ }
+ 
+ pub trait VideoFrameRenderer: Send + 'static {
+diff --git a/components/servo/lib.rs b/components/servo/lib.rs
+index 0fcd760b1..e700d10f3 100644
+--- a/components/servo/lib.rs
++++ b/components/servo/lib.rs
+@@ -73,6 +73,15 @@ pub use keyboard_types::{
+ pub use media::{
+     GlApi as MediaGlApi, GlContext as MediaGlContext, NativeDisplay as MediaNativeDisplay,
+ };
++/// LucinaNet: what an embedder's media backend needs to hand its frames to WebRender as external
++/// images (`VideoFrameData::ExternalYuv`).
++pub mod media_images {
++    pub use media::{EmbedderImageHandlerFactory, set_embedder_image_handler};
++    pub use paint_api::{
++        ExternalImageSource, WebRenderExternalImageApi, WebRenderExternalImageIdManager,
++        WebRenderImageHandlerType,
++    };
++}
+ pub use net::image_cache::should_panic_hook_suppress_termination;
+ pub use net_traits::CookieSource;
+ // This API should probably not be exposed in this way. Instead there should be a fully
+-- 
+2.53.0
+

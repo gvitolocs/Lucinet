@@ -234,7 +234,7 @@ mod tests {
             "about:blank",
             "about:preferences",
             "data:text/html,<p>hi</p>",
-            "file:///home/user/index.html",
+            "file:///home/nez/index.html",
             "blob:https://example.org/8a7c1f30-0000-0000-0000-000000000001",
         ] {
             assert_eq!(site_key(&url(text)), None, "{text} remembers no zoom");

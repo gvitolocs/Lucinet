@@ -1,4 +1,4 @@
-// MODEL, not the shipped code: the order in which the client storage registry (Servo components/storage/client_storage.rs,
+// MODEL, not the shipped code (D-011): the order in which the client storage registry (Servo components/storage/client_storage.rs,
 // our RedbEngine) creates and deletes an IndexedDB database's directory and its row, and the sweep at startup. The shipped code does
 // file system calls and redb commits, which Verus does not run; this mirrors their order, step for step.
 //

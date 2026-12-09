@@ -1,0 +1,147 @@
+From e3273e13e8a0afa0e3a1213fc3241ce93613db19 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Tue, 3 Nov 2026 00:00:29 +0000
+Subject: [PATCH] paint, script: Tick animations at the pace frames are drawn
+
+Script ticked itself every 20-30 ms and the renderer ticked on every state report, so frames queued faster than a software renderer draws them, and Renderer::update drew each queued frame in turn: 2.8 s in one call on pokoin.com. Ticks now come from the refresh driver, which an embedder can also ask to hold animations during input. Also LUCINANET_RENDER_STATS prints the time in update and render per frame.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/paint/painter.rs                   | 13 +++++++++++-
+ components/paint/refresh_driver.rs            | 20 +++++++++++++++----
+ components/script/event_loop/script_thread.rs |  9 ++++-----
+ components/shared/embedder/lib.rs             |  6 ++++++
+ 4 files changed, 38 insertions(+), 10 deletions(-)
+
+diff --git a/components/paint/painter.rs b/components/paint/painter.rs
+index 33b8c823a..d086060e8 100644
+--- a/components/paint/painter.rs
++++ b/components/paint/painter.rs
+@@ -396,6 +396,10 @@ impl Painter {
+             .any(WebViewRenderer::animation_callbacks_running)
+     }
+ 
++    pub(crate) fn should_tick_animations(&self) -> bool {
++        self.refresh_driver.should_tick_animations()
++    }
++
+     pub(crate) fn animating_webviews(&self) -> Vec<WebViewId> {
+         self.webview_renderers
+             .values()
+@@ -432,16 +436,23 @@ impl Painter {
+             None,
+             time_profiler_channel.clone(),
+             || {
++                let t0 = std::time::Instant::now();
+                 if let Some(renderer) = self.webrender_renderer.as_mut() {
+                     renderer.update();
+                 }
++                let update_ms = t0.elapsed().as_millis();
+ 
+                 // Paint the scene.
+                 // TODO(gw): Take notice of any errors the renderer returns!
+                 self.clear_background();
+                 if let Some(renderer) = self.webrender_renderer.as_mut() {
+                     let size = self.rendering_context.size2d().to_i32();
+-                    renderer.render(size, 0 /* buffer_age */).ok();
++                    let t1 = std::time::Instant::now();
++                    let results = renderer.render(size, 0 /* buffer_age */).ok();
++                    let render_ms = t1.elapsed().as_millis();
++                    if let (Some(results), true) = (results, std::env::var_os("LUCINANET_RENDER_STATS").is_some()) {
++                        eprintln!("wr: update {update_ms} render {render_ms} ms, draws {} color {} alpha {} frame_build {:.1} upload {:.3} MB {:.1} ms full_paint {}", results.stats.total_draw_calls, results.stats.color_target_count, results.stats.alpha_target_count, results.stats.frame_build_time, results.stats.texture_upload_mb, results.stats.resource_upload_time, results.stats.full_paint);
++                    }
+                 }
+             }
+         );
+diff --git a/components/paint/refresh_driver.rs b/components/paint/refresh_driver.rs
+index 9b07b451f..f8edb1edd 100644
+--- a/components/paint/refresh_driver.rs
++++ b/components/paint/refresh_driver.rs
+@@ -51,6 +51,10 @@ impl BaseRefreshDriver {
+         }
+     }
+ 
++    pub(crate) fn should_tick_animations(&self) -> bool {
++        self.refresh_driver.should_tick_animations()
++    }
++
+     pub(crate) fn add_observer(&self, observer: Rc<dyn RefreshDriverObserver>) {
+         let mut observers = self.observers.borrow_mut();
+         observers.push(observer);
+@@ -134,6 +138,13 @@ impl AnimationRefreshDriverObserver {
+             return false;
+         }
+ 
++        // LucinaNet: while animating, ticks come only from the refresh driver. Ticking on every report as
++        // well ran script and WebRender at their own pace, faster than a software renderer can draw, and
++        // `Renderer::update` then has to draw each queued frame.
++        if self.animating.get() {
++            return false;
++        }
++
+         if let Err(error) =
+             self.constellation_sender
+                 .send(EmbedderToConstellationMessage::TickAnimation(vec![
+@@ -143,10 +154,6 @@ impl AnimationRefreshDriverObserver {
+             warn!("Sending tick to constellation failed ({error:?}).");
+         }
+ 
+-        if self.animating.get() {
+-            return false;
+-        }
+-
+         self.animating.set(true);
+         true
+     }
+@@ -164,6 +171,11 @@ impl RefreshDriverObserver for AnimationRefreshDriverObserver {
+             return false;
+         }
+ 
++        if !painter.should_tick_animations() {
++            self.animating.set(true);
++            return true;
++        }
++
+         // Request new animation frames from all animating WebViews.
+         if let Err(error) =
+             self.constellation_sender
+diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
+index 0519cea75..f08aa7667 100644
+--- a/components/script/event_loop/script_thread.rs
++++ b/components/script/event_loop/script_thread.rs
+@@ -1328,11 +1328,10 @@ impl ScriptThread {
+         // slow down rAFs that don't change the DOM.
+         //
+         // TODO: Should either of these delays be reduced to also reduce update latency?
+-        let animation_delay = if running_animations && !needs_rendering_update {
+-            // 30 milliseconds (33 FPS) is used here as the rendering isn't changing
+-            // so it isn't a problem to slow down rAF callback calls. In addition, this allows
+-            // renderer-based ticks to arrive first.
+-            Duration::from_millis(30)
++        let animation_delay = if running_animations {
++            // LucinaNet: the renderer ticks animations at the pace it can draw. This is only a fallback:
++            // ticking here as well queues frames faster than a software renderer draws them.
++            Duration::from_millis(500)
+         } else {
+             // 20 milliseconds (50 FPS) is used here in order to allow any renderer-based
+             // animation ticks to arrive first.
+diff --git a/components/shared/embedder/lib.rs b/components/shared/embedder/lib.rs
+index a842ae16a..af126c36c 100644
+--- a/components/shared/embedder/lib.rs
++++ b/components/shared/embedder/lib.rs
+@@ -294,6 +294,12 @@ pub trait RefreshDriver {
+     /// Multiple callbacks may be registered for the same frame. It is up to the implementation
+     /// to call *all* callbacks that have been registered since the last frame.
+     fn observe_next_frame(&self, start_frame_callback: Box<dyn Fn() + Send + 'static>);
++
++    /// LucinaNet: whether this frame should also advance animations. A frame without them paints only
++    /// what input moved.
++    fn should_tick_animations(&self) -> bool {
++        true
++    }
+ }
+ 
+ /// Credentials to use in an HTTP authentication challenge.
+-- 
+2.53.0
+

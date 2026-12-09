@@ -76,7 +76,7 @@ pub fn render_html(sessions: &[SessionErrors]) -> String {
 /// the line that says what happened when the last one was used.
 pub fn render_html_with(sessions: &[SessionErrors], page: &Page) -> String {
     let mut out = String::with_capacity(4096);
-    head(&mut out, "LucinaNet — Session errors");
+    head(&mut out, "Lucinet — Session errors");
     out.push_str("<h1>Session errors</h1>\n");
     out.push_str(PRIVACY_NOTE_HTML);
     if let Some(notice) = page.notice {
@@ -86,7 +86,7 @@ pub fn render_html_with(sessions: &[SessionErrors], page: &Page) -> String {
         out.push_str(&format!("<p class=\"actions\"><a href=\"{}\">Clear all</a></p>\n", escape(href)));
     }
     if sessions.is_empty() {
-        out.push_str("<p class=\"meta\">Nothing has gone wrong yet, or LucinaNet has not been pointed at a profile directory.</p>\n");
+        out.push_str("<p class=\"meta\">Nothing has gone wrong yet, or Lucinet has not been pointed at a profile directory.</p>\n");
     }
     for session in sessions {
         render_session_html(&mut out, session, page);
@@ -117,13 +117,13 @@ fn head(out: &mut String, title: &str) {
 /// The same sessions as text: for a terminal, a saved file, or `lucinanet --errors`.
 pub fn render_text(sessions: &[SessionErrors]) -> String {
     let mut out = String::with_capacity(2048);
-    out.push_str("LucinaNet - session errors\n");
+    out.push_str("Lucinet - session errors\n");
     out.push_str(
         "Hosts, file names, line numbers and counts only: no page text, no query, no cookies, \
          nothing you typed.\n\n",
     );
     if sessions.is_empty() {
-        out.push_str("Nothing has gone wrong yet, or LucinaNet has not been pointed at a profile directory.\n");
+        out.push_str("Nothing has gone wrong yet, or Lucinet has not been pointed at a profile directory.\n");
     }
     for session in sessions {
         render_session_text(&mut out, session);
@@ -164,7 +164,7 @@ fn foot_html(page: &Page) -> String {
         body.push_str("Deleting <code>errors.jsonl</code> and its <code>errors.N.jsonl</code> neighbours takes this page back to empty.");
     }
     body.push_str(
-        " To stop LucinaNet writing it, set <code>error_log</code> to <code>false</code> in the \
+        " To stop Lucinet writing it, set <code>error_log</code> to <code>false</code> in the \
          <code>privacy</code> part of the profile's <code>prefs.json</code>, or start it with \
          <code>LUCINANET_ERRLOG=0</code> — the environment wins over the file, and either one leaves \
          the lines already there until you clear them.",
@@ -181,9 +181,9 @@ pub fn render_clear_ask(target: &Target, confirm_href: &str, back_href: &str) ->
         Target::Host(page_host) => format!("Clear {}?", host_label(page_host)),
     };
     let mut out = String::with_capacity(2048);
-    head(&mut out, "LucinaNet — Clear the session error log?");
+    head(&mut out, "Lucinet — Clear the session error log?");
     out.push_str(&format!("<h1>{}</h1>\n", escape(&heading)));
-    out.push_str(&format!("<p>LucinaNet will take <strong>{}</strong> out of the log.</p>\n", target_words(target)));
+    out.push_str(&format!("<p>Lucinet will take <strong>{}</strong> out of the log.</p>\n", target_words(target)));
     out.push_str(
         "<p class=\"note\">It asks nothing of the site and forgets nothing else: not the history, not \
          the cookies, not the zoom. The errors stay errors — the next time one of them happens it is \
@@ -352,8 +352,9 @@ pub fn stamp(t_ms: u64) -> String {
 }
 
 /// The proleptic Gregorian civil date of a number of days since 1970-01-01 - Howard Hinnant's
-/// `civil_from_days`, the arithmetic every date library uses for exactly this.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
+/// `civil_from_days`, the arithmetic every date library uses for exactly this. Also what names a day's
+/// telemetry file (`crate::daily`), which is why it is the crate's and not this page's.
+pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
     let era = if shifted >= 0 { shifted } else { shifted - 146_096 } / 146_097;
     let day_of_era = (shifted - era * 146_097) as u64; // [0, 146096]

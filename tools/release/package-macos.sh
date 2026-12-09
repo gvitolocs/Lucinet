@@ -1,13 +1,13 @@
 #!/bin/bash
-# Build a macOS .app bundle for LucinaNet from an already built arm64 binary. Run it on a Mac: the Apple SDK licence
+# Build a macOS .app bundle for Lucinet from an already built arm64 binary. Run it on a Mac: the Apple SDK licence
 # means the engine is built there anyway, and the icon needs sips/iconutil while the signing needs codesign.
 #
-#   tools/release/package-macos.sh --executable <arm64 binary> --fonts <dir> --output <.../LucinaNet.app> \
+#   tools/release/package-macos.sh --executable <arm64 binary> --fonts <dir> --output <.../Lucinet.app> \
 #                                  --version <0.1.0> --source <provenance line> [--zip <out.zip>]
 #
 # Everything it needs is an explicit argument. It never asks git for a revision: a tree with uncommitted changes would
 # otherwise be packaged under a claim ("main") that the binary does not support. --source is copied verbatim into the
-# manifest, so the maintainer decides what it says.
+# manifest, so the owner decides what it says.
 #
 # It writes nothing outside --output, --manifest and --zip, and fails if any of those already exists: an existing
 # install is never overwritten. The bundle is staged in the output's own parent directory and moved into place at the
@@ -16,7 +16,12 @@
 #
 # Ad-hoc signing (no identity, no notarisation), the same as .github/workflows/release.yml: the bundle runs on the Mac
 # that built it, which is the only Mac this project ships to today. There is deliberately no --identity option: a
-# Developer ID flow needs the maintainer's Apple account and its own review, not an option on a packager.
+# Developer ID flow needs the owner's Apple account and its own review, not an option on a packager.
+#
+# RELEASE PRECONDITION (LN-C111, comment only — this script does not run it): before the bundle this packages is installed on a
+# Mac (or its source pushed publicly), the nightly zero-network result for that commit must be GREEN:
+#   tests/zero-network/release-check.sh "$HOME/scratch/lucinanet/nightly/zero-network.log" <commit>   # must exit 0
+# A red or stale nightly blocks the install and the push. See docs/release-checklist.md.
 set -u
 
 PROG=package-macos
@@ -30,7 +35,8 @@ usage: package-macos.sh --executable F --fonts D --output APP --version V --sour
 required
   --executable F   an already built Mach-O arm64 engine binary (read-only input)
   --fonts D        font directory; must hold at least one .ttf/.otf and the licence that covers them
-  --output APP     the .app to create, e.g. .../staging/LucinaNet.app (must not exist)
+  --output APP     the .app to create, e.g. .../staging/Lucinet.app (must not exist); Finder shows this folder name,
+                   and the .icns inside takes the same stem
   --version V      MAJOR.MINOR.PATCH (a leading v is dropped; prereleases are refused — not valid for Apple's plist keys)
   --source S       provenance of the executable, copied verbatim into the manifest
 
@@ -92,6 +98,10 @@ case $BIN_NAME in .|..) die "--bin-name must not be '$BIN_NAME': the engine path
 
 [ -d "$ROOT/packaging/macos" ] || die "templates missing under $ROOT/packaging/macos"
 [ -f "$EXEC" ] && [ -r "$EXEC" ] || die "no readable engine binary at $EXEC"
+# LN-C116: a harness build (test and measurement doors, docs/harness-doors.md) is never packaged, and never put over an installed app.
+# shellcheck source=tools/release/harness-guard.sh
+. "$ROOT/tools/release/harness-guard.sh"
+refuse_harness_binary "$PROG" "$EXEC" "$OUTPUT"
 fileinfo=$(file -b "$EXEC") || die "file(1) failed on $EXEC"
 case $fileinfo in *Mach-O*) ;; *) die "$EXEC is not a Mach-O binary ($fileinfo): the engine cannot be cross-built on Linux";; esac
 ARCHS=""
@@ -154,6 +164,9 @@ substitute() { local dst=$1 content=$2; shift 2
 
 STAGE=$OUTDIR/.$(basename "$OUTPUT").stage.$$
 APP=$STAGE/$(basename "$OUTPUT")
+# The icon is named after the bundle it belongs to: a release that passes Lucinet.app ships Lucinet.icns, and a test
+# that stages its own fixture keeps its own stem. The name keys of the plist are the template's own literal.
+APP_NAME=$(basename "$OUTPUT" .app)
 cleanup() { [ -n "${STAGE:-}" ] && [ -d "$STAGE" ] && rm -rf "$STAGE"; }
 on_exit() { local rc=$?; cleanup; exit "$rc"; }
 trap on_exit EXIT INT TERM
@@ -165,7 +178,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/fonts" "$APP/Contents/Re
 # is interpolated from the 512 master and the manifest says so: no art is redrawn, and nothing is claimed to be of
 # native 1024 quality. An exact-size render from the SVG would be better and needs a renderer (rsvg-convert or
 # inkscape) that the build Macs do not have; install one and this script still uses the PNG masters unchanged.
-ICONSET=$STAGE/LucinaNet.iconset
+ICONSET=$STAGE/$APP_NAME.iconset
 mkdir -p "$ICONSET"
 put_icon() { local src=$LOGO/lucinanet-$1.png dst=$ICONSET/$2 want=$3 got
   cp "$src" "$dst" || die "cannot copy $src into the iconset"
@@ -189,8 +202,8 @@ chmod 0644 "$ICONSET/icon_512x512@2x.png"
 up=$(png_size "$ICONSET/icon_512x512@2x.png")
 [ "$up" = 1024x1024 ] || die "the interpolated 1024 tile came out $up"
 say "icon icon_512x512@2x.png 1024x1024 (interpolated from the 512 master)"
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/LucinaNet.icns" || die "iconutil failed to build the .icns"
-ICNS=$APP/Contents/Resources/LucinaNet.icns
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/$APP_NAME.icns" || die "iconutil failed to build the .icns"
+ICNS=$APP/Contents/Resources/$APP_NAME.icns
 [ -s "$ICNS" ] || die "the .icns is empty"
 [ "$(head -c 4 "$ICNS")" = icns ] || die "the .icns does not start with the icns magic"
 
@@ -198,11 +211,11 @@ ICNS=$APP/Contents/Resources/LucinaNet.icns
 install -m 0755 "$EXEC" "$APP/Contents/MacOS/$BIN_NAME" || die "cannot stage the engine binary"
 substitute "$APP/Contents/MacOS/$LAUNCHER_NAME" "$(cat "$ROOT/packaging/macos/launcher.sh")" '@BIN_NAME@' "$BIN_NAME"
 substitute "$APP/Contents/Info.plist" "$(cat "$ROOT/packaging/macos/Info.plist.in")" \
-  '@EXECUTABLE@' "$LAUNCHER_NAME" '@ICON_FILE@' LucinaNet.icns '@BUNDLE_ID@' "$BUNDLE_ID" \
+  '@EXECUTABLE@' "$LAUNCHER_NAME" '@ICON_FILE@' "$APP_NAME.icns" '@BUNDLE_ID@' "$BUNDLE_ID" \
   '@SHORT_VERSION@' "$VERSION" '@BUILD_VERSION@' "$BUNDLE_VERSION"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null || die "the staged Info.plist does not parse"
 
-# AppleDouble (._*) and local xattrs stay out of a bundle that other people install.
+# AppleDouble (._*) and the owner's xattrs stay out of a bundle that other people install.
 ( cd "$FONTS" && find . -type f ! -name '._*' -print0 ) | LC_ALL=C sort -z > "$STAGE/.fonts.list"
 while IFS= read -r -d '' f; do
   r=${f#./}

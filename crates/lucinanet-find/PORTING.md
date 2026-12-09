@@ -9,7 +9,7 @@ Revisions read, both `main` of 2026-11-11:
 - **Firefox** `mozilla-firefox/firefox` @`33abb900fc1646fef2e5ffed2d6b22e806ae10c1` — MPL-2.0
 - **Chromium** `chromium/chromium` @`e9a46735de970a8e31217f2233efa3a47a1c337d` — BSD-3-Clause
 
-Sources were fetched with curl into `<work-dir>/lucinanet/batch1/src/` (outside the repository). Verdicts below:
+Sources were fetched with curl into `~/scratch/lucinanet/batch1/src/` (outside the repository). Verdicts below:
 
 | verdict | meaning |
 | --- | --- |
@@ -174,6 +174,16 @@ there is no `NOTICE` file (see Licences).
     `search` takes an explicit `from` instead of reading a selection, `State` carries `wrapped` instead of returning a
     result code, and `Pos` names a run index instead of a DOM node. The `CounterStyle` enum exists because two
     wordings were specified; `Firefox` is the one the browser actually shows.
+12. **`State::epoch`, the find's stamp.** *Ours, and not from a browser: the change brief (LN-C107) asks for it.*
+    The bar reads the page through the engine, so an answer can land after a later `search` or `refresh` has
+    already re-derived the matches from the page as it is now, and painting the older one would highlight ranges
+    of text that is gone. Each of those two calls therefore counts a private `u64` up by one and stamps the
+    returned `State` with it, and `Finder::is_current` answers the consumer's question — apply the state or drop
+    it. `next` and `previous` keep the stamp of the search whose list they walk, and a blank `search` is stamped
+    like any other: clearing is an answer too. Nothing of this was read off Firefox or Chromium — how each browser
+    keeps a stale find off screen is plumbing on their side of the boundary this crate sits at — so it stands as an
+    API addition of ours. It is a counter and not a clock, so the "everything that needs a clock" exclusion below
+    still holds.
 
 ## Not ported, and why
 

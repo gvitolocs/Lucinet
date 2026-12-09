@@ -1,0 +1,30 @@
+From 03098c4ac9cc7ae56a6efbdc83cde3f034449c37 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Tue, 3 Nov 2026 00:00:29 +0000
+Subject: [PATCH] script: A page leaving history must not panic on a parent
+ already gone
+
+Seen with a short session history: the assertion took down the script thread.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/script/dom/window/windowproxy.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/components/script/dom/window/windowproxy.rs b/components/script/dom/window/windowproxy.rs
+index 81d0a76df..8aa3e054c 100644
+--- a/components/script/dom/window/windowproxy.rs
++++ b/components/script/dom/window/windowproxy.rs
+@@ -947,7 +947,8 @@ impl WindowProxy {
+             ))
+         } else if let Some(parent_proxy) = self.parent() {
+             // Step 4. Assert: parentDoc is fully active.
+-            assert!(parent_proxy.currently_active().is_some());
++            // LucinaNet: a page leaving history can have its parent go first. As for the local case above.
++            parent_proxy.currently_active()?;
+             parent_proxy.document_origin_and_internal_ancestor_origin_objects_list()
+         } else {
+             None
+-- 
+2.53.0
+

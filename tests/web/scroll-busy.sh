@@ -1,5 +1,5 @@
 #!/bin/sh
-# scroll-busy: does scrolling wait for script? (and the regression test for the planned "a scroll the
+# scroll-busy: does scrolling wait for script? (SCROLL-02, and the regression test for the planned "a scroll the
 # renderer applies at once when no blocking listener is on the path".)
 #   tests/web/scroll-busy.sh [--bin PATH] [--steps N] [--delta PX] [--scale N]
 #
@@ -18,7 +18,7 @@
 # a measurement, printed, not a pass/fail), 1 a run produced no frame timeline, 2 binary not executable.
 set -u
 
-bin=${LUCINANET_BIN:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target/probe/lucinanet-servo}
+bin=${LUCINANET_BIN:-$HOME/scratch/lucinanet/target/probe/lucinanet-servo}
 steps=240
 delta=40
 scale=1

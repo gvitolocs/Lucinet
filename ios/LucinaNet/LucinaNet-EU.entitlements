@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Only the EU target signs with this file (project.yml, CODE_SIGN_ENTITLEMENTS); the rest-of-world target
+		has no entitlements at all, because Apple requires WebKit there. Both keys below are issued per app and
+		per region after a signed addendum, so this file is a request made in build settings, not a grant: the
+		target will not sign until Apple has granted them. -->
+	<!-- The Web Browser Engine Entitlement: "enables your browser app to implement an alternative browser
+		engine". EU only, iOS 17.4 and later.
+		https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser-engine.host -->
+	<key>com.apple.developer.web-browser-engine.host</key>
+	<true/>
+	<!-- The host entitlement is only issued to an app that can be the default browser, so the default-browser
+		entitlement goes on the app too.
+		https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser -->
+	<key>com.apple.developer.web-browser</key>
+	<true/>
+</dict>
+</plist>

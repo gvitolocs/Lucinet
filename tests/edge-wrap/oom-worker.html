@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>OOM in a dedicated worker</title>
+<title>LN-C051 OOM in a dedicated worker</title>
 <body>
 <p>Exhausts a capped JS heap inside a dedicated worker's message handler and its microtasks, so
 the worker thread's context is poisoned inside a worker task. The worker is a data: URL, since a

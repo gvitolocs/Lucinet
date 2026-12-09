@@ -1,0 +1,22 @@
+lucinanet: ready 1920x1080
+lucinanet: first frame on screen at_us=473437858
+[2026-11-02T15:22:02Z ERROR servo_base::threadboost::linux_sysfs] Failed to determine non-little cpu cores: failed to read /sys/devices/system/cpu/possible: Os { code: 2, kind: NotFound, message: "No 
+lucinanet: engine up in 66 ms, rss 47696 KiB
+lucinanet: paint 330 us, copy 25051 us
+lucinanet: paint 165815 us, copy 9618 us
+lucinanet: paint 48430 us, copy 9455 us
+lucinanet: paint 87070 us, copy 9500 us
+lucinanet: paint 140341 us, copy 4392 us
+lucinanet: paint 131177 us, copy 10642 us
+lucinanet: paint 12826 us, copy 9429 us
+lucinanet: paint 8813 us, copy 4516 us
+lucinanet: paint 65866 us, copy 4429 us
+lucinanet: wheel -5 to frame 168 ms
+lucinanet: paint 62238 us, copy 4405 us
+lucinanet: wheel -5 to frame 156 ms
+lucinanet: paint 61693 us, copy 4481 us
+lucinanet: wheel -5 to frame 152 ms
+lucinanet: paint 61655 us, copy 4429 us
+lucinanet: wheel 5 to frame 144 ms
+still-running
+Threads:	27

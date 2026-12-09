@@ -1,0 +1,84 @@
+From 02dfd22f74381f49d72aed4a20344a147d2d7a62 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 09:16:37 +0000
+Subject: [PATCH] LucinaNet: CA roots in the binary, mapped font files, CJK
+ collections as last fallback
+
+---
+ components/fonts/platform/freetype/font_list.rs | 9 ++++++++-
+ components/net/Cargo.toml                       | 1 +
+ components/net/connector.rs                     | 7 ++++++-
+ 3 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/components/fonts/platform/freetype/font_list.rs b/components/fonts/platform/freetype/font_list.rs
+index db12f90ea..260167153 100644
+--- a/components/fonts/platform/freetype/font_list.rs
++++ b/components/fonts/platform/freetype/font_list.rs
+@@ -6,11 +6,13 @@
+ //! and no font configuration, so the list is what a directory holds. `LUCINANET_FONT_DIRS` names the
+ //! directories (`:` separated); families and styles come from each font's `name` and `OS/2` tables.
+ 
++use std::fs::File;
+ use std::path::Path;
+ use std::sync::LazyLock;
+ 
+ use fonts_traits::{FontTemplate, FontTemplateDescriptor, LocalFontIdentifier};
+ use icu_locale_core::subtags::language;
++use memmap2::Mmap;
+ use servo_base::text::{UnicodeBlock, UnicodeBlockMethod};
+ use style::Atom;
+ use style::values::computed::font::GenericFontFamily;
+@@ -63,7 +65,8 @@ fn scan_directory(dir: &Path, faces: &mut Vec<Face>) {
+         let (true, Some(name)) = (is_font, path.to_str()) else {
+             continue;
+         };
+-        let Ok(data) = std::fs::read(&path) else {
++        // Mapped: the list needs only each face's tables, and CJK collections are 20 MB on a slow disk.
++        let Ok(data) = File::open(&path).and_then(|file| unsafe { Mmap::map(&file) }) else {
+             continue;
+         };
+         read_faces(&data, name, faces);
+@@ -257,6 +260,10 @@ pub fn fallback_font_families(options: FallbackFontSelectionOptions) -> Vec<&'st
+     families.push("DejaVu Sans");
+     families.push("DejaVu Sans Mono");
+     families.push("FreeSans");
++    // LucinaNet: CJK punctuation is Script::Common and in no block handled above.
++    families.push("Noto Sans CJK JP");
++    families.push("Noto Sans CJK SC");
++    families.push("Noto Sans CJK KR");
+     families.push("Symbola");
+     families.push("Droid Sans Fallback");
+ 
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index 9acc21eae..33102c095 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -92,6 +92,7 @@ tracing = { workspace = true, optional = true }
+ tungstenite = { workspace = true }
+ url = { workspace = true }
+ uuid = { workspace = true }
++webpki-root-certs = "1"
+ webpki-roots = { workspace = true }
+ webrender_api = { workspace = true }
+ 
+diff --git a/components/net/connector.rs b/components/net/connector.rs
+index b1bf34315..b5c90acc2 100644
+--- a/components/net/connector.rs
++++ b/components/net/connector.rs
+@@ -410,7 +410,12 @@ static CRYPTO_PROVIDER_CACHE: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| {
+ static RUSTLS_PLATFORM_VERIFIER_CACHE: LazyLock<Arc<rustls_platform_verifier::Verifier>> =
+     LazyLock::new(|| {
+         Arc::new(
+-            rustls_platform_verifier::Verifier::new(CRYPTO_PROVIDER_CACHE.clone())
++            // LucinaNet: Juno has no system CA store, so the roots travel with the binary. System roots
++            // still count when a system has them.
++            rustls_platform_verifier::Verifier::new_with_extra_roots(
++                webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned(),
++                CRYPTO_PROVIDER_CACHE.clone(),
++            )
+                 .expect("Could not initialize platform certificate verifier"),
+         )
+     });
+-- 
+2.53.0
+

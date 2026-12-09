@@ -22,9 +22,8 @@ because it is the media baseline.
 
 ## Exact invocations
 
-From the root of a separate working copy of the repository (`$WORK_DIR/LucinaNet/health-suite`, `WORK_DIR` a scratch
-directory). The wrapper builds the tool if needed, writes the server config, starts `wpt serve`, runs the
-selection, and kills the server.
+From the worktree root (`/home/nez/Projects/.worktrees/LucinaNet/health-suite`). The wrapper builds the
+tool if needed, writes the server config, starts `wpt serve`, runs the selection, and kills the server.
 
 ```sh
 # CSS masking (502 reftest variants + 64 testharness + 5 crashtest)
@@ -48,7 +47,7 @@ tests/wpt/run-reftests.sh --include css/css-masking/ --types reftest
 tests/wpt/run-reftests.sh --include css/css-fonts/ --types testharness
 
 # Smoke: 8 tests, keep every PNG
-OUT=$WORK_DIR/lucinanet/health/wpt-smoke \
+OUT=/home/nez/scratch/lucinanet/health/wpt-smoke \
   tests/wpt/run-reftests.sh --include css/css-masking/ --limit 8 --keep-all
 
 # Preview the selection without rendering anything
@@ -62,14 +61,14 @@ Asking for `--include fonts/` selects zero tests and exits 2.
 
 | var | default | meaning |
 | --- | --- | --- |
-| `BIN` | `target/probe/lucinanet-servo` | the renderer to test |
-| `SERVO` | `/home/user/Projects/Lucina/LucinaNet-servo` | the fork holding `tests/wpt/` |
+| `BIN` | `/home/nez/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo` | the renderer to test |
+| `SERVO` | `/home/nez/Projects/Lucina/LucinaNet-servo` | the fork holding `tests/wpt/` |
 | `MANIFEST` | `$SERVO/tests/wpt/meta/MANIFEST.json` | the v9 manifest |
-| `OUT` | `$WORK_DIR/lucinanet/health/wpt-reftest` | results, PNGs, logs, config |
+| `OUT` | `/home/nez/scratch/lucinanet/health/wpt-reftest` | results, PNGs, logs, config |
 | `PORT` | `8123` | localhost http port; an already-running server there is reused |
-| `CARGO_TARGET_DIR` | `$WORK_DIR/lucinanet/health/target-wpt` | scratch build dir, never the worktree |
+| `CARGO_TARGET_DIR` | `/home/nez/scratch/lucinanet/health/target-wpt` | scratch build dir, never the worktree |
 | `CARGO_BUILD_JOBS` | `3` | capped; do not raise it on this box |
-| `FONT_DIRS` | `$WORK_DIR/lucinanet/fonts` | `LUCINANET_FONT_DIRS` |
+| `FONT_DIRS` | `/home/nez/scratch/lucinanet/fonts` | `LUCINANET_FONT_DIRS` |
 | `MAX_C` | `90` | Tctl pause threshold; `0` disables the gate |
 | `BUILD` | `0` | `1` forces a rebuild |
 | `TOOL` | `$CARGO_TARGET_DIR/release/wpt-reftest` | use a prebuilt scorer |
@@ -89,10 +88,10 @@ a warning; if *nothing at all* is selected the run exits 2.
 The tool can also be run directly against an already-running server:
 
 ```sh
-$WORK_DIR/lucinanet/health/target-wpt/release/wpt-reftest \
-  --manifest /home/user/Projects/Lucina/LucinaNet-servo/tests/wpt/meta/MANIFEST.json \
-  --bin target/probe/lucinanet-servo \
-  --out $WORK_DIR/lucinanet/health/wpt-reftest \
+/home/nez/scratch/lucinanet/health/target-wpt/release/wpt-reftest \
+  --manifest /home/nez/Projects/Lucina/LucinaNet-servo/tests/wpt/meta/MANIFEST.json \
+  --bin /home/nez/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo \
+  --out /home/nez/scratch/lucinanet/health/wpt-reftest \
   --base-url http://localhost:8123 --include css/css-masking/ --limit 8
 ```
 
@@ -100,7 +99,7 @@ Each render is:
 
 ```sh
 LUCINANET_RASTER=rust LUCINANET_CONSOLE=1 LUCINANET_PROFILE_DIR=none \
-LUCINANET_FONT_DIRS=$WORK_DIR/lucinanet/fonts \
+LUCINANET_FONT_DIRS=/home/nez/scratch/lucinanet/fonts \
 LUCINANET_RENDER_HOLD=2 LUCINANET_USER_JS=<out>/report.js \
   timeout -k 5 60 "$BIN" --render "http://localhost:8123/$t" "$out/shots/$t.png" 800x600
 ```
@@ -205,11 +204,11 @@ never render the same reference twice.
 
 On a host with no `k10temp` (or with `--max-c 0`) the gate is a no-op: **the caller must then wrap the
 run in the project's heatpause guard**, e.g. the `systemd-run --user --scope -p CPUQuota=200%` form
-above plus `$WORK_DIR/lucinanet/health/heatpause`.
+above plus `/home/nez/scratch/lucinanet/health/heatpause`.
 
 ## Limitations — read before scoring anything
 
-- **Localhost only.** the build host has no `web-platform.test` host entries, and the config serves http on one
+- **Localhost only.** nezopt has no `web-platform.test` host entries, and the config serves http on one
   port with `check_subdomains: false` and no https/ws/h2 ports. **Cross-origin subtests will fail here
   and must not be counted as engine bugs.** `.https.`, `.h2.`, `.http2.` and `.webtransport.` variants
   are excluded by default for that reason (`--no-default-excludes` puts them back). That is the whole
@@ -256,6 +255,6 @@ list, and the exit codes.
 
 ```sh
 cd tools/wpt-reftest
-CARGO_TARGET_DIR=$WORK_DIR/lucinanet/health/target-wpt CARGO_BUILD_JOBS=3 \
+CARGO_TARGET_DIR=/home/nez/scratch/lucinanet/health/target-wpt CARGO_BUILD_JOBS=3 \
   cargo test --release --offline
 ```

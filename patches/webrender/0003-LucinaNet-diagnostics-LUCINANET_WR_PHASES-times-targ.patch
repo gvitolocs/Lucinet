@@ -1,0 +1,193 @@
+From 29c07a6da20eac5e993f87f5994a8c6d62028313 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 15:47:05 +0000
+Subject: [PATCH] LucinaNet diagnostics: LUCINANET_WR_PHASES times targets,
+ tiles and composite and names offscreen surfaces; LUCINANET_WR_INVALIDATION
+ says which tile was invalidated and why
+
+Both off unless set.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/invalidation/cached_surface.rs | 10 ++++++
+ src/picture_composite_mode.rs      | 15 +++++++++
+ src/renderer/mod.rs                | 51 ++++++++++++++++++++++++++++++
+ 3 files changed, 76 insertions(+)
+
+diff --git a/src/invalidation/cached_surface.rs b/src/invalidation/cached_surface.rs
+index 64ecef0..6e81b4b 100644
+--- a/src/invalidation/cached_surface.rs
++++ b/src/invalidation/cached_surface.rs
+@@ -286,6 +286,16 @@ impl CachedSurface {
+         invalidation_rect: Option<PictureRect>,
+         reason: InvalidationReason,
+     ) {
++        // LucinaNet: `LUCINANET_WR_INVALIDATION` says which tile was invalidated, where and why.
++        static LOG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if *LOG.get_or_init(|| std::env::var_os("LUCINANET_WR_INVALIDATION").is_some()) {
++            let r = self.local_rect;
++            eprintln!(
++                "wr-inval tile at {:.0},{:.0} {:.0}x{:.0}: {:?} {:?}",
++                r.min.x, r.min.y, r.width(), r.height(), reason,
++                invalidation_rect.map(|i| (i.min.x as i32, i.min.y as i32, i.width() as i32, i.height() as i32)),
++            );
++        }
+         self.is_valid = false;
+ 
+         match invalidation_rect {
+diff --git a/src/picture_composite_mode.rs b/src/picture_composite_mode.rs
+index 880019a..58b2a34 100644
+--- a/src/picture_composite_mode.rs
++++ b/src/picture_composite_mode.rs
+@@ -306,6 +306,21 @@ pub fn prepare_composite_mode(
+     data_stores: &mut DataStores,
+     extra_gpu_data: &mut SmallVec<[GpuBufferAddress; 1]>,
+ ) -> (SurfaceDescriptor, [Option<RenderTaskId>; 2]) {
++    // LucinaNet: `LUCINANET_WR_PHASES` names each offscreen surface a frame asks for.
++    static PHASES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *PHASES.get_or_init(|| std::env::var_os("LUCINANET_WR_PHASES").is_some()) {
++        eprintln!(
++            "wr-surface {} task {}x{} clipped {:.0}x{:.0} at {:.0},{:.0} scale {:.2}",
++            composite_mode.kind(),
++            surface_rects.task_size.width,
++            surface_rects.task_size.height,
++            surface_rects.clipped.width(),
++            surface_rects.clipped.height(),
++            surface_rects.clipped.min.x,
++            surface_rects.clipped.min.y,
++            frame_state.surfaces[surface_index.0].device_pixel_scale.0,
++        );
++    }
+     let surface = &frame_state.surfaces[surface_index.0];
+     let surface_spatial_node_index = surface.surface_spatial_node_index;
+     let raster_spatial_node_index = surface.raster_spatial_node_index;
+diff --git a/src/renderer/mod.rs b/src/renderer/mod.rs
+index 7e54ba0..84b2eb7 100644
+--- a/src/renderer/mod.rs
++++ b/src/renderer/mod.rs
+@@ -3907,6 +3907,12 @@ impl Renderer {
+             }
+         }
+ 
++        // LucinaNet: `LUCINANET_WR_PHASES` times each kind of target and the composite, per frame.
++        static PHASES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        let phases = *PHASES.get_or_init(|| std::env::var_os("LUCINANET_WR_PHASES").is_some());
++        let (mut t_cache, mut t_tiles, mut t_alpha, mut t_color) = (0f64, 0f64, 0f64, 0f64);
++        let (mut n_tiles, mut tile_px, mut color_px) = (0usize, 0i64, 0i64);
++        let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+         for (_pass_index, pass) in frame.passes.iter_mut().enumerate() {
+             #[cfg(not(target_os = "android"))]
+             let _gm = self.gpu_profiler.start_marker(&format!("pass {}", _pass_index));
+@@ -3917,6 +3923,7 @@ impl Renderer {
+             // cache targets have already been updated and can be
+             // skipped this time.
+             if !frame.has_been_rendered {
++                let t = std::time::Instant::now();
+                 for (&texture_id, target) in &pass.texture_cache {
+                     self.draw_render_target(
+                         texture_id,
+@@ -3925,6 +3932,7 @@ impl Renderer {
+                         &mut results.stats,
+                     );
+                 }
++                t_cache += ms(t);
+ 
+                 if !pass.picture_cache.is_empty() {
+                     self.profile.inc(profiler::COLOR_PASSES);
+@@ -3933,6 +3941,9 @@ impl Renderer {
+                 // Draw picture caching tiles for this pass.
+                 for picture_target in &pass.picture_cache {
+                     results.stats.color_target_count += 1;
++                    let t = std::time::Instant::now();
++                    n_tiles += 1;
++                    tile_px += picture_target.dirty_rect.area() as i64;
+ 
+                     let draw_target = match picture_target.surface {
+                         ResolvedSurfaceTexture::TextureCache { ref texture } => {
+@@ -3986,6 +3997,7 @@ impl Renderer {
+                         &mut results.stats,
+                     );
+ 
++                    t_tiles += ms(t);
+                     // Native OS surfaces must be unbound at the end of drawing to them
+                     if let ResolvedSurfaceTexture::Native { .. } = picture_target.surface {
+                         match self.current_compositor_kind {
+@@ -4001,6 +4013,7 @@ impl Renderer {
+                 }
+             }
+ 
++            let t = std::time::Instant::now();
+             for target in &pass.alpha.targets {
+                 results.stats.alpha_target_count += 1;
+                 self.draw_render_target(
+@@ -4011,7 +4024,23 @@ impl Renderer {
+                 );
+             }
+ 
++            t_alpha += ms(t);
++            let t = std::time::Instant::now();
+             for target in &pass.color.targets {
++                color_px += target.used_rect.map_or(0, |r| r.area()) as i64;
++                if phases {
++                    let r = target.used_rect.unwrap_or_default();
++                    eprintln!(
++                        "wr-target {}x{} at {},{}: batches {} vblur {} hblur {} scale {} svg {} blits {} prims {} borders {}",
++                        r.width(), r.height(), r.min.x, r.min.y,
++                        target.alpha_batch_containers.iter().map(|c| c.opaque_batches.len() + c.alpha_batches.len()).sum::<usize>(),
++                        target.vertical_blurs.values().map(|v| v.len()).sum::<usize>(), target.horizontal_blurs.values().map(|v| v.len()).sum::<usize>(), target.scalings.values().map(|v| v.len()).sum::<usize>(),
++                        target.svg_nodes.len(), target.blits.len(),
++                        target.prim_instances.iter().map(|m| m.values().map(|v| v.len()).sum::<usize>()).sum::<usize>(),
++                        target.border_segments_complex.len() + target.border_segments_solid.len(),
++                    );
++                }
++                let tt = std::time::Instant::now();
+                 results.stats.color_target_count += 1;
+                 self.draw_render_target(
+                     target.texture_id(),
+@@ -4019,8 +4048,21 @@ impl Renderer {
+                     &frame.render_tasks,
+                     &mut results.stats,
+                 );
++                if phases {
++                    eprintln!("wr-target took {:.1} ms", ms(tt));
++                    if ms(tt) > 3.0 {
++                        for c in target.alpha_batch_containers.iter() {
++                            let r = c.task_rect;
++                            let kinds: Vec<String> = c.opaque_batches.iter().chain(c.alpha_batches.iter())
++                                .map(|b| format!("{:?}x{}", b.key.kind, b.instances.len())).collect();
++                            eprintln!("wr-batches {}x{} at {},{} scissor {:?}: {}", r.width(), r.height(), r.min.x, r.min.y, c.task_scissor_rect.map(|s| (s.width(), s.height())), kinds.join(" "));
++                        }
++                    }
++                }
+             }
+ 
++            t_color += ms(t);
++
+             // Only end the pass here and invalidate previous textures for
+             // off-screen targets. Deferring return of the inputs to the
+             // frame buffer until the implicit end_pass in end_frame allows
+@@ -4032,12 +4074,21 @@ impl Renderer {
+             );
+         }
+ 
++        let t = std::time::Instant::now();
+         self.composite_frame(
+             frame,
+             device_size,
+             results,
+             present_mode,
+         );
++        if phases {
++            eprintln!(
++                "wr-phases cache {t_cache:.1} tiles {n_tiles} {t_tiles:.1} ms {} kpx, alpha {t_alpha:.1}, color {t_color:.1} ms {} kpx, composite {:.1} ms",
++                tile_px / 1000,
++                color_px / 1000,
++                ms(t)
++            );
++        }
+ 
+         frame.has_been_rendered = true;
+ 
+-- 
+2.53.0
+

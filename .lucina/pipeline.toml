@@ -1,0 +1,9 @@
+# A cargo check here compiles all of Servo, and the tests of lucinanet-servo and lucinanet-ui compile it again in the debug profile
+# (more than the 10-minute limit), so the merge gate is diffgate only; run the build and those tests yourself on the exact tree first
+# and put the proof in the merge commit message.
+# "off" is the spelling the deployed agentd reads: any other word, "none" included, ran like "touched". "none" works once agentd
+# carries SecretaryIOS branch lagent-cargo-none, and "off" keeps working then.
+[merge]
+diffgate = true
+cargo = "off"
+timeout_min = 10

@@ -1,8 +1,8 @@
 # lucinanet-shortcuts — porting record
 
-The browser's own keyboard shortcuts for Linux, as data, plus the match from a key press to a command. The two
-tables are Firefox's and Chromium's defaults, read from their sources at the pinned revisions; nothing here is
-written from memory of what a browser "usually" does.
+The browser's own keyboard shortcuts, as data, plus the match from a key press to a command. The tables are
+Firefox's and Chromium's Linux defaults and Firefox's macOS defaults, read from their sources at the pinned
+revisions; nothing here is written from memory of what a browser "usually" does.
 
 Base: LucinaNet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: MPL-2.0.
 
@@ -13,7 +13,7 @@ Base: LucinaNet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence
 | Firefox | `raw.githubusercontent.com/mozilla-firefox/firefox` | `33abb900fc1646fef2e5ffed2d6b22e806ae10c1` |
 | Chromium | `raw.githubusercontent.com/chromium/chromium` | `e9a46735de970a8e31217f2233efa3a47a1c337d` |
 | Linux kernel | `raw.githubusercontent.com/torvalds/linux` | `master`, fetched 2026-11-11 |
-| Servo (servoshell) | local `/home/user/Projects/Lucina/LucinaNet-servo` | `b26a7d92` pin |
+| Servo (servoshell) | local `/home/nez/Projects/Lucina/LucinaNet-servo` | `b26a7d92` pin |
 
 Both pinned shas answered HTTP 200 for every path the brief listed, with one exception: the brief's
 `browser/locales/en-US/browser/menu.ftl`-style location of the shortcut *characters* has moved. At `33abb90` a
@@ -41,6 +41,11 @@ not the chords.
 | `ports/servoshell/desktop/headed_window.rs` (LucinaNet-servo `b26a7d92`) | reference | MPL-2.0 | Cross-check only: Servo's own shell cycles tabs on Ctrl+PageDown/PageUp and reloads on F5, which is what both tables say. Its toolkit is not ours and nothing was taken. |
 | `crates/lucinanet-ui/src/tabs.rs`, `crates/lucinanet-ui/src/browser.rs` | reference | MPL-2.0 | Today's `tab_key` and the `KEY_L` branch, which rule 6 requires the tables to reproduce (`existing_tab_keys_unchanged`, `ctrl_l_focuses_address_bar_only_without_extra_modifiers`). |
 | `crates/lucinanet-media/Cargo.toml` | reference | MPL-2.0 | The crate header shape (the brief's "Crate shape" rule). |
+| `browser/base/content/browser-sets.inc.xhtml` @33abb90, the `XP_MACOSX` side of its guards | adapt | MPL-2.0 | `static FIREFOX_MAC`. The macosx branches of `goBackKb`/`goForwardKb` (accel on VK_LEFT/VK_RIGHT), `key_gotoHistory` (accel,shift), `key_search2` (`find-shortcut` with accel,alt), `key_stop_mac`, `key_sanitize_mac`, `key_viewSourceSafari`, `key_enterFullScreen`/`_old`/`_compat`, `key_preferencesCmdMac`, `key_quitApplication`; the `#ifndef XP_MACOSX` elements that therefore have no Mac row (`focusURLBar2` Alt+D, `key_reload_skip_cache2` Ctrl+F5) and the `XP_GNOME` ones a Mac build does not define. |
+| `browser/locales/en-US/browser/browserSets.ftl` @33abb90, the `[macos]`/`[other]` values | adapt | MPL-2.0 | The letters a Mac row carries that Linux does not: `nav-stop-shortcut` ".", `history-show-all-shortcut-mac` "Y", `downloads-shortcut` `[other]` "J", `quit-app-shortcut` "Q", `preferences-shortcut` "," (unused, see below), and `search-focus-shortcut-alt` whose `[other]` "E" never reaches a Mac because `key_search2` takes the find letter there. |
+| `toolkit/modules/ShortcutUtils.sys.mjs` @33abb90, the Darwin branches | adapt | MPL-2.0 | `metaKeyIsCommandKey()` (platform "macosx"), which is why `mods.meta` is Cmd and why `lookup` only rejects `meta` in a profile where it is not the command key; `getModifierString`'s order Control, Option, Shift, Command and its clover leaf for `accel`; `getKeyString`'s "←"/"→" for VK_LEFT/VK_RIGHT on macOS; `getSystemActionForEvent`'s `metaAltAccel` (Cmd+Opt+arrows → next/previous tab), its macosx `charCode` "{" / "}" branch (⇧⌘[ / ⇧⌘]), its non-macOS-only `Ctrl+F4` CLOSE_TAB, and the fact that Ctrl+Tab and Ctrl+PageUp/PageDown are `event.ctrlKey` tests on every platform, so the Mac table keeps them on the physical Control. |
+| `toolkit/locales/en-US/chrome/global-platform/mac/platformKeys.properties` @33abb90 | adapt | MPL-2.0 | The four glyphs `label_mac` writes and the empty `MODIFIER_SEPARATOR`: VK_CONTROL ⌃ (U+2303), VK_ALT ⌥ (U+2325), VK_SHIFT ⇧ (U+21E7), VK_COMMAND_OR_WIN ⌘ (U+2318). The Linux `label` keeps spelling the names out, which is the same file's `[unix]` copy. |
+| `devtools/startup/DevToolsStartup.sys.mjs` @33abb90, the `isMac` arm | adapt | MPL-2.0 | `const modifiers = isMac ? "accel,alt" : "accel,shift"` for the toolbox toggle on "I", so the Mac row is ⌥⌘I where Linux has ⇧⌘I; VK_F12 with no modifiers on both. |
 
 ## The two character-vs-keycode rules the sources forced
 
@@ -53,7 +58,8 @@ physical code with exact modifiers, one Firefox character can be several codes:
   `N0`/`KP_0` for `ZoomReset`. This is rule 2, and the `key_fullZoomEnlarge`/`Reduce`/`Reset` `.ftl` values are
   `+`/`=`, `-`/`_`, `0` — the third variant in each group is an empty `.key`, i.e. unbound.
 - The digits Firefox binds for tab selection are typed by the keypad too, so `KP_1..KP_9` are tabled beside
-  `N1..N9` in both profiles (Chromium names the `VKEY_NUMPAD*` keys itself, so it is not an assumption there).
+  `N1..N9` in every profile that tables the digits (Chromium names the `VKEY_NUMPAD*` keys itself, so it is not
+  an assumption there).
   `KP_EQUAL` is not tabled: no source names it.
 
 ## Where the brief and the sources differ, and which one the code follows
@@ -132,6 +138,53 @@ The original wins in every case, as `docs/porting-guidelines.md` §1 requires.
     them: `cmd_CustomizeToolbars`, `Browser:SearchBookmarks`, `Profiles:*`, `cmd_translate`,
     `cmd_toggleOfflineStatus`, the split-view commands and the gesture commands.
 
+## The macOS profile, and the three guards that decide it
+
+`Profile::FirefoxMac` is the same `<keyset id="mainKeyset">` read through its macOS side, at the same sha. Three
+tests in the preprocessor are the whole difference, and each is settled by the file rather than by habit:
+
+1. **`accel` is Cmd on macOS.** `ShortcutUtils.metaKeyIsCommandKey()` is `AppConstants.platform == "macosx"`, and
+   `getModifierString` gives `accel` the clover leaf there. So the Mac table writes Cmd in `mods.meta`, and
+   `lookup` rejects a `meta` press only in a profile where meta is not the command key
+   (`Profile::meta_is_command`). This is also why the Mac table has **no Ctrl+letter rows at all**: Firefox's
+   own `getSystemActionForEvent` takes CLOSE_TAB off Ctrl+F4 `if (AppConstants.platform != "macosx")`.
+2. **`XP_UNIX` holds on macOS; `XP_GNOME` does not.** `browser-sets.inc.xhtml` defines `XP_GNOME` as `XP_UNIX`
+   *without* `XP_MACOSX`, and the `XP_GNOME` block sits inside an `#ifdef XP_UNIX` that an `#ifndef XP_MACOSX`
+   does not enclose. So a Mac build keeps the `XP_UNIX` rows (`goBackKb2`/`goForwardKb2` on `[`/`]`, `key_reload2`
+   on VK_F5, `key_stop` on VK_ESCAPE) and loses the `XP_GNOME` ones (`NUM_SELECT_TAB_MODIFIER alt`, so the digits
+   ride on accel; `key_openDownloads`' accel,shift branch, so downloads is Cmd+J and not Ctrl+Shift+Y).
+3. **`[other]` is not `[linux]`.** `browserSets.ftl`'s `PLATFORM()` arms move three letters — `downloads-shortcut`
+   "Y"→"J", `search-focus-shortcut-alt` "J"→"E" (and a Mac never sees even that, because `key_search2` takes
+   `find-shortcut` "F" with accel,alt there) — and `history-show-all-shortcut-mac` "Y" exists for macOS only.
+
+Where a chord moves rather than copies: Ctrl+H → **Cmd+Shift+H** (`key_gotoHistory`'s macosx branch is accel,shift)
+and Ctrl+Shift+H → **Cmd+Y** (the row `menu_showAllHistory` carries); Alt+arrows → **Cmd+arrows**; Alt+digits →
+**Cmd+digits**; ⇧⌘I replaces Ctrl+Shift+I for the toolbox; ⌃⌘F is added as full screen, keeping ⇧⌘F and F11;
+Cmd+Opt+F, Cmd+Opt+U, Cmd+Opt+arrows and ⇧Cmd+[ / ⇧Cmd+] are new rows because the macOS sources name them; Cmd+.
+(`key_stop_mac`) joins Esc for `Stop`, with the same `Context::loading` gate, and Cmd+Shift+Backspace
+(`key_sanitize_mac`) joins Cmd+Shift+Delete.
+
+What the brief asked for and is **not** tabled, with the reason:
+
+- **Cmd+, for settings.** The chord is real (`key_preferencesCmdMac`, accel + `preferences-shortcut` ","), but
+  `Command` has no settings/preferences variant — no command in the enum opens `about:preferences` on any
+  platform, Linux included. Inventing a command to hold the chord is out of scope for a table package, so the row
+  is left out; `every_command_is_bound_in_the_mac_profile_too` keeps the two tables the same *command set*, and
+  adding a `Settings` variant later will ask for "," at that point.
+- macOS chords with no `Command` variant either, listed the way items 10 and 11 list the Linux ones:
+  `key_findSelection` (Cmd+E), `key_toggleReaderMode` (Cmd+Opt+R), `key_undoCloseWindow` (Cmd+Shift+N),
+  `key_minimizeWindow` / `key_hideThisAppCmdMac` / `key_hideOtherAppsCmdMac` (the application menu's Cmd+M and
+  Cmd+H), the three sidebars (which on macOS are `modifiers="control"`, i.e. Ctrl+Z/X/U), the picture-in-picture
+  row (Cmd+Opt+Shift+]), `key_openFile` (Cmd+O — the same element whose Linux chord item 11 leaves out) and
+  DevTools' extra macOS inspector row (Cmd+Shift+C).
+- **Chromium's macOS table is not ported.** The brief's scope is the Firefox macOS profile; Chromium's Mac
+  accelerators live in `#if BUILDFLAG(IS_MAC)` arms that were never fetched, so there is no `ChromiumMac`.
+
+`label_mac` is the second half of the package: a Mac menu shows "⌘T" and "⇧⌘T", not "Cmd+T". Nothing about it is
+invented — the glyphs, the empty separator, the modifier order and the two arrow characters each come from a file
+named in the record table above. `label` is untouched, because a Linux menu really does write "Ctrl+T", and
+that is the text the two Linux profiles' rows need.
+
 ## Rule 4, what the sources actually say about a focused text field
 
 Nothing filters on it, as the brief expected. In Firefox the keys that would collide — Ctrl+Z, Ctrl+X, Ctrl+C,
@@ -139,17 +192,39 @@ Ctrl+V, Ctrl+A, Delete, Backspace — are either `internal="true"` in `browser-s
 `editMenuKeys.inc.xhtml`, whose header says they exist "only for show" because the real bindings are the
 platform's HTML input bindings; none of them is a browser command. In Chromium Ctrl+X/C/V appear only in
 `GetStandardAcceleratorForCommandId`, which exists to label the context menu and is not part of
-`GetAcceleratorList()`. Every other entry in both tables needs Ctrl or Alt, and no bare letter, digit or
+`GetAcceleratorList()`. Every other entry in the two Linux tables needs Ctrl or Alt, and no bare letter, digit or
 Shift-only chord is in either table (`no_binding_is_a_bare_letter_or_digit_or_shifted_one`), so a caret in a
-field changes no answer. `Context::text_field_focused` is accepted and ignored, and
+field changes no answer. The macOS table obeys the same rule with Cmd where Ctrl stands
+(`no_mac_binding_is_a_bare_key_or_a_shift_only_one`), and its rows are the same elements, so the caret answers
+nothing there either. `Context::text_field_focused` is accepted and ignored, and
 `text_field_focus_flag_changes_nothing_unless_source_says_so` walks both whole tables to keep that honest. The
 wiring still needs the flag: it decides *what a command does* (Ctrl+A in the address bar selects all its text,
 Find opens the bar without taking the page's selection), which is not this crate's question.
 
 ## Not ported, on purpose
 
-The tables are the default chords of the two profiles and nothing else: no user `about:config`/`Shortcuts`
-rebinding, no extension keysets, no locale-dependent `.ftl` overrides (the `[linux]` values are for an en-US
-build; a localized build can move a letter, which is a wiring question about `Mods`+layout, not a second table),
-no Windows/macOS branches of either source, and no execution of a command — that is `browser.rs`/`desktop.rs`,
-which will replace `tab_key` and the `KEY_L` branch and run these.
+The tables are the default chords of the three profiles and nothing else: no user `about:config`/`Shortcuts`
+rebinding, no extension keysets, no locale-dependent `.ftl` overrides (the `[linux]` and `[macos]` values are for
+an en-US build; a localized build can move a letter, which is a wiring question about `Mods`+layout, not a second
+table), and no execution of a command — that is `browser.rs`/`desktop.rs`, which will replace `tab_key` and the
+`KEY_L` branch and run these.
+
+Still not ported after LN-C150: **Windows** (Firefox's `XP_WIN` arms, `key_quitApplication`'s menu-item variant,
+Chromium's `kWindowsAcceleratorMap`) and **Chromium's macOS table** — Juno has no Windows build, and the brief's
+scope was the Firefox macOS profile. Firefox's *macOS* branches, which this file used to list as unported, are
+`static FIREFOX_MAC` now.
+
+**The macOS table is not the table any build reads yet, and that is the lead's decision (LN-R197), not an
+oversight.** `crates/lucinanet-ui/src/keymap.rs` has `profile_for(macos) -> Profile` — the one line that answers
+which Firefox a build follows — and nothing calls it with `true`: `PROFILE` stays `Profile::Firefox` on every
+host. The reason is on the press side, outside this crate. `crates/lucinanet-ui/src/desktop.rs:156`
+(`mods_for`) folds a Mac's Cmd into `ctrl` and clears `meta` (CO-C020; it is what carries ⌘V to the page as
+Ctrl+V), so a Mac build that switched to `Profile::FirefoxMac` today would reach none of that profile's 67
+command-key rows (of 78) while losing the Ctrl rows its folded Cmd answers to now — Cmd+T, Cmd+W, Cmd+L, Cmd+R
+would stop being the browser's. Selecting the macOS table is therefore gated on that fold being lifted, which is
+a separate change moving three things at once: `desktop.rs`'s `mods_for` (Cmd to `meta`, not `ctrl`),
+`browser.rs`'s `to_key_for` (which undoes the fold for the page alone and would have nothing to undo) and
+`keymap.rs`'s `beyond_the_table` (which reads the folded `ctrl` as Cmd on a Mac, for Cmd+Y). The two tests in `keymap.rs` that
+state today's Linux answer — `ctrl_q_quits_and_a_window_close_still_does_nothing`, which pins `PROFILE`, and
+`the_browsers_own_chords_do_not_include_the_clipboard_ones`, which asks a folded Ctrl+T for new tab — are the
+gate: they hold until that change, and belong in its diff.

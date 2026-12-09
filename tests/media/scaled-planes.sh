@@ -1,5 +1,5 @@
 #!/bin/sh
-# a tracked flaw: a scaled video drawn as YUV planes must be the whole frame, not one source row repeated down the box.
+# fl-ca10a8e8: a scaled video drawn as YUV planes must be the whole frame, not one source row repeated down the box.
 #   tests/media/scaled-planes.sh [lucinanet binary]
 # Same seeked frame twice: once as planes (WebRender draws them with brush_yuv_image, under a transform or a
 # non-1:1 size) and once as BGRA (LUCINANET_MEDIA_YUV=0, an ordinary image). scaled-planes.py counts the picture's
@@ -22,7 +22,7 @@
 #   done
 #   python3 tests/media/scaled-planes.py compare /tmp/planes.png /tmp/bgra.png   # copy the two PNGs over first
 set -u
-bin=${1:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target/probe/lucinanet-servo}
+bin=${1:-$HOME/scratch/lucinanet/target/probe/lucinanet-servo}
 [ $# -gt 0 ] && shift
 here=$(cd "$(dirname "$0")" && pwd)
 # The clip is here for its picture, not its sound: play it to the null sink so a headless run is silent in the room.

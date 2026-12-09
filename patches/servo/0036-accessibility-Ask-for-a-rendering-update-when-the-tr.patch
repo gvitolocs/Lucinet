@@ -1,0 +1,44 @@
+From fe07773fa5d8d20146d7b30f296d4887057451a1 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 22:14:16 +0000
+Subject: [PATCH] accessibility: Ask for a rendering update when the tree turns
+ on or an action arrives
+
+Layout builds the tree, and resolves an action, in the next reflow. On a page
+that has settled, or that animates only on the compositor's fast path,
+nothing else asks for a rendering update, so a tree turned on after load (as
+LucinaNet now does, on the first read) or an action could wait indefinitely.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/script/event_loop/script_thread.rs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/components/script/event_loop/script_thread.rs b/components/script/event_loop/script_thread.rs
+index 1463cf985..cd8cde8c9 100644
+--- a/components/script/event_loop/script_thread.rs
++++ b/components/script/event_loop/script_thread.rs
+@@ -3956,6 +3956,11 @@ impl ScriptThread {
+             .window()
+             .layout()
+             .set_accessibility_active(active, epoch);
++        // Build the tree now: on a page that has settled (or animates only on the compositor's
++        // fast path) nothing else would ask for a rendering update.
++        if active {
++            self.set_needs_rendering_update();
++        }
+     }
+ 
+     /// See the docs for [`ScriptThreadMessage::ForwardAccessibilityAction`].
+@@ -3977,6 +3982,8 @@ impl ScriptThread {
+             .window()
+             .layout()
+             .handle_accessibility_action(action_request);
++        // Layout resolves the action in the next reflow; on a settled page, ask for one.
++        self.set_needs_rendering_update();
+     }
+ 
+     /// Handle a "navigate an iframe" message from the constellation.
+-- 
+2.53.0
+

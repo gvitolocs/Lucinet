@@ -1,0 +1,65 @@
+From 54a92f51e4863cd24a43f4c16d4283c6f804bd10 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Wed, 4 Nov 2026 18:43:20 +0000
+Subject: [PATCH 25/30] LucinaNet: profile store sees redb disk-full errors;
+ docs say a process crash loses non-durable writes too
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/profile_store/lib.rs | 31 +++++++++++++++++++++++--------
+ 1 file changed, 23 insertions(+), 8 deletions(-)
+
+diff --git a/components/profile_store/lib.rs b/components/profile_store/lib.rs
+index c4845fb00..f7a8ca668 100644
+--- a/components/profile_store/lib.rs
++++ b/components/profile_store/lib.rs
+@@ -10,10 +10,15 @@
+ //!
+ //! What Servo's SQLite settings promised, and what this keeps (see `rules.rs`):
+ //! - Servo ran SQLite in WAL mode with `synchronous = NORMAL`: every commit is atomic and the file
+-//!   is never left torn, but the last commits before a power cut may be lost. Here every commit is
+-//!   a non-durable redb commit (atomic, never torn, may roll back), and one thread makes all of
+-//!   them durable at most [`FLUSH_DELAY`] later, and on drop. So a power cut loses at most the
+-//!   last [`FLUSH_DELAY`] of writes, and never leaves a half-applied commit.
++//!   is never left torn; a crash of the process loses nothing, a power cut may lose the last
++//!   commits. Here [`Store::write`] is a non-durable redb commit (atomic, never torn, may roll
++//!   back), and one thread makes all of them durable at most [`FLUSH_DELAY`] later, and on drop.
++//!   A non-durable commit lives in the process's memory until then, so **a crash of the process
++//!   as well as a power cut loses at most the last [`FLUSH_DELAY`] of `write`s**: weaker than
++//!   Servo's SQLite for a process crash, never a half-applied commit. What must survive a crash
++//!   uses [`Store::write_durable`] or [`Store::flush`] (IndexedDB does at the end of each
++//!   read-write transaction, before `complete` fires; the registry for databases and persistence).
++//!   localStorage keeps the window, as Chromium's batched localStorage commits do.
+ //! - Durable commits are redb's two-phase commits with quick repair: the file is web content, so
+ //!   redb's advice for malicious data applies, and reopening after a power cut on Juno is instant
+ //!   instead of a walk over the whole file.
+@@ -75,12 +80,22 @@ impl StoreError {
+     /// Whether the disk was full: Servo's `is_sqlite_disk_full_error`, which IndexedDB turns into
+     /// a `QuotaExceededError`.
+     pub fn is_disk_full(&self) -> bool {
++        fn full(error: &io::Error) -> bool {
++            error.kind() == io::ErrorKind::StorageFull || error.raw_os_error() == Some(28)
++        }
++        // redb's errors hold their io::Error in a variant but give no `source()`, so look inside.
++        let io_error = match self {
++            StoreError::Io(error) => Some(error),
++            StoreError::Redb(redb::Error::Io(error)) => Some(error),
++            _ => None,
++        };
++        if io_error.is_some_and(full) {
++            return true;
++        }
+         let mut source: Option<&(dyn std::error::Error + 'static)> = Some(self);
+         while let Some(error) = source {
+-            if let Some(io_error) = error.downcast_ref::<io::Error>() {
+-                if io_error.kind() == io::ErrorKind::StorageFull || io_error.raw_os_error() == Some(28) {
+-                    return true;
+-                }
++            if error.downcast_ref::<io::Error>().is_some_and(full) {
++                return true;
+             }
+             source = error.source();
+         }
+-- 
+2.53.0
+

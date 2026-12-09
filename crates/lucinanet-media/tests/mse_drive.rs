@@ -336,7 +336,7 @@ fn opus_only_webm_plays_to_the_end() {
     let _ = std::fs::remove_file(dump.with_extension("pts"));
 }
 
-/// a seek reaches the player as `seek(t)`, which lands some time later, and a `pause()` that arrives while it is in
+/// NAV-05: a seek reaches the player as `seek(t)`, which lands some time later, and a `pause()` that arrives while it is in
 /// flight — the plumbing's, not the page's, which sees no `pause` event and so never calls `play()` to answer it. A pause that
 /// survives its own seek leaves the mixer stream not-playing, which is never mixed: the 1 s ring fills, the producer parks, the
 /// sound stops reporting a position and the clock freezes with the whole clip still buffered. Two buffers, as the page: the seek

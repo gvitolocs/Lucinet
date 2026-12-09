@@ -1,0 +1,256 @@
+From 4d8d12a1264de6a3f4d6b8b0c17d828801765ab1 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Mon, 2 Nov 2026 19:26:40 +0000
+Subject: [PATCH] net, webcrypto: Rust crypto instead of aws-lc
+
+TLS through rustls-graviola, subresource integrity through sha2, WebCrypto HMAC through the hmac crate. Bad certificates are still refused. Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/net/Cargo.toml                     |  5 +-
+ components/net/connector.rs                   |  8 +-
+ components/net/subresource_integrity.rs       | 15 ++--
+ components/script_webcrypto/Cargo.toml        |  4 +-
+ .../subtlecrypto/hmac_operation.rs            | 84 +++++++++----------
+ 5 files changed, 53 insertions(+), 63 deletions(-)
+
+diff --git a/components/net/Cargo.toml b/components/net/Cargo.toml
+index 33102c095..c79aa9c68 100644
+--- a/components/net/Cargo.toml
++++ b/components/net/Cargo.toml
+@@ -22,7 +22,6 @@ test-util = ["hyper-util/server-graceful", "dep:servo-default-resources", "net_t
+ tracing = ["dep:tracing"]
+ 
+ [dependencies]
+-aws-lc-rs = { workspace = true }
+ async-compression = { workspace = true, features = ["brotli", "gzip", "tokio", "zlib", "zstd"] }
+ async-recursion = { workspace = true }
+ async-tungstenite = { workspace = true }
+@@ -67,9 +66,11 @@ rand = { workspace = true }
+ regex = { workspace = true }
+ resvg = { workspace = true }
+ rustc-hash = { workspace = true }
+-rustls = { workspace = true, features = ["aws-lc-rs"] }
++rustls = { workspace = true }
+ rustls-pki-types = { workspace = true }
++rustls-graviola = "0.4"
+ rustls-platform-verifier = { workspace = true }
++sha2 = { workspace = true }
+ rusqlite = { workspace = true }
+ serde = { workspace = true }
+ servo-base = { workspace = true }
+diff --git a/components/net/connector.rs b/components/net/connector.rs
+index b4eb183cf..3047723bc 100644
+--- a/components/net/connector.rs
++++ b/components/net/connector.rs
+@@ -27,7 +27,7 @@ use log::warn;
+ use parking_lot::Mutex;
+ use rustls::client::danger::ServerCertVerifier;
+ use rustls::client::{ClientConnection, EchStatus};
+-use rustls::crypto::{CryptoProvider, aws_lc_rs};
++use rustls::crypto::CryptoProvider;
+ use rustls::{CipherSuite, ClientConfig, NamedGroup, ProtocolVersion};
+ use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
+ use servo_config::pref;
+@@ -399,7 +399,7 @@ static CRYPTO_PROVIDER_CACHE: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| {
+         // initializing servo, so this should never fail.
+         .unwrap_or_else(|| {
+             warn!("Default crypto provider not initialized before first access in connector.");
+-            Arc::new(aws_lc_rs::default_provider())
++            Arc::new(rustls_graviola::default_provider())
+         })
+ });
+ 
+@@ -422,8 +422,8 @@ static RUSTLS_PLATFORM_VERIFIER_CACHE: LazyLock<Arc<rustls_platform_verifier::Ve
+ 
+ /// Prewarm the TLS stack to speed up the first connection
+ ///
+-/// Currently, this force-seeds the crypto provider (from aws_lc_rs),
+-/// which on my system takes around 30-50ms according to samply, spent in
++/// Currently, this force-seeds the crypto provider (from graviola),
++/// which with aws-lc took around 30-50ms according to samply, spent in
+ /// `tree_jitter_initialize_once`. If we don't call this function, then
+ /// the initialization will happen much later, on a tokio runtime thread.
+ #[inline]
+diff --git a/components/net/subresource_integrity.rs b/components/net/subresource_integrity.rs
+index a3da21281..3144c704b 100644
+--- a/components/net/subresource_integrity.rs
++++ b/components/net/subresource_integrity.rs
+@@ -6,7 +6,7 @@ use std::iter::Filter;
+ use std::str::Split;
+ use std::sync::LazyLock;
+ 
+-use aws_lc_rs::digest::{self};
++use sha2::{Digest, Sha256, Sha384, Sha512};
+ use base64::Engine;
+ use net_traits::response::{Response, ResponseBody, ResponseType};
+ use parking_lot::MutexGuard;
+@@ -140,12 +140,9 @@ pub fn get_strongest_metadata<'a>(integrity_metadata_list: Vec<SriEntry<'a>>) ->
+ }
+ 
+ /// <https://w3c.github.io/webappsec-subresource-integrity/#apply-algorithm-to-response>
+-fn apply_algorithm_to_response(
+-    body: MutexGuard<ResponseBody>,
+-    algorithm: &'static digest::Algorithm,
+-) -> String {
++fn apply_algorithm_to_response<D: Digest>(body: MutexGuard<ResponseBody>) -> String {
+     if let ResponseBody::Done(ref vec) = *body {
+-        let response_digest = digest::digest(algorithm, vec);
++        let response_digest = D::digest(vec);
+         base64::engine::general_purpose::STANDARD.encode(response_digest)
+     } else {
+         unreachable!("Tried to calculate digest of incomplete response body")
+@@ -181,9 +178,9 @@ pub fn is_response_integrity_valid(integrity_metadata: &str, response: &Response
+         let digest = item.val;
+ 
+         let hashed = match item.algorithm {
+-            Algorithm::Sha256 => apply_algorithm_to_response(body, &digest::SHA256),
+-            Algorithm::Sha384 => apply_algorithm_to_response(body, &digest::SHA384),
+-            Algorithm::Sha512 => apply_algorithm_to_response(body, &digest::SHA512),
++            Algorithm::Sha256 => apply_algorithm_to_response::<Sha256>(body),
++            Algorithm::Sha384 => apply_algorithm_to_response::<Sha384>(body),
++            Algorithm::Sha512 => apply_algorithm_to_response::<Sha512>(body),
+         };
+ 
+         if hashed == digest {
+diff --git a/components/script_webcrypto/Cargo.toml b/components/script_webcrypto/Cargo.toml
+index e3434775e..807abfce8 100644
+--- a/components/script_webcrypto/Cargo.toml
++++ b/components/script_webcrypto/Cargo.toml
+@@ -20,7 +20,7 @@ subtlecrypto = [
+     "dep:aes-gcm",
+     "dep:aes-kw",
+     "dep:argon2",
+-    "dep:aws-lc-rs",
++    "dep:hmac",
+     "dep:base64ct",
+     "dep:cbc",
+     "dep:chacha20poly1305",
+@@ -70,7 +70,7 @@ aes = { workspace = true, optional = true }
+ aes-gcm = { workspace = true, optional = true }
+ aes-kw = { workspace = true, optional = true }
+ argon2 = { workspace = true, optional = true }
+-aws-lc-rs = { workspace = true, optional = true }
++hmac = { version = "0.13", optional = true }
+ base64ct = { workspace = true, optional = true }
+ cbc = { workspace = true, optional = true }
+ chacha20poly1305 = { workspace = true, optional = true }
+diff --git a/components/script_webcrypto/subtlecrypto/hmac_operation.rs b/components/script_webcrypto/subtlecrypto/hmac_operation.rs
+index 2f6f84a7d..07e613faf 100644
+--- a/components/script_webcrypto/subtlecrypto/hmac_operation.rs
++++ b/components/script_webcrypto/subtlecrypto/hmac_operation.rs
+@@ -2,8 +2,10 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+-use aws_lc_rs::constant_time::verify_slices_are_equal;
+-use aws_lc_rs::hmac;
++use hmac::digest::KeyInit;
++use hmac::{Hmac, Mac};
++use sha1::Sha1;
++use sha2::{Sha256, Sha384, Sha512};
+ use js::context::JSContext;
+ use rand::TryRng;
+ use rand::rngs::SysRng;
+@@ -23,35 +25,46 @@ use crate::subtlecrypto::{
+ };
+ use crate::traits::Equivalence;
+ 
++/// The hash of an HMAC key, as the type that computes it.
++macro_rules! with_hmac_of {
++    ($key:expr, $run:ident, $($argument:expr),*) => {
++        match $key.algorithm() {
++            KeyAlgorithmAndDerivatives::HmacKeyAlgorithm(algo) => match algo.hash.name() {
++                CryptoAlgorithm::Sha1 => Ok($run::<Hmac<Sha1>>($key.handle().as_bytes(), $($argument),*)),
++                CryptoAlgorithm::Sha256 => Ok($run::<Hmac<Sha256>>($key.handle().as_bytes(), $($argument),*)),
++                CryptoAlgorithm::Sha384 => Ok($run::<Hmac<Sha384>>($key.handle().as_bytes(), $($argument),*)),
++                CryptoAlgorithm::Sha512 => Ok($run::<Hmac<Sha512>>($key.handle().as_bytes(), $($argument),*)),
++                _ => Err(Error::NotSupported(Some(
++                    "Unsupported hash algorithm for HMAC".into(),
++                ))),
++            },
++            _ => Err(Error::NotSupported(Some(
++                "The key algorithm is not HMAC".into(),
++            ))),
++        }
++    };
++}
++
++fn mac_of<M: Mac + KeyInit>(key: &[u8], message: &[u8]) -> Vec<u8> {
++    let mut mac = <M as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any length");
++    mac.update(message);
++    mac.finalize().into_bytes().to_vec()
++}
++
++fn mac_matches<M: Mac + KeyInit>(key: &[u8], message: &[u8], signature: &[u8]) -> bool {
++    let mut mac = <M as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any length");
++    mac.update(message);
++    mac.verify_slice(signature).is_ok()
++}
++
+ /// <https://w3c.github.io/webcrypto/#hmac-operations-sign>
+ pub(crate) fn sign<D: Equivalence>(key: &CryptoKey<D>, message: &[u8]) -> Result<Vec<u8>, Error> {
+     // Step 1. Let mac be the result of performing the MAC Generation operation described in
+     // Section 4 of [FIPS-198-1] using the key represented by the [[handle]] internal slot of key,
+     // the hash function identified by the hash attribute of the [[algorithm]] internal slot of key
+     // and message as the input data text.
+-    let hash_function = match key.algorithm() {
+-        KeyAlgorithmAndDerivatives::HmacKeyAlgorithm(algo) => match algo.hash.name() {
+-            CryptoAlgorithm::Sha1 => hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+-            CryptoAlgorithm::Sha256 => hmac::HMAC_SHA256,
+-            CryptoAlgorithm::Sha384 => hmac::HMAC_SHA384,
+-            CryptoAlgorithm::Sha512 => hmac::HMAC_SHA512,
+-            _ => {
+-                return Err(Error::NotSupported(Some(
+-                    "Unsupported hash algorithm for HMAC".into(),
+-                )));
+-            },
+-        },
+-        _ => {
+-            return Err(Error::NotSupported(Some(
+-                "The key algorithm is not HMAC".into(),
+-            )));
+-        },
+-    };
+-    let sign_key = hmac::Key::new(hash_function, key.handle().as_bytes());
+-    let mac = hmac::sign(&sign_key, message);
+-
+     // Step 2. Return mac.
+-    Ok(mac.as_ref().to_vec())
++    with_hmac_of!(key, mac_of, message)
+ }
+ 
+ /// <https://w3c.github.io/webcrypto/#hmac-operations-verify>
+@@ -64,30 +77,9 @@ pub(crate) fn verify<D: Equivalence>(
+     // Section 4 of [FIPS-198-1] using the key represented by the [[handle]] internal slot of key,
+     // the hash function identified by the hash attribute of the [[algorithm]] internal slot of key
+     // and message as the input data text.
+-    let hash_function = match key.algorithm() {
+-        KeyAlgorithmAndDerivatives::HmacKeyAlgorithm(algo) => match algo.hash.name() {
+-            CryptoAlgorithm::Sha1 => hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+-            CryptoAlgorithm::Sha256 => hmac::HMAC_SHA256,
+-            CryptoAlgorithm::Sha384 => hmac::HMAC_SHA384,
+-            CryptoAlgorithm::Sha512 => hmac::HMAC_SHA512,
+-            _ => {
+-                return Err(Error::NotSupported(Some(
+-                    "Unsupported hash algorithm for HMAC".into(),
+-                )));
+-            },
+-        },
+-        _ => {
+-            return Err(Error::NotSupported(Some(
+-                "The key algorithm is not HMAC".into(),
+-            )));
+-        },
+-    };
+-    let sign_key = hmac::Key::new(hash_function, key.handle().as_bytes());
+-    let mac = hmac::sign(&sign_key, message);
+-
+     // Step 2. Return true if mac is equal to signature and false otherwise. This comparison must
+     // be performed in constant-time.
+-    Ok(verify_slices_are_equal(mac.as_ref(), signature).is_ok())
++    with_hmac_of!(key, mac_matches, message, signature)
+ }
+ 
+ /// <https://w3c.github.io/webcrypto/#hmac-operations-generate-key>
+-- 
+2.53.0
+

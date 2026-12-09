@@ -113,7 +113,7 @@ mod tests {
             (None, "https://accounts.google.com/signin", "accounts.google.com".into()),
             (Some(""), "https://www2.example.org/", "www2.example.org".into()),
             (None, "http://127.0.0.1:18781/c", "127.0.0.1".into()),
-            (None, "file:///home/user/notes/todo.html", "todo.html".into()),
+            (None, "file:///home/nez/notes/todo.html", "todo.html".into()),
             (None, "about:blank", String::new()),
             (Some("T"), "about:blank", "T".into()),
             (None, "not a url", String::new()),

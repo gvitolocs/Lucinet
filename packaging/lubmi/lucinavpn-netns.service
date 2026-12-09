@@ -1,0 +1,42 @@
+# The LucinaVPN network-namespace gateway on lubmipc.
+#
+# Oneshot + RemainAfterExit: `up` builds the namespace, veth pair, policy routing and kill-switch once;
+# the service then simply *is* the state of that wiring until `down` tears it back down. Nothing runs in
+# the foreground — the traffic path is kernel state, not a process.
+#
+# ROLLBACK (what to do when this breaks):
+#   1. systemctl stop lucinavpn-netns      # runs `lucinavpn-gw down`: removes rules, veth, namespace
+#   2. If step 1 hangs or the binary is missing, tear it down by hand:
+#        sudo ip netns del lucinavpn 2>/dev/null
+#        sudo ip link del veth-ln-a 2>/dev/null
+#        sudo iptables -D FORWARD -i veth-ln-a -j ACCEPT 2>/dev/null
+#        sudo iptables -D FORWARD -o veth-ln-a -j ACCEPT 2>/dev/null
+#        sudo iptables -t nat -D POSTROUTING -s 10.201.0.0/30 -o wlp3s0 -j MASQUERADE 2>/dev/null
+#        sudo ip6tables -D FORWARD -i tailscale0 '!' -o tailscale0 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null
+#        sudo sysctl -w net.ipv4.ip_forward=0   # only if LucinaVPN was the reason it was on
+#        for p in 5190 5191 5200 5201; do sudo ip rule del pref $p 2>/dev/null; done
+#        sudo ip route flush table 201 2>/dev/null
+#      None of these touch cmvpn (veth-cm-a, 10.200.0.0/30) or tailscale0's own forwarding. The namespace's
+#      own kill-switch rules die with the namespace, so they need no manual removal.
+#
+# Requires the binary at /usr/local/sbin/lucinavpn-gw and root (it manipulates kernel state).
+
+[Unit]
+Description=LucinaVPN gateway: network namespace, veth pair, kill-switch and policy routing for Mysterium exits
+After=network-online.target tailscaled.service
+Wants=network-online.target
+# Tailscale must be up before the exit-node rules reference tailscale0; not a hard dependency so that a
+# tailnet outage does not wedge the unit in failed state on boot.
+Requires=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lucinavpn-gw up
+ExecStop=/usr/local/sbin/lucinavpn-gw down
+# The binary prints JSON; keep it for `journalctl -u lucinavpn-netns` without flooding the journal.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

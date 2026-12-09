@@ -13,7 +13,7 @@ diff against the previous build. It answers "which pages fail" without asking an
 
 Categories (about ten each): search, social, video, news, shopping, reference, developer, finance,
 gov-edu-health, travel-maps, vendor-docs, forums-blogs. Pages in CJK, Arabic, Cyrillic and Devanagari
-(`script=` in the note) also exercise the font fallback.
+(`script=` in the note) also exercise the font fallback (FONT-01).
 
 ## The rules (never broken)
 
@@ -21,7 +21,7 @@ Public URLs only. No login, no credentials, no cookies (`LUCINANET_PROFILE_DIR=n
 (`LUCINANET_MEDIA_SINK=none` for every page). No captcha solving and no bot-wall bypass of any kind: a walled page
 is scored walled and never retried with tricks. At most 4 pages in parallel, never two pages of one host at once
 and a 5 s gap between pages of one host. 120 s cap per page. Nothing of the owner's is read. The full sweep is
-one job in the long queue when allowed.
+ONE `bq run --class long --who site-sweep` job when allowed.
 
 How the mute is checked: each page's log must show `sound sink none` whenever media started (the runner sets
 `RUST_LOG=error,lucinanet_media=info` so the line is printed); a `sound sink` line that is not `none` writes
@@ -30,19 +30,18 @@ null sink. On macOS the runner also runs `tests/media/sink-check.sh` first.
 
 ## Run it
 
-On the build host (the normal place):
+On nezopt (the normal place):
 
 ```sh
-# WORK_DIR: set it to a scratch directory
-cd "$WORK_DIR/LucinaNet/<working-copy>"                   # a separate working copy of the repository
-cargo build --release --manifest-path tools/sweep-score/Cargo.toml
-\
-  tests/sweep/sweep.sh <engine binary> $WORK_DIR/lucinanet/site-sweep/run-$(date -u +%Y%m%d) \
+cd /home/nez/Projects/.worktrees/LucinaNet/<worktree>
+cargo build --release --manifest-path tools/sweep-score/Cargo.toml     # through bq
+bq run --class long --who site-sweep -- \
+  tests/sweep/sweep.sh <engine binary> ~/scratch/lucinanet/site-sweep/run-$(date -u +%Y%m%d) \
     --build-id <commit> --scorer tools/sweep-score/target/release/sweep-score
 ```
 
 Selections: `--ids S001,S017`, `--category news`, `--prev-only`. After the run the runner scores, stores
-`$WORK_DIR/lucinanet/sweep-results/<commit>-<sha256 prefix of the binary>-<utc>/results.tsv`, prints the diff against the
+`~/scratch/lucinanet/sweep-results/<commit>-<sha256 prefix of the binary>-<utc>/results.tsv`, prints the diff against the
 `latest` link and then moves `latest`. Exit 1 means a page went loaded -> broken (the regression gate).
 What a person in the room notices: no sound, no window, no focus change, heavy network use to about 100 sites, one
 to two cores for 10 to 40 minutes.

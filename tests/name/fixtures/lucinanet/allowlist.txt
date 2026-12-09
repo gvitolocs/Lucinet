@@ -1,0 +1,4 @@
+# The two exceptions CO keeps, in the shape the shipped file uses them, for the test of "allowed
+# only where pinned". The shipped file's own entries name shipped files, not fixtures.
+^io\.github\.gvitolocs\.lucinanet$ :: the bundle identifier: a reverse-DNS key, not a label
+fixtures/lucinanet/pinned\.rs[|]Library/Application Support/LucinaNet :: the profile folder, in the file that reads it

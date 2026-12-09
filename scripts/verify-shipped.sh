@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Verus on the functions that ship in our Servo patches, not on a model of them. As LucinaOS scripts/verify-shipped.sh: such a
+# Verus on the functions that ship in our Servo patches, not on a model of them (D-011). As LucinaOS scripts/verify-shipped.sh: such a
 # file is plain Rust with its proof in `//@` lines, and this makes what Verus reads by mechanical steps only, then checks that undoing
 # them gives the shipped text back:
 #   `-> T //@ret`   becomes `-> (ret: T)`
 #   `... //@omit`   is dropped (a derive Verus does not check, and that holds no logic)
 #   `//@ proof`     becomes `proof`
-# SERVO is the Servo checkout with our patches (default ../LucinaNet-servo). Run on the build host through
-# the verification script:
-#   scripts/verify-shipped.sh
+# SERVO is the Servo checkout with our patches (default ../LucinaNet-servo). Run on nezopt through verify-gate:
+#   verify-gate -- scripts/verify-shipped.sh
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)

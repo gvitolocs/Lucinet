@@ -22,6 +22,14 @@ const CTRL: Mods = Mods { ctrl: true, shift: false, alt: false, meta: false };
 const CTRL_SHIFT: Mods = Mods { ctrl: true, shift: true, alt: false, meta: false };
 const ALT: Mods = Mods { ctrl: false, shift: false, alt: true, meta: false };
 
+/// Cmd alone. `modifiers="accel"` is the command key on macOS (`ShortcutUtils.sys.mjs` gives `accel` the clover
+/// leaf when `Services.appinfo.OS` is Darwin), so the Mac table writes it in `mods.meta`.
+const META: Mods = Mods { ctrl: false, shift: false, alt: false, meta: true };
+const META_SHIFT: Mods = Mods { ctrl: false, shift: true, alt: false, meta: true };
+const META_ALT: Mods = Mods { ctrl: false, shift: false, alt: true, meta: true };
+/// `modifiers="accel,control"`, which is how Firefox macOS writes "⌃⌘" for the full-screen row.
+const CTRL_META: Mods = Mods { ctrl: true, shift: false, alt: false, meta: true };
+
 use Command::*;
 
 /// Firefox's Linux defaults. `browser-sets.inc.xhtml` gives the `<key>` elements with their `modifiers` and the
@@ -131,6 +139,150 @@ static FIREFOX: &[Binding] = &[
     Binding { code: I, mods: CTRL_SHIFT, command: DevTools },
 ];
 
+/// Firefox's macOS defaults: the same `<keyset id="mainKeyset">` read through its `#ifdef XP_MACOSX` and
+/// `#ifndef XP_MACOSX` branches, so every row is an element the Linux table has or a macOS branch of one -
+/// nothing here is a chord Firefox does not ship. `mods.meta` is Cmd. The group order and the command set
+/// follow [`FIREFOX`], row for row where the same element carries both, so the two tables read as one table
+/// with the platform's own modifiers.
+static FIREFOX_MAC: &[Binding] = &[
+    // browser/base/content/browser-sets.inc.xhtml @33abb90 with the `.key` values of
+    // browser/locales/en-US/browser/browserSets.ftl @33abb90, and the macosx branches of
+    // toolkit/modules/ShortcutUtils.sys.mjs @33abb90 (PORTING.md holds the records).
+    Binding { code: T, mods: META, command: NewTab }, // key_newNavigatorTab, accel, tab-new-shortcut "T"
+    Binding { code: W, mods: META, command: CloseTab }, // key_close, accel, close-shortcut "W"
+    // No Ctrl+F4 row: `getSystemActionForEvent` gives CLOSE_TAB to it only
+    // `if (AppConstants.platform != "macosx")`. ReopenClosedTab is
+    // key_restoreLastClosedTabOrWindowOrSession, accel,shift on tab-new-shortcut "T".
+    Binding { code: T, mods: META_SHIFT, command: ReopenClosedTab },
+    // ShortcutUtils on every platform: `event.ctrlKey && !event.altKey && !meaningfulMetaKey` is CYCLE_TABS,
+    // Shift the other way, and `ctrlOnly`/`ctrlShift` on PageDown/PageUp are NEXT/PREVIOUS_TAB. A Mac cycles
+    // tabs on the physical Control, because Cmd+Tab is the Finder's.
+    Binding { code: TAB, mods: CTRL, command: NextTab },
+    Binding { code: PAGE_DOWN, mods: CTRL, command: NextTab },
+    Binding { code: TAB, mods: CTRL_SHIFT, command: PreviousTab },
+    Binding { code: PAGE_UP, mods: CTRL, command: PreviousTab },
+    // The two command-key cycles a Mac has and Linux does not: `metaAltAccel` (Cmd+Opt with no Shift and no
+    // Ctrl) is NEXT_TAB on VK_RIGHT/VK_DOWN and PREVIOUS_TAB on VK_LEFT/VK_UP, and the macosx charCode branch
+    // is NEXT_TAB on "}" and PREVIOUS_TAB on "{", which on a US layout are Shift+"]" and Shift+"[".
+    Binding { code: RIGHT, mods: META_ALT, command: NextTab },
+    Binding { code: DOWN, mods: META_ALT, command: NextTab },
+    Binding { code: BRACKETRIGHT, mods: META_SHIFT, command: NextTab },
+    Binding { code: LEFT, mods: META_ALT, command: PreviousTab },
+    Binding { code: UP, mods: META_ALT, command: PreviousTab },
+    Binding { code: BRACKETLEFT, mods: META_SHIFT, command: PreviousTab },
+    // key_selectTab1..8 and key_selectLastTab: `NUM_SELECT_TAB_MODIFIER` is `alt` only under XP_GNOME, which
+    // browser-sets.inc.xhtml defines as XP_UNIX-without-XP_MACOSX, so on a Mac the modifier is `accel` and the
+    // digits are Cmd+1..8 with Cmd+9 for the last tab. The keypad types the same characters, as on Linux.
+    Binding { code: N1, mods: META, command: SelectTab(1) },
+    Binding { code: KP_1, mods: META, command: SelectTab(1) },
+    Binding { code: N2, mods: META, command: SelectTab(2) },
+    Binding { code: KP_2, mods: META, command: SelectTab(2) },
+    Binding { code: N3, mods: META, command: SelectTab(3) },
+    Binding { code: KP_3, mods: META, command: SelectTab(3) },
+    Binding { code: N4, mods: META, command: SelectTab(4) },
+    Binding { code: KP_4, mods: META, command: SelectTab(4) },
+    Binding { code: N5, mods: META, command: SelectTab(5) },
+    Binding { code: KP_5, mods: META, command: SelectTab(5) },
+    Binding { code: N6, mods: META, command: SelectTab(6) },
+    Binding { code: KP_6, mods: META, command: SelectTab(6) },
+    Binding { code: N7, mods: META, command: SelectTab(7) },
+    Binding { code: KP_7, mods: META, command: SelectTab(7) },
+    Binding { code: N8, mods: META, command: SelectTab(8) },
+    Binding { code: KP_8, mods: META, command: SelectTab(8) },
+    Binding { code: N9, mods: META, command: SelectLastTab }, // key_selectLastTab, "9"
+    Binding { code: KP_9, mods: META, command: SelectLastTab },
+    Binding { code: N, mods: META, command: NewWindow }, // key_newNavigator, accel, window-new-shortcut "N"
+    // key_privatebrowsing, accel,shift + private-browsing-shortcut "P". The Linux Ctrl+Shift+N is
+    // key_undoCloseWindow (the *window*), which is not a command of ours here either.
+    Binding { code: P, mods: META_SHIFT, command: NewPrivateWindow },
+    Binding { code: W, mods: META_SHIFT, command: CloseWindow }, // key_closeWindow, accel,shift
+    // key_quitApplication: accel outside the XP_WIN branch, quit-app-shortcut "Q" (the `.ftl`'s own section is
+    // "The shortcuts below are for Mac specific global menu"). internal="true" on macOS, which is how the
+    // native menu's Cmd+Q reaches this command.
+    Binding { code: Q, mods: META, command: Quit },
+    Binding { code: L, mods: META, command: FocusAddressBar }, // focusURLBar, accel, location-open-shortcut "L"
+    // focusURLBar2 (Alt+D) sits in `#ifndef XP_MACOSX`, so a Mac has no Alt+D.
+    // key_search (accel + search-focus-shortcut "K") and key_search2, which on macOS takes `find-shortcut` "F"
+    // with accel,alt - the comment above the element spells it out: "Mac: Cmd+K (cross platform binding),
+    // Cmd+Opt+F (platform convention)". The `[other]` "E" of search-focus-shortcut-alt belongs to the `#else`
+    // branch, so a Mac has no Cmd+E.
+    Binding { code: K, mods: META, command: FocusSearch },
+    Binding { code: F, mods: META_ALT, command: FocusSearch },
+    Binding { code: F, mods: META, command: Find }, // key_find, accel, find-shortcut "F"
+    // key_findAgain (accel + search-find-again-shortcut "G") and key_findAgain2 (VK_F3, no modifiers): both
+    // elements carry their macOS branch nowhere. key_findSelection (accel + "E") is macOS's own row and is not
+    // a command of ours.
+    Binding { code: G, mods: META, command: FindNext },
+    Binding { code: F3, mods: NONE, command: FindNext },
+    Binding { code: G, mods: META_SHIFT, command: FindPrevious }, // key_findPrevious, accel,shift "G"
+    Binding { code: F3, mods: SHIFT, command: FindPrevious }, // key_findPrevious2, VK_F3 with shift
+    Binding { code: D, mods: META, command: BookmarkPage }, // addBookmarkAsKb, accel, bookmark-this-page "D"
+    // viewBookmarksSidebarKb (accel, "B") and manBookmarkKb (accel,shift, "O": the library), the Linux pair with
+    // the command key. bookmarkAllTabsKb and viewBookmarksToolbarKb are not commands of ours.
+    Binding { code: B, mods: META, command: ShowBookmarks },
+    Binding { code: O, mods: META_SHIFT, command: ShowBookmarks },
+    // showAllHistoryKb takes `history-show-all-shortcut-mac` "Y" with accel and is the row
+    // `menu_showAllHistory` advertises (browser-menubar.inc.xhtml @33abb90), so it is listed first;
+    // key_gotoHistory's macOS branch is accel,shift. Cmd+H is the application menu's Hide, not ours.
+    Binding { code: Y, mods: META, command: ShowHistory },
+    Binding { code: H, mods: META_SHIFT, command: ShowHistory },
+    // key_openDownloads: accel, because the accel,shift branch is XP_GNOME's, and downloads-shortcut is "J"
+    // outside the `[linux]` arm - so a Mac opens the panel on Cmd+J, not on the Linux Ctrl+Shift+Y.
+    Binding { code: J, mods: META, command: ShowDownloads },
+    // key_sanitize (VK_DELETE, accel,shift) and key_sanitize_mac (VK_BACK, accel,shift), which macOS adds
+    // because its keyboards reach forward-delete only with the function key.
+    Binding { code: DELETE, mods: META_SHIFT, command: ClearBrowsingData },
+    Binding { code: BACKSPACE, mods: META_SHIFT, command: ClearBrowsingData },
+    // key_reload (accel, nav-reload-shortcut "R") and key_reload2 (VK_F5, no modifiers).
+    Binding { code: R, mods: META, command: Reload },
+    Binding { code: F5, mods: NONE, command: Reload },
+    // key_reload_skip_cache (accel,shift, "R"); key_reload_skip_cache2 (the same F5 the reload row uses, with
+    // accel) sits in `#ifndef XP_MACOSX`.
+    Binding { code: R, mods: META_SHIFT, command: ReloadBypassCache },
+    // key_stop (VK_ESCAPE, no modifiers) plus key_stop_mac, whose `nav-stop-shortcut` "." is a macOS-only
+    // element. Both are `Browser:Stop`, so `lookup` gates them on `Context::loading` the same way.
+    Binding { code: ESC, mods: NONE, command: Stop },
+    Binding { code: COMMA, mods: META, command: Stop },
+    // goBackKb/goForwardKb: the macosx branch of the very same id is VK_LEFT/VK_RIGHT with accel, where the
+    // other-platform branch uses alt. goBackKb2/goForwardKb2 are under `#ifdef XP_UNIX`, which a Mac build
+    // does define (the XP_GNOME block at the head of browser-sets.inc.xhtml is `#ifdef XP_UNIX` around
+    // `#ifndef XP_MACOSX`), so the "[" and "]" characters ride on accel here too.
+    Binding { code: LEFT, mods: META, command: Back },
+    Binding { code: BRACKETLEFT, mods: META, command: Back },
+    Binding { code: RIGHT, mods: META, command: Forward },
+    Binding { code: BRACKETRIGHT, mods: META, command: Forward },
+    Binding { code: HOME, mods: ALT, command: Home }, // goHome, VK_HOME with alt, no platform branch
+    // key_fullZoomEnlarge / Reduce / Reset name the characters "+", "=" / "-", "_" / "0" with no platform
+    // branch, and a third `.key` in each group is empty; the keypad types "+" and "-" and "0" too. Same rows as
+    // Linux with the command key.
+    Binding { code: EQUAL, mods: META, command: ZoomIn },
+    Binding { code: EQUAL, mods: META_SHIFT, command: ZoomIn },
+    Binding { code: KP_PLUS, mods: META, command: ZoomIn },
+    Binding { code: MINUS, mods: META, command: ZoomOut },
+    Binding { code: MINUS, mods: META_SHIFT, command: ZoomOut },
+    Binding { code: KP_MINUS, mods: META, command: ZoomOut },
+    Binding { code: N0, mods: META, command: ZoomReset },
+    Binding { code: KP_0, mods: META, command: ZoomReset },
+    // key_enterFullScreen is accel,control - the "⌃⌘F" every macOS menu shows - with
+    // key_enterFullScreen_old keeping accel,shift and key_enterFullScreen_compat keeping VK_F11 (the Linux
+    // table's `keycode="VK_F11"` row is that third element's own).
+    Binding { code: F, mods: CTRL_META, command: Fullscreen },
+    Binding { code: F, mods: META_SHIFT, command: Fullscreen },
+    Binding { code: F11, mods: NONE, command: Fullscreen },
+    Binding { code: P, mods: META, command: Print }, // printKb, accel, print-shortcut "P"
+    Binding { code: S, mods: META, command: SavePage }, // key_savePage, accel, save-page-shortcut "S"
+    // key_viewSource (accel, page-source-shortcut "U") plus key_viewSourceSafari, whose `.ftl` comment says it
+    // straight out: "This should match the Option+Command keyboard shortcut letter that Safari and Chrome use
+    // for View Source on macOS".
+    Binding { code: U, mods: META, command: ViewSource },
+    Binding { code: U, mods: META_ALT, command: ViewSource },
+    // devtools/startup/DevToolsStartup.sys.mjs @33abb90 with key-shortcuts.ftl @33abb90:
+    // `const modifiers = isMac ? "accel,alt" : "accel,shift"` for the toolbox toggle on "I", and VK_F12 with no
+    // modifiers on both. The macOS-only inspector row (accel,shift + "C") is not a command of ours.
+    Binding { code: I, mods: META_ALT, command: DevTools },
+    Binding { code: F12, mods: NONE, command: DevTools },
+];
+
 /// Chromium's Linux defaults, from `chrome/browser/ui/accelerator_table.cc`: `ui::VKEY_*` plus modifiers, with
 /// the `#if BUILDFLAG(...)` branches that hold on Linux kept and the macOS/ChromeOS-only ones dropped.
 /// `EF_PLATFORM_ACCELERATOR` is Ctrl there, `VKEY_NEXT`/`VKEY_PRIOR` are PageDown/PageUp, `VKEY_OEM_PLUS`/
@@ -231,10 +383,12 @@ static CHROMIUM: &[Binding] = &[
     Binding { code: I, mods: CTRL_SHIFT, command: DevTools }, // IDC_DEV_TOOLS
 ];
 
-/// The defaults of `profile` for Linux, in the fixed order of the tables above.
+/// The defaults of `profile`, in the fixed order of the tables above. Which profile a build reads is the
+/// platform's question, answered where the table is picked (`keymap.rs`'s `PROFILE`).
 pub fn bindings(profile: Profile) -> &'static [Binding] {
     match profile {
         Profile::Firefox => FIREFOX,
+        Profile::FirefoxMac => FIREFOX_MAC,
         Profile::Chromium => CHROMIUM,
     }
 }
@@ -374,5 +528,66 @@ mod tests {
         assert_eq!(KP_0, 82);
         assert_eq!(ESC, 1);
         assert_eq!(DELETE, 111);
+    }
+
+    #[test]
+    fn mac_table_has_no_duplicate_chords() {
+        assert_eq!(duplicates(Profile::FirefoxMac), Vec::new());
+    }
+
+    #[test]
+    fn every_command_is_bound_in_the_mac_profile_too() {
+        for command in EVERY_COMMAND {
+            assert!(
+                bindings(Profile::FirefoxMac).iter().any(|b| b.command == *command),
+                "FirefoxMac {command:?}: the Mac table must answer for every command the enum has"
+            );
+        }
+        for n in 1..=8 {
+            assert!(
+                bindings(Profile::FirefoxMac).iter().any(|b| b.command == SelectTab(n)),
+                "FirefoxMac SelectTab({n})"
+            );
+        }
+    }
+
+    #[test]
+    fn the_mac_profile_leaves_no_linux_command_behind() {
+        // The two Firefox profiles are the same commands: a Mac moves a chord, it does not drop a feature. The
+        // chords themselves differ, and `matcher` holds the ones that move to another letter.
+        for binding in bindings(Profile::Firefox) {
+            assert!(
+                bindings(Profile::FirefoxMac).iter().any(|m| m.command == binding.command),
+                "FirefoxMac does not bind {:?}, which Linux binds at {binding:?}",
+                binding.command
+            );
+        }
+    }
+
+    #[test]
+    fn no_mac_binding_is_a_bare_key_or_a_shift_only_one() {
+        // The same rule as the Linux profiles, with the command key standing where Ctrl and Alt stand there:
+        // everything that is not a function key or Esc needs Ctrl, Alt or Cmd with it, so a letter, a digit and
+        // a shifted letter all reach the page and the caret.
+        for b in bindings(Profile::FirefoxMac) {
+            if b.mods.ctrl || b.mods.alt || b.mods.meta {
+                continue;
+            }
+            let named = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, ESC];
+            assert!(named.contains(&b.code), "FirefoxMac {b:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_mac_profile_holds_the_command_key() {
+        // The inverse of `no_table_entry_holds_the_super_key`: on macOS Cmd is the browser's own, so `meta` is
+        // the field that carries it, while on Linux the desktop owns Super and no row names it.
+        let cmd_new_tab = bindings(Profile::FirefoxMac).iter().find(|b| b.command == NewTab).expect("Cmd+T is bound");
+        assert!(cmd_new_tab.mods.meta, "the Mac profile's NewTab row is {cmd_new_tab:?}");
+        for profile in [Profile::Firefox, Profile::Chromium] {
+            for b in bindings(profile) {
+                assert!(!b.mods.meta, "{profile:?} {b:?}");
+            }
+        }
     }
 }

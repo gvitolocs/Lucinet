@@ -1,0 +1,20 @@
+
+running 14 tests
+test integer_lanes ... ok
+test rounding_modes ... ok
+test packs_and_lane_conversions ... ok
+test selects_and_mask_tests ... ok
+test conversions ... ok
+test approximations ... ok
+test lane_comparisons ... ok
+test lane_arithmetic ... ok
+test zips_and_halves ... ok
+test transcendentals ... ok
+test implicit_conversions_of_generated_shaders ... ok
+test shaping_builtins ... ok
+test vector_builtins ... ok
+test matrices ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+rc=0

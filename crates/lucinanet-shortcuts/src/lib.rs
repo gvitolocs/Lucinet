@@ -3,10 +3,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! What the browser itself answers to when a key is pressed, as data (docs/specs/lucinanet-shortcuts.md).
-//! [`table`] holds the defaults of each engine on Linux, [`matcher`] turns a physical key press plus the
-//! modifiers held into a [`Command`], and nothing here touches an engine, a window or a clock: the wiring in
-//! `browser.rs` and `desktop.rs` asks [`lookup`] for every key press and runs the command it gets back, or
-//! hands the press to the page when it gets `None`.
+//! [`table`] holds the defaults of each engine - the Linux tables of both browsers and the macOS table of
+//! Firefox - [`matcher`] turns a physical key press plus the modifiers held into a [`Command`], and nothing here
+//! touches an engine, a window or a clock: the wiring in `browser.rs` and `desktop.rs` asks [`lookup`] for every
+//! key press and runs the command it gets back, or hands the press to the page when it gets `None`.
 
 #![forbid(unsafe_code)]
 
@@ -14,7 +14,7 @@ pub mod code;
 mod matcher;
 mod table;
 
-pub use matcher::{binding_for, label, lookup};
+pub use matcher::{binding_for, label, label_mac, lookup};
 pub use table::bindings;
 
 /// The modifiers held with a key, exactly as the key event says. Caps and Num lock are not here: they change
@@ -24,8 +24,9 @@ pub struct Mods {
     pub ctrl: bool,
     pub shift: bool,
     pub alt: bool,
-    /// The Super/Windows key. Linux leaves it to the desktop, so no binding has it and [`lookup`] never
-    /// matches with it held.
+    /// The Super/Windows key on Linux, the command key (Cmd) on macOS. Linux leaves it to the desktop, so no
+    /// Linux binding has it and [`lookup`] never matches with it held; in a profile where it is the command key
+    /// ([`Profile::meta_is_command`]) it is what Firefox's `modifiers="accel"` means and it does match.
     pub meta: bool,
 }
 
@@ -40,7 +41,8 @@ pub enum Command {
     PreviousTab,
     /// The `n`th tab in the strip, 1..=8, the most `lucinanet-ui`'s `tabs::MAX_TABS` keeps.
     SelectTab(u8),
-    /// The last tab, what Ctrl/Alt+9 selects in both browsers.
+    /// The last tab, what Alt+9 selects in the Firefox Linux table, Ctrl+9 in the Chromium one and Cmd+9 in the
+    /// macOS one (`key_selectLastTab`, whose `NUM_SELECT_TAB_MODIFIER` is the platform's).
     SelectLastTab,
     NewWindow,
     NewPrivateWindow,
@@ -72,12 +74,25 @@ pub enum Command {
     DevTools,
 }
 
-/// Which browser's defaults to follow. The tables are the two browsers' Linux defaults; Juno has no Windows or
-/// macOS builds to table.
+/// Which browser's defaults to follow. `Firefox` and `Chromium` are the two browsers' Linux defaults;
+/// `FirefoxMac` is Firefox's macOS table, the `#ifdef XP_MACOSX` branches of the same keyset. Juno has no
+/// Windows build, so there is no Windows table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
     Firefox,
+    FirefoxMac,
     Chromium,
+}
+
+impl Profile {
+    /// Whether `Mods::meta` is this profile's command key, which is the whole difference between a Linux table
+    /// and a Mac one. Firefox writes `modifiers="accel"` on both, and `ShortcutUtils.sys.mjs` turns that into
+    /// the clover leaf when `Services.appinfo.OS` is Darwin (`metaKeyIsCommandKey()` the same test), so a Mac's
+    /// Cmd is `meta` here and [`lookup`] matches it. On Linux the desktop owns Super, no table row names it,
+    /// and a press with it held is not the browser's.
+    pub const fn meta_is_command(self) -> bool {
+        matches!(self, Profile::FirefoxMac)
+    }
 }
 
 /// One shortcut: the physical key, the modifiers that must be held with it, and what it does.

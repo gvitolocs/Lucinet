@@ -1,2 +1,0 @@
-mod bsearch;
-mod qsort;

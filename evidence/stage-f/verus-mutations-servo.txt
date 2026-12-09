@@ -1,0 +1,6 @@
+Servo accessibility_rules.rs mutations, 2026-11-04, each must fail:
+== leak-secret-value: verification results:: 10 verified, 1 errors
+== set-value-on-secret: verification results:: 10 verified, 1 errors
+== advertise-set-value-on-secret: verification results:: 10 verified, 1 errors
+== clip-bound: verification results:: 10 verified, 1 errors
+== allow-unknown-action: verification results:: 10 verified, 1 errors

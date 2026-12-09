@@ -8,16 +8,14 @@
 # A run passes when the exit code is 0 and the PNG exists and is larger than 10 KB.
 # A non-zero exit whose stderr has no "lucinanet-crash" and no "Segmentation"/"signal 11", and
 # whose code is not 139, is counted "skip (network)" instead of a failure.
-# Runs are sequential, never parallel. Needs the network; slower tier, not the verification step.
+# Runs are sequential, never parallel. Needs the network; slower tier, not the merge gate.
 #
 # Usage: tests/crash/run.sh [--bin PATH] [--out DIR] [--bbc N] [--stress N]
 # Exit: 0 all runs passed or skipped, 1 any failure, 2 binary not executable.
 set -u
-# Set WORK_DIR to a scratch directory holding the engine binary; results go under it.
-WORK_DIR=${WORK_DIR:-$(mktemp -d)}
 
-bin=$WORK_DIR/lucinanet/health/bin/lucinanet-servo-after2
-out=$WORK_DIR/lucinanet/health/crash-gate
+bin=/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2
+out=/home/nez/scratch/lucinanet/health/crash-gate
 bbc=6
 stress=3
 while [ $# -gt 0 ]; do

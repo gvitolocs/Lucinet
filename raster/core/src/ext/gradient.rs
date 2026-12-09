@@ -15,7 +15,7 @@ use crate::texture::{Sampler, WideRGBA8};
 use super::{rules, toi, v2, v2s, ExtColor, ExtPx};
 use crate::glsl::{
     cast, ceil, clamp, combine, dFdx, dot, fract, inversesqrt, max, min, recip, repeat4, round_pixel, step,
-    vec2, vec2_scalar, vec4, Float, I32, TextureFormat, U16, V16,
+    samplerCommon, vec2, vec2_scalar, vec4, Float, I32, TextureFormat, U16, V16,
 };
 use crate::program::FragmentShaderState;
 use pack_color::PackColorRGBA8;
@@ -35,29 +35,59 @@ struct GradientStops {
 }
 
 impl GradientStops {
-    #[inline(always)]
-    fn at<S: Sampler>(s: &S, address: i32, index: i32) -> GradientStops {
-        let c = s.common();
-        let total = (c.height as i64) * (c.stride as i64);
-        // Entries that fit in the texture from `address`: the C++ reads past it otherwise.
-        let entries = ((total - address as i64) / 8).clamp(1, rules::SIDE);
-        let off = if address >= 0 { rules::gradient_entry(address as i64, index as i64, entries) } else { address as i64 };
-        let off = off as i32;
-        GradientStops { start_color: c.at32::<Float>(off), step_color: c.at32::<Float>(off.wrapping_add(4)) }
-    }
     /// `can_merge(next)`: the same step, so both are one larger gradient.
     #[inline(always)]
-    fn can_merge(&self, next: &GradientStops) -> bool {
-        let (a, b) = (self.step_color.0, next.step_color.0);
+    fn mergeable(a: Float, b: Float) -> bool {
+        let (a, b) = (a.0, b.0);
         a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
     }
     #[inline(always)]
     fn interpolate(&self, offset: f32) -> Float {
         self.start_color + self.step_color * offset
     }
+}
+
+/// One gradient stop table, read as C++'s `GradientStops::at` does: the address math that does not depend on the
+/// entry index is done once per span instead of once per lookup, so a merge walk costs one load per step rather
+/// than four.
+struct StopTable<'a> {
+    c: &'a samplerCommon,
+    address: i32,
+    /// Entries that fit in the texture from `address`: the C++ reads past it otherwise.
+    entries: i64,
+}
+
+impl<'a> StopTable<'a> {
     #[inline(always)]
-    fn end_color(&self) -> Float {
-        self.start_color + self.step_color
+    fn new<S: Sampler>(s: &'a S, address: i32) -> Self {
+        let c = s.common();
+        let total = (c.height as i64) * (c.stride as i64);
+        StopTable { c, address, entries: ((total - address as i64) / 8).clamp(1, rules::SIDE) }
+    }
+    /// The float address of entry `index`, clamped into the table by `rules::gradient_entry`. A negative
+    /// `address` is no entry at all, and the C++ reads its own texel for every index.
+    #[inline(always)]
+    fn off(&self, index: i32) -> i32 {
+        if self.address >= 0 { rules::gradient_entry(self.address as i64, index as i64, self.entries) as i32 } else { self.address }
+    }
+    #[inline(always)]
+    fn at(&self, index: i32) -> GradientStops {
+        let off = self.off(index);
+        GradientStops { start_color: self.c.at32::<Float>(off), step_color: self.c.at32::<Float>(off.wrapping_add(4)) }
+    }
+    #[inline(always)]
+    fn start_color(&self, index: i32) -> Float {
+        self.c.at32::<Float>(self.off(index))
+    }
+    #[inline(always)]
+    fn end_color(&self, index: i32) -> Float {
+        let off = self.off(index);
+        self.c.at32::<Float>(off) + self.c.at32::<Float>(off.wrapping_add(4))
+    }
+    /// The step alone: what a merge walk compares, half the loads of [`StopTable::at`].
+    #[inline(always)]
+    fn step_color(&self, index: i32) -> Float {
+        self.c.at32::<Float>(self.off(index).wrapping_add(4))
     }
 }
 
@@ -96,20 +126,24 @@ fn validate<S: Sampler>(s: &S, a: crate::glsl::ivec2_scalar, entries: i32, from_
     rules::gradient_address(a.x as i64, a.y as i64, entries as i64, from_stops, w, h, stride) as i32
 }
 
-/// `sampleGradient(sampler, address, entry)`: per lane, the table entry `int(entry)` blended by `fract(entry)`, as
-/// BGRA8.
+/// `sampleGradient(table, entry)`: per lane, the table entry `int(entry)` blended by `fract(entry)`, as BGRA8.
 #[inline(always)]
-fn sample_gradient_px<S: Sampler>(s: &S, address: i32, index: i32, offset: f32) -> I32 {
-    round_pixel(zyxw(GradientStops::at(s, address, index).interpolate(offset)), 255.0)
+fn sample_gradient_px(t: &StopTable, index: i32, offset: f32) -> I32 {
+    round_pixel(zyxw(t.at(index).interpolate(offset)), 255.0)
 }
 
-pub(super) fn sample_gradient<S: Sampler>(s: &S, address: i32, entry: Float) -> WideRGBA8 {
+#[inline(always)]
+fn sample_gradient_t(t: &StopTable, entry: Float) -> WideRGBA8 {
     let index = cast(entry);
     let offset = entry - cast(index);
     combine(
-        packRGBA8(sample_gradient_px(s, address, index.0[0], offset.0[0]), sample_gradient_px(s, address, index.0[1], offset.0[1])),
-        packRGBA8(sample_gradient_px(s, address, index.0[2], offset.0[2]), sample_gradient_px(s, address, index.0[3], offset.0[3])),
+        packRGBA8(sample_gradient_px(t, index.0[0], offset.0[0]), sample_gradient_px(t, index.0[1], offset.0[1])),
+        packRGBA8(sample_gradient_px(t, index.0[2], offset.0[2]), sample_gradient_px(t, index.0[3], offset.0[3])),
     )
+}
+
+pub(super) fn sample_gradient<S: Sampler>(s: &S, address: i32, entry: Float) -> WideRGBA8 {
+    sample_gradient_t(&StopTable::new(s, address), entry)
 }
 
 /// `swgl_commitGradientRGBA8(sampler, address, entry)`: one chunk from the table.
@@ -183,8 +217,9 @@ fn ramp4(color_f: Float, delta_color_f: Float) -> WideRGBA8 {
 }
 
 /// `findGradientStopPair(offset, stops, numStops, prevOffset, nextOffset)`: walk the 5-ary tree of stop offsets
-/// at float `address`; returns the first stop of the pair around `offset` and the pair's offsets.
-#[inline]
+/// at float `address`; returns the first stop of the pair around `offset` and the pair's offsets. Inlined so the
+/// walk's node loads issue from the sampler the caller already has in registers.
+#[inline(always)]
 fn find_gradient_stop_pair<S: Sampler>(s: &S, offset: f32, address: i32, num_stops: i32) -> (i32, f32, f32) {
     let c = s.common();
     let mut level_base_addr: i32 = 0;
@@ -254,7 +289,7 @@ unsafe fn commit_linear_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
     mut span: i32,
     frag_coord: &vec4,
 ) -> bool {
-    let stops = |i: i32| GradientStops::at(s, address, i);
+    let stops = StopTable::new(s, address);
     let pos_step = dFdx(pos) * 4.0f32;
     let delta = dot(pos_step, *scale_dir);
     if !delta.is_finite() {
@@ -307,13 +342,26 @@ unsafe fn commit_linear_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
             min_index = toi(start_entry);
             max_index = min_index;
             if delta > 0.0 {
-                while ((max_index.wrapping_add(1)) as f32) < end_entry && stops(max_index).can_merge(&stops(max_index + 1)) {
+                // A merge compares steps alone, so carry the next one instead of reloading both stops each step.
+                let mut step_color = stops.step_color(min_index);
+                while ((max_index.wrapping_add(1)) as f32) < end_entry {
+                    let next = stops.step_color(max_index + 1);
+                    if !GradientStops::mergeable(step_color, next) {
+                        break;
+                    }
                     max_index += 1;
+                    step_color = next;
                 }
                 chunks = min(chunks, (max_index.wrapping_add(1) as f32 - start_entry) / (delta * size));
             } else if delta < 0.0 {
-                while (min_index.wrapping_sub(1) as f32) > end_entry && stops(min_index - 1).can_merge(&stops(min_index)) {
+                let mut step_color = stops.step_color(max_index);
+                while (min_index.wrapping_sub(1) as f32) > end_entry {
+                    let prev = stops.step_color(min_index - 1);
+                    if !GradientStops::mergeable(prev, step_color) {
+                        break;
+                    }
                     min_index -= 1;
+                    step_color = prev;
                 }
                 chunks = min(chunks, (min_index as f32 - start_entry) / (delta * size));
             }
@@ -328,8 +376,8 @@ unsafe fn commit_linear_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
         if chunks >= 1.0 {
             let inside = toi(chunks);
             // Colors scaled to 0..0xFF00, BGRA, stepped in 16 bits and shifted to 8 on output.
-            let min_color_f = zyxw(stops(min_index).start_color) * (0xFF00 as f32);
-            let max_color_f = zyxw(stops(max_index).end_color()) * (0xFF00 as f32);
+            let min_color_f = zyxw(stops.start_color(min_index)) * (0xFF00 as f32);
+            let max_color_f = zyxw(stops.end_color(max_index)) * (0xFF00 as f32);
             let color_range_f = (max_color_f - min_color_f) * (1.0f32 / (max_index.wrapping_add(1).wrapping_sub(min_index)) as f32);
             let mut color_f = min_color_f + color_range_f * (start_entry - min_index as f32) + (0x80 as f32);
             let delta_color_f = color_range_f * (delta * size);
@@ -369,11 +417,11 @@ unsafe fn commit_linear_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
         }
         let entry = clamp(offset * size + 1.0f32, Float::splat(0.0), Float::splat(1.0 + size));
         if DITHER {
-            let sample = sample_gradient(s, address, entry) << 8;
+            let sample = sample_gradient_t(&stops, entry) << 8;
             commit_span_chunk::<BLEND>(ctx, fs, buf, dither(sample, cur_x, cur_y) >> 8);
             cur_x = cur_x.wrapping_add(4);
         } else {
-            commit_span_chunk::<BLEND>(ctx, fs, buf, sample_gradient(s, address, entry));
+            commit_span_chunk::<BLEND>(ctx, fs, buf, sample_gradient_t(&stops, entry));
         }
         span -= 4;
         buf = buf.wrapping_add(4);
@@ -570,7 +618,7 @@ unsafe fn commit_radial_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
     span: i32,
     frag_coord: &vec4,
 ) -> bool {
-    let stops = |i: i32| GradientStops::at(s, address, i);
+    let stops = StopTable::new(s, address);
     let pos0 = v2s(pos.x.0[0], pos.y.0[0]);
     let mut delta = v2s(pos.x.0[1] - pos.x.0[0], pos.y.0[1] - pos.y.0[0]);
     let mut delta_delta = dot(delta, delta);
@@ -618,13 +666,25 @@ unsafe fn commit_radial_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
             let search_offset = (if tf >= middle_t { end_radius } else { middle_radius }) - start_radius;
             let search_index = toi(clamp(1.0 + size * search_offset, 1.0f32, size));
             if tf >= middle_t {
-                while max_index.wrapping_add(1) <= search_index && stops(max_index).can_merge(&stops(max_index + 1)) {
+                let mut step_color = stops.step_color(min_index);
+                while max_index.wrapping_add(1) <= search_index {
+                    let next = stops.step_color(max_index + 1);
+                    if !GradientStops::mergeable(step_color, next) {
+                        break;
+                    }
                     max_index += 1;
+                    step_color = next;
                 }
                 intercept = max_index.wrapping_add(1) as f32;
             } else {
-                while min_index.wrapping_sub(1) >= search_index && stops(min_index - 1).can_merge(&stops(min_index)) {
+                let mut step_color = stops.step_color(max_index);
+                while min_index.wrapping_sub(1) >= search_index {
+                    let prev = stops.step_color(min_index - 1);
+                    if !GradientStops::mergeable(prev, step_color) {
+                        break;
+                    }
                     min_index -= 1;
+                    step_color = prev;
                 }
                 intercept = min_index as f32;
             }
@@ -649,8 +709,8 @@ unsafe fn commit_radial_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
         if tf + 4.0 <= end_t {
             let inside = rules::chunks((toi(end_t - tf) as i64).clamp(0, rules::MAX_SPAN)).0 as i32;
             let scale = if DITHER { 0xFF00 as f32 } else { 255.0 };
-            let min_color_f = zyxw(stops(min_index).start_color) * scale;
-            let max_color_f = zyxw(stops(max_index).end_color()) * scale;
+            let min_color_f = zyxw(stops.start_color(min_index)) * scale;
+            let max_color_f = zyxw(stops.end_color(max_index)) * scale;
             let delta_color_f = (max_color_f - min_color_f) * (size / (max_index.wrapping_add(1).wrapping_sub(min_index)) as f32);
             let color_f = min_color_f - delta_color_f * (start_radius + (min_index.wrapping_sub(1)) as f32 / size);
             for _ in 0..inside / 4 {
@@ -676,7 +736,7 @@ unsafe fn commit_radial_gradient<const BLEND: bool, const DITHER: bool, S: Sampl
             }
         }
         let entry = clamp(offset * size + 1.0f32, Float::splat(0.0), Float::splat(1.0 + size));
-        commit_span_chunk::<BLEND>(ctx, fs, buf, sample_gradient(s, address, entry));
+        commit_span_chunk::<BLEND>(ctx, fs, buf, sample_gradient_t(&stops, entry));
         buf = buf.wrapping_add(4);
         t += 4;
         dot_pos += dot_pos_delta;

@@ -1,4 +1,4 @@
-# The headless tofu check of reads the PNG the engine rendered of tests/fonts/cjk-emoji.html and says which cells drew
+# The headless tofu check of LN-C024: reads the PNG the engine rendered of tests/fonts/cjk-emoji.html and says which cells drew
 # as the .notdef box. Its own workspace, like tools/wpt-reftest and tools/scroll-bench-tables: it links no engine. The PNG
 # decoder is the `image` crate with only its png feature, and serde_json prints the --json form; both are already locked
 # (tools/wpt-reftest/Cargo.lock, tools/sitecheck/Cargo.lock), so this adds nothing to the dependency set.

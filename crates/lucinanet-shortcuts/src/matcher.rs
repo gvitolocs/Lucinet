@@ -13,15 +13,16 @@ use crate::{Binding, Command, Context, Mods, Profile};
 
 /// The command for a key press, or None, which means the press goes on to the page.
 ///
-/// The modifiers must match exactly: Ctrl+T is not Ctrl+Shift+T and not Ctrl+Alt+T. Meta is never part of a
-/// match, because the Linux desktop owns the Super key and neither browser binds a chord with it.
+/// The modifiers must match exactly: Ctrl+T is not Ctrl+Shift+T and not Ctrl+Alt+T. `meta` is part of a match
+/// only in a profile where it is the command key ([`Profile::meta_is_command`]): the Linux desktop owns the
+/// Super key and neither Linux table names it, while the macOS table's Cmd chords are `meta` rows.
 ///
 /// Of `Context` only `loading` changes the answer, for Esc: it stops a load and is the page's key otherwise.
 /// `find_bar_open` belongs to the find bar - neither table has a find-bar Esc entry, so the wiring hands the key
 /// to the bar before asking (Chromium's `IDC_CLOSE_FIND_OR_STOP` does the same thing in one command) - and
 /// `text_field_focused` filters nothing in either source - see PORTING.md.
 pub fn lookup(profile: Profile, code: u16, mods: Mods, cx: Context) -> Option<Command> {
-    if mods.meta {
+    if mods.meta && !profile.meta_is_command() {
         return None;
     }
 
@@ -39,8 +40,9 @@ pub fn lookup(profile: Profile, code: u16, mods: Mods, cx: Context) -> Option<Co
 /// The shortcut text to show in a menu for `binding`: "Ctrl+Shift+T", "Alt+Left", "F5", "Ctrl+KP +".
 ///
 /// Modifiers come in the order Ctrl, Shift, Alt, as Firefox's `ShortcutUtils::getModifierString` and Chromium's
-/// `Accelerator::GetShortcutText` list them on Linux. Meta is not written out: no table entry holds one, and a
-/// menu would be advertising a chord [`lookup`] never answers to.
+/// `Accelerator::GetShortcutText` list them on Linux. Meta is not written out: no Linux table entry holds one,
+/// and a menu would be advertising a chord [`lookup`] never answers to in those profiles. The command key of the
+/// macOS table is [`label_mac`]'s business.
 pub fn label(binding: &Binding) -> String {
     let mut text = String::new();
     if binding.mods.ctrl {
@@ -53,6 +55,37 @@ pub fn label(binding: &Binding) -> String {
         text.push_str("Alt+");
     }
     text.push_str(name(binding.code));
+    text
+}
+
+/// The shortcut text a macOS menu shows for `binding`: "⌘T", "⇧⌘T", "⌃⌘F", "⌘←", "⌥⌘I".
+///
+/// Every part of it is Firefox's own macOS rendering. The four glyphs and the empty separator come from
+/// `toolkit/locales/en-US/chrome/global-platform/mac/platformKeys.properties` @33abb90 (VK_CONTROL ⌃, VK_ALT ⌥,
+/// VK_SHIFT ⇧, VK_COMMAND_OR_WIN ⌘, `MODIFIER_SEPARATOR=`), so the modifiers run together with no "+" between
+/// them. The order is `ShortcutUtils.getModifierString`, which builds shift, alt, ctrl, reverses that list when
+/// the OS is Darwin (its own comment is "macOS menus list modifiers as Control, Option, Shift, Command") and
+/// appends the command key last. The two arrows are the glyphs `getKeyString` returns on macOS; every other key
+/// keeps the name [`label`] uses, from the same `keys.properties` bundle Firefox reads.
+pub fn label_mac(binding: &Binding) -> String {
+    let mut text = String::new();
+    if binding.mods.ctrl {
+        text.push('\u{2303}');
+    }
+    if binding.mods.alt {
+        text.push('\u{2325}');
+    }
+    if binding.mods.shift {
+        text.push('\u{21e7}');
+    }
+    if binding.mods.meta {
+        text.push('\u{2318}');
+    }
+    text.push_str(match binding.code {
+        crate::code::LEFT => "\u{2190}",
+        crate::code::RIGHT => "\u{2192}",
+        other => name(other),
+    });
     text
 }
 
@@ -76,7 +109,13 @@ mod tests {
     const META: Mods = Mods { ctrl: false, shift: false, alt: false, meta: true };
     const SHIFT_ALT: Mods = Mods { ctrl: false, shift: true, alt: true, meta: false };
 
+    // The macOS profile's command-key sets: `mods.meta` is Cmd there, which is what Firefox's `accel` means
+    // on that platform (`ShortcutUtils.sys.mjs` sets the clover leaf for `accel` when the OS is Darwin).
+    const META_SHIFT: Mods = Mods { ctrl: false, shift: true, alt: false, meta: true };
+    const META_ALT: Mods = Mods { ctrl: false, shift: false, alt: true, meta: true };
+
     const PROFILES: [Profile; 2] = [Profile::Firefox, Profile::Chromium];
+    const MAC: Profile = Profile::FirefoxMac;
 
     /// The digit row and its keypad twins, in the order 1..=9.
     const DIGITS: [u16; 9] = [code::N1, code::N2, code::N3, code::N4, code::N5, code::N6, code::N7, code::N8, code::N9];
@@ -100,6 +139,11 @@ mod tests {
     /// The label of the menu binding of `command` in `profile`.
     fn first_label(profile: Profile, command: Command) -> String {
         label(binding_for(profile, command).expect("the command has a menu binding"))
+    }
+
+    /// The macOS text of the menu binding of `command` in `profile`.
+    fn first_label_mac(profile: Profile, command: Command) -> String {
+        label_mac(binding_for(profile, command).expect("the command has a menu binding"))
     }
 
     /// The label of the table entry with exactly this key and these modifiers.
@@ -622,5 +666,226 @@ mod tests {
         // The one command with no binding in one profile: Chromium's IDC_EXIT has no Linux accelerator.
         assert_eq!(binding_for(Profile::Chromium, Command::Quit), None);
         assert_eq!(first_label(Profile::Firefox, Command::Quit), "Ctrl+Q");
+    }
+
+    // ---- Profile::FirefoxMac ---------------------------------------------------------------------------
+    //
+    // Every expectation below is the `#ifdef XP_MACOSX` / `#ifndef XP_MACOSX` branch of the same `<key>` element
+    // the Linux table reads, at the pinned revision 33abb90, with the `.key` characters of browserSets.ftl and
+    // the macosx branches of ShortcutUtils.sys.mjs and DevToolsStartup.sys.mjs. PORTING.md holds the records.
+
+    /// The same press in the two Firefox profiles: the Linux modifiers, then the macOS ones. A load is in flight
+    /// so the one loading-gated row (Esc, `key_stop`) is answered in both.
+    #[test]
+    fn mac_command_chords_answer_what_the_linux_firefox_ones_answer() {
+        let loading = Context { loading: true, ..Context::default() };
+        let shared = [
+            (code::T, CTRL, META),
+            (code::W, CTRL, META),
+            (code::T, CTRL_SHIFT, META_SHIFT),
+            (code::W, CTRL_SHIFT, META_SHIFT),
+            (code::N, CTRL, META),
+            (code::P, CTRL_SHIFT, META_SHIFT),
+            (code::Q, CTRL, META),
+            (code::L, CTRL, META),
+            (code::K, CTRL, META),
+            (code::P, CTRL, META),
+            (code::S, CTRL, META),
+            (code::U, CTRL, META),
+            (code::F, CTRL, META),
+            (code::G, CTRL, META),
+            (code::G, CTRL_SHIFT, META_SHIFT),
+            (code::D, CTRL, META),
+            (code::B, CTRL, META),
+            (code::O, CTRL_SHIFT, META_SHIFT),
+            (code::R, CTRL, META),
+            (code::R, CTRL_SHIFT, META_SHIFT),
+            (code::DELETE, CTRL_SHIFT, META_SHIFT),
+            (code::ESC, NONE, NONE),
+            (code::EQUAL, CTRL, META),
+            (code::EQUAL, CTRL_SHIFT, META_SHIFT),
+            (code::KP_PLUS, CTRL, META),
+            (code::MINUS, CTRL, META),
+            (code::MINUS, CTRL_SHIFT, META_SHIFT),
+            (code::KP_MINUS, CTRL, META),
+            (code::N0, CTRL, META),
+            (code::KP_0, CTRL, META),
+            (code::F5, NONE, NONE),
+            (code::F3, NONE, NONE),
+            (code::F3, SHIFT, SHIFT),
+            (code::F11, NONE, NONE),
+            (code::F12, NONE, NONE),
+            (code::BRACKETLEFT, CTRL, META),
+            (code::BRACKETRIGHT, CTRL, META),
+            // The tab cycle and the two page keys are `event.ctrlKey` tests in ShortcutUtils on every platform,
+            // so a Mac keeps the physical Control for them.
+            (code::TAB, CTRL, CTRL),
+            (code::TAB, CTRL_SHIFT, CTRL_SHIFT),
+            (code::PAGE_DOWN, CTRL, CTRL),
+            (code::PAGE_UP, CTRL, CTRL),
+            // `goHome` carries `modifiers="alt"` with no platform branch: Option+Home on a Mac too.
+            (code::HOME, ALT, ALT),
+        ];
+        for (key, linux, mac) in shared {
+            let want = lookup(Profile::Firefox, key, linux, loading).expect("the Linux table answers this chord");
+            assert_eq!(lookup(MAC, key, mac, loading), Some(want), "key {key}, Linux {linux:?} against Mac {mac:?}");
+        }
+        // `NUM_SELECT_TAB_MODIFIER` is `alt` under XP_GNOME and `accel` elsewhere, so 1..8 pick a tab and 9 the
+        // last one with the command key here, and the keypad types the same characters as it does on Linux.
+        for (i, key) in DIGITS.iter().enumerate() {
+            let n = i as u8 + 1;
+            let want = lookup(Profile::Firefox, *key, ALT, loading).expect("Alt+digit selects a tab on Linux");
+            assert_eq!(lookup(MAC, *key, META, loading), Some(want), "Cmd+{n}");
+            assert_eq!(lookup(MAC, KP_DIGITS[i], META, loading), Some(want), "Cmd+KP {n}");
+            assert_eq!(lookup(Profile::Firefox, KP_DIGITS[i], ALT, loading), Some(want), "Alt+KP {n}");
+        }
+        // `goBackKb`/`goForwardKb` move from the `#ifndef XP_MACOSX` alt to the macosx accel.
+        for (key, command) in [(code::LEFT, Command::Back), (code::RIGHT, Command::Forward)] {
+            assert_eq!(lookup(Profile::Firefox, key, ALT, loading), Some(command), "Alt+arrow goes back on Linux");
+            assert_eq!(lookup(MAC, key, META, loading), Some(command), "Cmd+arrow goes back on a Mac");
+        }
+    }
+
+    /// The chords the owner asked the Mac profile for, spelled out.
+    #[test]
+    fn the_normal_mac_shortcuts_are_bound() {
+        let cx = Context::default();
+        assert_eq!(lookup(MAC, code::T, META, cx), Some(Command::NewTab), "Cmd+T");
+        assert_eq!(lookup(MAC, code::W, META, cx), Some(Command::CloseTab), "Cmd+W");
+        assert_eq!(lookup(MAC, code::L, META, cx), Some(Command::FocusAddressBar), "Cmd+L");
+        assert_eq!(lookup(MAC, code::R, META, cx), Some(Command::Reload), "Cmd+R");
+        assert_eq!(lookup(MAC, code::Q, META, cx), Some(Command::Quit), "Cmd+Q");
+        for (i, key) in DIGITS.iter().enumerate() {
+            let n = i as u8 + 1;
+            let want = if n <= 8 { Command::SelectTab(n) } else { Command::SelectLastTab };
+            assert_eq!(lookup(MAC, *key, META, cx), Some(want), "Cmd+{n}");
+            assert_eq!(lookup(MAC, KP_DIGITS[i], META, cx), Some(want), "Cmd+KP {n}");
+            assert_eq!(lookup(MAC, *key, CTRL, cx), None, "Ctrl+{n} selects nothing here");
+        }
+    }
+
+    /// Cmd is the command key and Ctrl is not: the Mac table has no Ctrl+letter rows at all. Firefox's own
+    /// `getSystemActionForEvent` is the reason - it takes CLOSE_TAB off the Mac's Ctrl+F4 - and the fold that
+    /// makes a Mac's Cmd reach the toolkit as `ctrl` is the window's business, not the table's (PORTING.md).
+    #[test]
+    fn ctrl_t_is_not_new_tab_in_the_mac_profile() {
+        let cx = Context::default();
+        for key in [code::T, code::W, code::L, code::R, code::Q, code::N, code::D, code::F, code::K, code::E] {
+            assert_eq!(lookup(MAC, key, CTRL, cx), None, "Ctrl+{key} is nobody's shortcut in the Mac profile");
+        }
+        assert_eq!(lookup(MAC, code::T, META, cx), Some(Command::NewTab));
+        assert_eq!(lookup(MAC, code::T, CTRL_SHIFT, cx), None, "Ctrl+Shift+T reopens a tab on Linux, not here");
+        assert_eq!(lookup(MAC, code::T, CTRL_META, cx), None, "Cmd+Ctrl+T is the full-screen row's shape, not a T row");
+    }
+
+    /// The rows that exist only because this is a Mac: Option where Firefox macOS writes `alt` with `accel`,
+    /// Control where it writes `control` with `accel`, and the two command-key rows of the macosx branches.
+    #[test]
+    fn the_mac_only_option_and_control_rows() {
+        let cx = Context::default();
+        let loading = Context { loading: true, ..Context::default() };
+        // `key_search2` is `find-shortcut` with accel,alt on macOS (the file's own comment: "Mac: Cmd+K,
+        // Cmd+Opt+F"); `key_viewSourceSafari` is the Option+Command variant of View Source; the toolbox toggles
+        // on accel,alt + "I" (`DevToolsStartup.sys.mjs`: `const modifiers = isMac ? "accel,alt" : "accel,shift"`).
+        assert_eq!(lookup(MAC, code::F, META_ALT, cx), Some(Command::FocusSearch), "Cmd+Opt+F");
+        assert_eq!(lookup(MAC, code::U, META_ALT, cx), Some(Command::ViewSource), "Cmd+Opt+U");
+        assert_eq!(lookup(MAC, code::I, META_ALT, cx), Some(Command::DevTools), "Cmd+Opt+I");
+        // Full screen is accel,control ("⌃⌘F") with the accel,shift row kept as `key_enterFullScreen_old`, and
+        // `key_enterFullScreen_compat` leaves plain F11 working.
+        assert_eq!(lookup(MAC, code::F, CTRL_META, cx), Some(Command::Fullscreen), "Cmd+Ctrl+F");
+        assert_eq!(lookup(MAC, code::F, META_SHIFT, cx), Some(Command::Fullscreen), "Cmd+Shift+F");
+        assert_eq!(lookup(MAC, code::F11, NONE, cx), Some(Command::Fullscreen), "F11");
+        // ShortcutUtils' `metaAltAccel` (meta+alt, no shift, no ctrl) is NEXT_TAB on VK_RIGHT/VK_DOWN and
+        // PREVIOUS_TAB on VK_LEFT/VK_UP; the macosx charCode branch is NEXT_TAB on "}" and PREVIOUS_TAB on "{",
+        // which on a US layout are Shift+"]" and Shift+"[".
+        assert_eq!(lookup(MAC, code::RIGHT, META_ALT, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::DOWN, META_ALT, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::LEFT, META_ALT, cx), Some(Command::PreviousTab));
+        assert_eq!(lookup(MAC, code::UP, META_ALT, cx), Some(Command::PreviousTab));
+        assert_eq!(lookup(MAC, code::BRACKETRIGHT, META_SHIFT, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::BRACKETLEFT, META_SHIFT, cx), Some(Command::PreviousTab));
+        // `key_stop_mac` (nav-stop-shortcut ".") joins Esc, and like it needs a load in flight.
+        assert_eq!(lookup(MAC, code::COMMA, META, loading), Some(Command::Stop), "Cmd+. stops a load");
+        assert_eq!(lookup(MAC, code::COMMA, META, cx), None, "idle, Cmd+. is the page's");
+        assert_eq!(lookup(MAC, code::ESC, NONE, loading), Some(Command::Stop), "Esc stops a load");
+        // `key_sanitize_mac` gives the clear-history row its Backspace twin.
+        assert_eq!(lookup(MAC, code::BACKSPACE, META_SHIFT, cx), Some(Command::ClearBrowsingData), "Cmd+Shift+Backspace");
+        // Downloads and the history library are the `[other]`/`-mac` `.ftl` letters with plain accel.
+        assert_eq!(lookup(MAC, code::J, META, cx), Some(Command::ShowDownloads), "Cmd+J");
+        assert_eq!(lookup(MAC, code::Y, META, cx), Some(Command::ShowHistory), "Cmd+Y");
+        assert_eq!(lookup(MAC, code::H, META_SHIFT, cx), Some(Command::ShowHistory), "Cmd+Shift+H");
+        assert_eq!(lookup(MAC, code::H, META, cx), None, "Cmd+H is the Mac application menu's Hide, not ours");
+    }
+
+    /// The chords `#ifdef XP_MACOSX` drops or moves, which the Mac profile must not answer to.
+    #[test]
+    fn the_linux_only_chords_answer_nothing_on_mac() {
+        let cx = Context::default();
+        // Ctrl+F4 is CLOSE_TAB `if (AppConstants.platform != "macosx")` only.
+        assert_eq!(lookup(MAC, code::F4, CTRL, cx), None);
+        // `focusURLBar2` (Alt+D) and `key_reload_skip_cache2` (Ctrl+F5) are inside `#ifndef XP_MACOSX`.
+        assert_eq!(lookup(MAC, code::D, ALT, cx), None);
+        assert_eq!(lookup(MAC, code::F5, CTRL, cx), None);
+        // Alt+Left/Right is the non-macOS `goBackKb`; the Mac branch is the same id with accel.
+        assert_eq!(lookup(MAC, code::LEFT, ALT, cx), None);
+        assert_eq!(lookup(MAC, code::RIGHT, ALT, cx), None);
+        // Ctrl+Shift+Y is `key_openDownloads` under `#ifdef XP_GNOME`, which a Mac build does not define
+        // (browser-sets.inc.xhtml defines XP_GNOME as XP_UNIX-without-XP_MACOSX), and the `[linux]` letters
+        // `search-focus-shortcut-alt` "J" and `downloads-shortcut` "Y" are Linux's only.
+        assert_eq!(lookup(MAC, code::Y, CTRL_SHIFT, cx), None);
+        assert_eq!(lookup(MAC, code::J, CTRL, cx), None);
+        // The `[other]` "E" of `search-focus-shortcut-alt` never reaches a Mac: `key_search2` is the find
+        // shortcut with accel,alt there.
+        assert_eq!(lookup(MAC, code::E, META, cx), None);
+        // Ctrl+H is Linux's `key_gotoHistory`; the macosx branch of that element is accel,shift.
+        assert_eq!(lookup(MAC, code::H, CTRL, cx), None);
+        assert_eq!(lookup(MAC, code::H, CTRL_SHIFT, cx), None);
+        // And Cmd+comma with no load is nobody's, so the page keeps it.
+        assert_eq!(lookup(MAC, code::COMMA, META_SHIFT, cx), None);
+    }
+
+    #[test]
+    fn the_command_key_is_meta_only_in_the_mac_profile() {
+        assert!(Profile::FirefoxMac.meta_is_command());
+        for profile in PROFILES {
+            assert!(!profile.meta_is_command(), "{profile:?} is a Linux table");
+            assert_eq!(lookup(profile, code::T, META, Context::default()), None, "{profile:?} keeps Super");
+        }
+        // The Mac profile answers the command key alone, and still refuses a chord the table does not carry.
+        assert_eq!(lookup(MAC, code::T, META, Context::default()), Some(Command::NewTab));
+        assert_eq!(lookup(MAC, code::T, META_ALT, Context::default()), None, "Cmd+Opt+T is nobody's");
+        assert_eq!(lookup(MAC, code::T, Mods { shift: true, ..META }, Context::default()), Some(Command::ReopenClosedTab));
+    }
+
+    #[test]
+    fn label_mac_writes_the_platform_glyphs() {
+        // The glyphs and the empty separator are `platformKeys.properties` (mac), the order Control, Option,
+        // Shift, Command is `ShortcutUtils.getModifierString` reversing its list on Darwin, and the two arrows
+        // are what `getKeyString` returns for macOS.
+        assert_eq!(first_label_mac(MAC, Command::NewTab), "\u{2318}T");
+        assert_eq!(first_label_mac(MAC, Command::ReopenClosedTab), "\u{21e7}\u{2318}T");
+        assert_eq!(first_label_mac(MAC, Command::CloseTab), "\u{2318}W");
+        assert_eq!(first_label_mac(MAC, Command::Quit), "\u{2318}Q");
+        assert_eq!(first_label_mac(MAC, Command::SelectTab(1)), "\u{2318}1");
+        assert_eq!(first_label_mac(MAC, Command::SelectLastTab), "\u{2318}9");
+        assert_eq!(first_label_mac(MAC, Command::Fullscreen), "\u{2303}\u{2318}F");
+        assert_eq!(first_label_mac(MAC, Command::DevTools), "\u{2325}\u{2318}I");
+        assert_eq!(first_label_mac(MAC, Command::Back), "\u{2318}\u{2190}");
+        assert_eq!(first_label_mac(MAC, Command::Forward), "\u{2318}\u{2192}");
+        assert_eq!(first_label_mac(MAC, Command::Home), "\u{2325}Home");
+        assert_eq!(first_label_mac(MAC, Command::NextTab), "\u{2303}Tab");
+        assert_eq!(first_label_mac(MAC, Command::ShowDownloads), "\u{2318}J");
+        assert_eq!(first_label_mac(MAC, Command::ShowHistory), "\u{2318}Y");
+        assert_eq!(first_label_mac(MAC, Command::Stop), "Esc");
+        // A bare function key is just its name, and the Linux label of the same key still spells Ctrl out.
+        assert_eq!(label_mac(&Binding { code: code::F12, mods: Mods::default(), command: Command::DevTools }), "F12");
+        assert_eq!(label(&Binding { code: code::T, mods: CTRL, command: Command::NewTab }), "Ctrl+T");
+        // The Mac menu writes no modifier name and no plus: `MODIFIER_SEPARATOR` is empty on that platform.
+        for binding in bindings(MAC) {
+            let text = label_mac(binding);
+            for word in ["Ctrl", "Alt", "Shift", "Meta", "Cmd"] {
+                assert!(!text.contains(word), "{binding:?} labels as {text:?}");
+            }
+        }
     }
 }

@@ -1,0 +1,7 @@
+# Five identical renders, quiet 8000 / max 12000, same binary, same page.
+# settled ms (frames) -> PNG bytes. 7 frames = no reveal frame yet = the blank 15 KB PNG.
+var-s1: render: settled 12022 ms after load (124 frames, quiet 8000 ms, at most 12000 ms)  png=79939
+var-s2: render: settled 12011 ms after load (167 frames, quiet 8000 ms, at most 12000 ms)  png=80535
+var-s3: render: settled 8227 ms after load (7 frames, quiet 8000 ms, at most 12000 ms)  png=15383
+var-s4: render: settled 12003 ms after load (70 frames, quiet 8000 ms, at most 12000 ms)  png=81526
+var-s5: render: settled 12011 ms after load (203 frames, quiet 8000 ms, at most 12000 ms)  png=81606

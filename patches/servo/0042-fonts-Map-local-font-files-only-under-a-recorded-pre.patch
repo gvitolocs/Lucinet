@@ -1,0 +1,202 @@
+From 2db44763e0ddf1b304e3ed9700900037e20ac8b8 Mon Sep 17 00:00:00 2001
+From: giuseppevitolo17 <vitologiuseppe17@gmail.com>
+Date: Thu, 5 Nov 2026 10:19:03 +0000
+Subject: [PATCH] fonts: Map local font files only under a recorded premise
+ (LucinaNet)
+
+The font list and local platform fonts mapped every file with an
+unexplained `unsafe { Mmap::map(..) }`. A map is only sound while nothing
+writes the file in place or truncates it (unsafe audit, finding M1).
+
+Both now go through font_file_bytes, which opens the file read-only, reads
+it into memory instead when this process could write to it, and otherwise
+maps it with a SAFETY comment stating the deployment premise: the font
+directories hold read-only system files, replaced only by a rename.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ components/fonts/platform/freetype/font.rs    | 13 ++-
+ .../fonts/platform/freetype/font_list.rs      |  5 +-
+ components/fonts/platform/freetype/mod.rs     | 80 +++++++++++++++++++
+ 3 files changed, 88 insertions(+), 10 deletions(-)
+
+diff --git a/components/fonts/platform/freetype/font.rs b/components/fonts/platform/freetype/font.rs
+index b5497465d..0e2395be7 100644
+--- a/components/fonts/platform/freetype/font.rs
++++ b/components/fonts/platform/freetype/font.rs
+@@ -6,7 +6,7 @@
+ //! `lucina_fontface` reproduces the numbers FreeType 2.13.2 gave this code (size scale, face metrics, light-hinted
+ //! advances, `kern` pairs, glyph boxes, bitmap strikes).
+ 
+-use std::fs::File;
++use std::path::Path;
+ 
+ use app_units::Au;
+ use euclid::default::{Point2D, Rect, Size2D};
+@@ -14,7 +14,6 @@ use fonts_traits::{FontIdentifier, FontTemplateDescriptor, LocalFontIdentifier};
+ use log::debug;
+ use lucina_fontface::lucina_ftcompat::{F26Dot6, Hinting};
+ use lucina_fontface::{self as face, Sizing};
+-use memmap2::Mmap;
+ use read_fonts::types::Tag;
+ use read_fonts::{FontRef, ReadError, TableProvider};
+ use servo_arc::Arc;
+@@ -24,6 +23,7 @@ use skrifa::instance::Location;
+ use style::Zero;
+ use webrender_api::{FontHinting, FontInstanceFlags, FontInstancePlatformOptions, FontVariation};
+ 
++use super::{FontFileBytes, font_file_bytes};
+ use crate::FontData;
+ use crate::font::{FontMetrics, FontTableMethods, FractionalPixel, PlatformFontMethods};
+ use crate::glyph::GlyphId;
+@@ -103,9 +103,8 @@ impl PlatformFontMethods for PlatformFont {
+         requested_size: Option<Au>,
+         synthetic_bold: bool,
+     ) -> Result<PlatformFont, &'static str> {
+-        let Ok(memory_mapped_font_data) = File::open(&*font_identifier.path)
+-            .and_then(|file| unsafe { Mmap::map(&file) })
+-            .map(Arc::new)
++        let Ok(memory_mapped_font_data) =
++            font_file_bytes(Path::new(&*font_identifier.path)).map(Arc::new)
+         else {
+             return Err("Could not memory map font");
+         };
+@@ -446,11 +445,11 @@ impl PlatformFont {
+     }
+ }
+ 
+-/// The bytes of a font: shared web font data, or a memory-mapped local file and the face's index in it.
++/// The bytes of a font: shared web font data, or a local file (usually mapped) and the face's index in it.
+ #[derive(Clone)]
+ enum FontBacking {
+     Web(FontData),
+-    Local(Arc<Mmap>, u32),
++    Local(Arc<FontFileBytes>, u32),
+ }
+ 
+ impl FontBacking {
+diff --git a/components/fonts/platform/freetype/font_list.rs b/components/fonts/platform/freetype/font_list.rs
+index 1b3bdeeea..f77147cb7 100644
+--- a/components/fonts/platform/freetype/font_list.rs
++++ b/components/fonts/platform/freetype/font_list.rs
+@@ -6,19 +6,18 @@
+ //! and no font configuration, so the list is what a directory holds. `LUCINANET_FONT_DIRS` names the
+ //! directories (`:` separated); families and styles come from each font's `name` and `OS/2` tables.
+ 
+-use std::fs::File;
+ use std::path::Path;
+ use std::sync::LazyLock;
+ 
+ use fonts_traits::{FontTemplate, FontTemplateDescriptor, LocalFontIdentifier};
+ use icu_locale_core::subtags::language;
+-use memmap2::Mmap;
+ use servo_base::text::{UnicodeBlock, UnicodeBlockMethod};
+ use style::Atom;
+ use style::values::computed::font::GenericFontFamily;
+ use style::values::computed::{FontStyle, FontWeight, FontWidth};
+ use unicode_script::Script;
+ 
++use super::font_file_bytes;
+ use crate::platform::add_noto_fallback_families;
+ use crate::{
+     EmojiPresentationPreference, FallbackFontSelectionOptions, FontIdentifier,
+@@ -75,7 +74,7 @@ fn scan_directory(dir: &Path, faces: &mut Vec<Face>) {
+             continue;
+         };
+         // Mapped: the list needs only each face's tables, and CJK collections are 20 MB on a slow disk.
+-        let Ok(data) = File::open(&path).and_then(|file| unsafe { Mmap::map(&file) }) else {
++        let Ok(data) = font_file_bytes(&path) else {
+             continue;
+         };
+         read_faces(&data, name, faces);
+diff --git a/components/fonts/platform/freetype/mod.rs b/components/fonts/platform/freetype/mod.rs
+index 0cb06b5f8..c62e1b8f5 100644
+--- a/components/fonts/platform/freetype/mod.rs
++++ b/components/fonts/platform/freetype/mod.rs
+@@ -25,3 +25,83 @@ mod ohos {
+ }
+ #[cfg(any(target_env = "ohos", ohos_mock))]
+ pub use self::ohos::font_list;
++
++/// The bytes of a local font file: mapped, as a font collection can be tens of megabytes and only
++/// some of its tables are read, or read into memory when the map's premise does not hold.
++pub(crate) enum FontFileBytes {
++    Mapped(memmap2::Mmap),
++    Read(Vec<u8>),
++}
++
++impl std::ops::Deref for FontFileBytes {
++    type Target = [u8];
++
++    fn deref(&self) -> &[u8] {
++        match self {
++            Self::Mapped(map) => map,
++            Self::Read(bytes) => bytes,
++        }
++    }
++}
++
++/// Open a local font file read-only and map it, or read it if this process may write to it.
++pub(crate) fn font_file_bytes(path: &std::path::Path) -> std::io::Result<FontFileBytes> {
++    use std::io::Read;
++    use std::os::unix::ffi::OsStrExt;
++
++    let mut file = std::fs::File::open(path)?;
++    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
++    // SAFETY: `path` is a NUL-terminated string that lives for the call.
++    let writable = unsafe { libc::access(path.as_ptr(), libc::W_OK) } == 0;
++    if writable {
++        let mut bytes = Vec::new();
++        file.read_to_end(&mut bytes)?;
++        return Ok(FontFileBytes::Read(bytes));
++    }
++    // SAFETY: memmap2 needs the file not to be written in place or truncated while it is mapped.
++    // This process can't write to it (checked just above), and the deployment premise is that
++    // nothing else does either: the font directories (`LUCINANET_FONT_DIRS`, or the system's) hold
++    // read-only system files, which are replaced only by a rename (a new inode, as a package
++    // manager does), never written in place. The bytes are only ever read through `&[u8]`, with
++    // every offset checked against the mapped length.
++    unsafe { memmap2::Mmap::map(&file) }.map(FontFileBytes::Mapped)
++}
++
++#[cfg(test)]
++mod tests {
++    use std::os::unix::fs::PermissionsExt;
++
++    use super::{FontFileBytes, font_file_bytes};
++
++    #[test]
++    fn font_file_bytes_maps_only_a_file_this_process_cannot_write() {
++        let path =
++            std::env::temp_dir().join(format!("servo-font-file-bytes-{}", std::process::id()));
++        std::fs::write(&path, b"OTTO and some tables").unwrap();
++
++        let bytes = font_file_bytes(&path).unwrap();
++        assert!(matches!(bytes, FontFileBytes::Read(_)));
++        assert_eq!(&*bytes, b"OTTO and some tables");
++
++        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
++        let bytes = font_file_bytes(&path).unwrap();
++        // Root may write to any file, so it always reads.
++        if running_as_root() {
++            assert!(matches!(bytes, FontFileBytes::Read(_)));
++        } else {
++            assert!(matches!(bytes, FontFileBytes::Mapped(_)));
++        }
++        assert_eq!(&*bytes, b"OTTO and some tables");
++
++        drop(bytes);
++        std::fs::remove_file(&path).unwrap();
++    }
++
++    fn running_as_root() -> bool {
++        std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
++            status
++                .lines()
++                .any(|line| line.starts_with("Uid:") && line.split_whitespace().nth(2) == Some("0"))
++        })
++    }
++}
+-- 
+2.53.0
+

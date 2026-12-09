@@ -14,7 +14,7 @@
 // Success prints exactly "MSE-TEST ok"; any other outcome prints "MSE-TEST FAIL <why>".
 const log = (s) => console.log("mse-two-buffers: " + s);
 const variant = (location.search.match(/variant=([a-z0-9]+)/) || [])[1] || "plain";
-const files = (name) => `../../_mse_work/${name}.webm`; // served from the scratch root the .sh points the server at
+const files = (name) => `../../_mse_scratch/${name}.webm`; // served from the scratch root the .sh points the server at
 
 // Split a WebM into its initialization bytes (everything up to the first Cluster) and one slice per Cluster. Fragmented WebM
 // writes Clusters with an unknown size (they run to the next top-level element), so the split is on the Cluster element ID, not

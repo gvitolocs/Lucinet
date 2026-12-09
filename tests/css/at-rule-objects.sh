@@ -18,7 +18,7 @@
 # KEEP=1 keeps the per-page logs and PNGs even when everything passes.
 # Exit: 0 all pages passed, 1 any failure, 2 binary not executable.
 set -u
-bin=${1:-${WORK_DIR:-$(mktemp -d)}/lucinanet/target-fullrust-x86/probe/lucinanet-servo}
+bin=${1:-$HOME/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}
 [ $# -gt 0 ] && shift
 here=$(cd "$(dirname "$0")" && pwd)
 pages=${*:-register-four:none at-rule-objects:+anchor-positioning insert-rule:+anchor-positioning sheet-mutate:none position-try-mutate:+anchor-positioning}

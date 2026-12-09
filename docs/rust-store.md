@@ -1,7 +1,7 @@
 # The non-Rust leftovers: SQLite, zstd, runtimes (2026-11-04)
 
 Servo patches on branch `rust-store` of `LucinaNet-servo` (plus `rust-store-net`, `rust-store-zstd` until merged). Porting guidelines:
-our porting guidelines. The original is Servo at `docs/servo-pin` with our patches.
+SecretaryIOS `docs/porting-guidelines.md`. The original is Servo at `docs/servo-pin` with our patches.
 
 ## What used SQLite, and what did not
 
@@ -43,9 +43,9 @@ quotas, what survives a restart. Differences, each commented in the code:
    instead of panicking.
 4. zstd: windows over 8 MiB are refused (RFC 9659; Firefox sets `ZSTD_d_windowLogMax` 23, as Chromium does). libzstd as Servo used it allowed 128 MiB.
 
-## Proofs
+## Proofs (D-011)
 
-Run the verification script on `scripts/verify-shipped.sh` and `verification/mutants.sh` (16 planted bugs, all refused, 2026-11-04).
+Run: `verify-gate -- scripts/verify-shipped.sh` and `verify-gate -- verification/mutants.sh` (16 planted bugs, all refused, 2026-11-04).
 
 | File (Servo patch) | Shipped or model | What is proved |
 |---|---|---|
@@ -71,7 +71,7 @@ Not proved: redb itself (its own tests, plus our power-cut test), the byte reads
 - An independent review of the IndexedDB and registry engines against the SQLite ones found no range, order, id or count difference, and
   four issues, all fixed: disk-full was not seen through redb's errors; IndexedDB `complete` came before its commit was durable (now
   flushed first); a fresh registry could sweep an old profile's directories; disk walks under the registry's write lock. The storage
-  review found that a `flush` could return while another was still writing (fixed).
+  lane found that a `flush` could return while another was still writing (fixed).
 - The Juno binary (`juno` profile) has no SQLite or libzstd left: `sqlite_master` 19 times before, 0 after; libzstd's error strings gone.
 - **Laptop, 2026-11-04, generation 29**, binary run from `/data/lucina/rust-store/`, not installed (the installed LucinaNet stays the
   `lucinanet` session's tree until it adopts this): `tests/profile/restart.sh` PASS. httpbin.org set cookie `lucina=juno1006`, the page wrote

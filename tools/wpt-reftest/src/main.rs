@@ -182,7 +182,7 @@ fn parse_args() -> Result<Args, String> {
 }
 
 // --------------------------------------------------------------------------------------------
-// Thermal discipline: the project's rule is that background CPU work waits at or above 90 C.
+// Thermal discipline: the owner's rule is that background CPU work waits at or above 90 C.
 // --------------------------------------------------------------------------------------------
 
 fn tctl_c() -> Option<i64> {

@@ -10,4 +10,4 @@ A run passes when the exit code is 0 and the PNG is larger than 10 KB. Runs go o
 `lucinanet-crash`, `Segmentation` or `signal 11` in stderr (and not code 139) counts as `skip (network)`, not a failure.
 Exit codes: 0 pass, 1 failure, 2 binary not executable.
 
-It needs the network and takes many minutes, so it belongs in the slower tier, not the verification step.
+It needs the network and takes many minutes, so it belongs in the slower tier, not the merge gate.

@@ -1,0 +1,26 @@
+# The reveal timeline, from inside the page (harness/gh-probe4.js).
+# MessageChannel ping gaps measure how long the script thread goes without turning.
+ghw 4 mc ping started
+ghw 69 pinggap 66 ms (worst so far 66) pings=1
+ghw 162 pinggap 93 ms (worst so far 93) pings=2
+ghw 391 pinggap 136 ms (worst so far 136) pings=2389
+ghw 513 intro 0/"opacity:0"
+ghw 756 pinggap 365 ms (worst so far 365) pings=2390
+ghw 1287 react-app.connectedCallback t=1287 ready=interactive
+ghw 1565 drift gap=696 ms
+ghw 1810 pinggap 721 ms (worst so far 721) pings=2393
+ghw 2385 win load
+ghw 10289 pinggap 7804 ms (worst so far 7804) pings=2408
+ghw 10414 drift gap=8006 ms
+ghw 10478 intro 0/"opacity: 0;"
+ghw 11510 intro 1/""
+
+# Same event from the MutationObserver probe (harness/gh-probe2.js): the inline opacity
+# cleared at t=11384, hero 1108x383, and the second hero block with it.
+ghy 1097 flip .Intro__content__klpGdB inline="opacity:0" op=0 kids=2 rectH=306
+ghy 1097 flip .Intro__mona__Wywr6D inline="opacity:0" op=0 kids=1 rectH=128
+ghy 1976 flip .Intro__content__klpGdB inline="opacity:0" op=0 kids=2 rectH=383
+ghy 10615 flip .Intro__content__klpGdB inline="opacity: 0;" op=0 kids=2 rectH=383
+ghy 10615 flip .Intro__mona__Wywr6D inline="opacity: 0;" op=0 kids=1 rectH=128
+ghy 11384 flip .Intro__content__klpGdB inline="" op=1 kids=2 rectH=383
+ghy 11384 flip .Intro__mona__Wywr6D inline="" op=1 kids=1 rectH=128

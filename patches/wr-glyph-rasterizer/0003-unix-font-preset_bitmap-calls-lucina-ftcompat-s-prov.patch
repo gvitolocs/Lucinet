@@ -1,0 +1,193 @@
+From d2cc636fe889400da6864498c66ab2f5f3ef9eb6 Mon Sep 17 00:00:00 2001
+From: LucinaNet <lucinanet@localhost>
+Date: Wed, 4 Nov 2026 19:58:21 +0000
+Subject: [PATCH 3/3] unix font: preset_bitmap calls lucina-ftcompat's proved
+ one (D-011 wave 2, part 5)
+
+The arithmetic moved to lucina_ftcompat::preset_bitmap (Verus-proved there); this keeps a wrapper
+mapping PixelMode (Bgra sized as Gray, as before). The old code stays in the tests as the oracle:
+preset_bitmap_same_as_before_the_move compares both on ~10^5 boxes in all five modes.
+Needs lucina-ftcompat from LucinaNet-fonts-rs branch verus2 (Cargo.toml's path dependency).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/platform/unix/font.rs | 156 +++++++++++++++++++++++---------------
+ 1 file changed, 96 insertions(+), 60 deletions(-)
+
+diff --git a/src/platform/unix/font.rs b/src/platform/unix/font.rs
+index 15a9ddc..417f5d9 100644
+--- a/src/platform/unix/font.rs
++++ b/src/platform/unix/font.rs
+@@ -834,66 +834,15 @@ fn embolden_bitmap(bitmap: &mut GlyphBitmap, xstr: usize, ystr: usize) {
+ /// and `rows` count `FT_Bitmap` units (tripled for LCD and LCD_V). `None` for a box beyond FreeType's 16-bit
+ /// limits, where rendering fails with `Raster_Overflow`.
+ fn preset_bitmap(cbox: BBox, mode: PixelMode) -> Option<(i64, i64, i64, i64)> {
+-    const SUB_X: [F26Dot6; 3] = [-21, 0, 21];
+-    const SUB_Y: [F26Dot6; 3] = [0, 0, 0];
+-    let mut pbox = BBox { x_min: cbox.x_min >> 6, y_min: cbox.y_min >> 6, x_max: cbox.x_max >> 6, y_max: cbox.y_max >> 6 };
+-    let mut c = BBox { x_min: cbox.x_min & 63, y_min: cbox.y_min & 63, x_max: cbox.x_max & 63, y_max: cbox.y_max & 63 };
+-    let max3 = |v: [i64; 3]| v[0].max(v[1]).max(v[2]);
+-    let min3 = |v: [i64; 3]| v[0].min(v[1]).min(v[2]);
+-    match mode {
+-        PixelMode::Mono => {
+-            pbox.x_min += (c.x_min + 31) >> 6;
+-            pbox.x_max += (c.x_max + 32) >> 6;
+-            if pbox.x_min == pbox.x_max {
+-                if ((c.x_min + 31) & 63) - 31 + ((c.x_max + 32) & 63) - 32 < 0 {
+-                    pbox.x_min -= 1;
+-                } else {
+-                    pbox.x_max += 1;
+-                }
+-            }
+-            pbox.y_min += (c.y_min + 31) >> 6;
+-            pbox.y_max += (c.y_max + 32) >> 6;
+-            if pbox.y_min == pbox.y_max {
+-                if ((c.y_min + 31) & 63) - 31 + ((c.y_max + 32) & 63) - 32 < 0 {
+-                    pbox.y_min -= 1;
+-                } else {
+-                    pbox.y_max += 1;
+-                }
+-            }
+-        }
+-        _ => {
+-            match mode {
+-                PixelMode::Lcd => {
+-                    c.x_min -= max3(SUB_X);
+-                    c.x_max -= min3(SUB_X);
+-                    c.y_min -= max3(SUB_Y);
+-                    c.y_max -= min3(SUB_Y);
+-                }
+-                PixelMode::LcdV => {
+-                    c.x_min -= max3(SUB_Y);
+-                    c.x_max -= min3(SUB_Y);
+-                    c.y_min += min3(SUB_X);
+-                    c.y_max += max3(SUB_X);
+-                }
+-                _ => {}
+-            }
+-            pbox.x_min += c.x_min >> 6;
+-            pbox.y_min += c.y_min >> 6;
+-            pbox.x_max += (c.x_max + 63) >> 6;
+-            pbox.y_max += (c.y_max + 63) >> 6;
+-        }
+-    }
+-    let mut width = pbox.x_max - pbox.x_min;
+-    let mut rows = pbox.y_max - pbox.y_min;
+-    match mode {
+-        PixelMode::Lcd => width *= 3,
+-        PixelMode::LcdV => rows *= 3,
+-        _ => {}
+-    }
+-    if pbox.x_min < -0x8000 || pbox.x_max > 0x7FFF || pbox.y_min < -0x8000 || pbox.y_max > 0x7FFF {
+-        return None;
+-    }
+-    Some((pbox.x_min, pbox.y_max, width, rows))
++    // The arithmetic is lucina-ftcompat's, proved by Verus there (no overflow, None exactly on FreeType's range check,
++    // width and rows <= 3 * 0x10000). BGRA is sized as gray, as FreeType does.
++    let mode = match mode {
++        PixelMode::Mono => ftc::PresetMode::Mono,
++        PixelMode::Gray | PixelMode::Bgra => ftc::PresetMode::Gray,
++        PixelMode::Lcd => ftc::PresetMode::Lcd,
++        PixelMode::LcdV => ftc::PresetMode::LcdV,
++    };
++    ftc::preset_bitmap(cbox.x_min, cbox.y_min, cbox.x_max, cbox.y_max, mode)
+ }
+ 
+ impl FontContext {
+@@ -1926,6 +1875,93 @@ mod tests {
+         );
+     }
+ 
++    /// The pre-move preset_bitmap (FreeType's ft_glyphslot_preset_bitmap line by line), kept as the oracle for the
++    /// lucina-ftcompat one.
++    fn preset_bitmap_reference(cbox: BBox, mode: PixelMode) -> Option<(i64, i64, i64, i64)> {
++        const SUB_X: [F26Dot6; 3] = [-21, 0, 21];
++        const SUB_Y: [F26Dot6; 3] = [0, 0, 0];
++        let mut pbox = BBox { x_min: cbox.x_min >> 6, y_min: cbox.y_min >> 6, x_max: cbox.x_max >> 6, y_max: cbox.y_max >> 6 };
++        let mut c = BBox { x_min: cbox.x_min & 63, y_min: cbox.y_min & 63, x_max: cbox.x_max & 63, y_max: cbox.y_max & 63 };
++        let max3 = |v: [i64; 3]| v[0].max(v[1]).max(v[2]);
++        let min3 = |v: [i64; 3]| v[0].min(v[1]).min(v[2]);
++        match mode {
++            PixelMode::Mono => {
++                pbox.x_min += (c.x_min + 31) >> 6;
++                pbox.x_max += (c.x_max + 32) >> 6;
++                if pbox.x_min == pbox.x_max {
++                    if ((c.x_min + 31) & 63) - 31 + ((c.x_max + 32) & 63) - 32 < 0 {
++                        pbox.x_min -= 1;
++                    } else {
++                        pbox.x_max += 1;
++                    }
++                }
++                pbox.y_min += (c.y_min + 31) >> 6;
++                pbox.y_max += (c.y_max + 32) >> 6;
++                if pbox.y_min == pbox.y_max {
++                    if ((c.y_min + 31) & 63) - 31 + ((c.y_max + 32) & 63) - 32 < 0 {
++                        pbox.y_min -= 1;
++                    } else {
++                        pbox.y_max += 1;
++                    }
++                }
++            }
++            _ => {
++                match mode {
++                    PixelMode::Lcd => {
++                        c.x_min -= max3(SUB_X);
++                        c.x_max -= min3(SUB_X);
++                        c.y_min -= max3(SUB_Y);
++                        c.y_max -= min3(SUB_Y);
++                    }
++                    PixelMode::LcdV => {
++                        c.x_min -= max3(SUB_Y);
++                        c.x_max -= min3(SUB_Y);
++                        c.y_min += min3(SUB_X);
++                        c.y_max += max3(SUB_X);
++                    }
++                    _ => {}
++                }
++                pbox.x_min += c.x_min >> 6;
++                pbox.y_min += c.y_min >> 6;
++                pbox.x_max += (c.x_max + 63) >> 6;
++                pbox.y_max += (c.y_max + 63) >> 6;
++            }
++        }
++        let mut width = pbox.x_max - pbox.x_min;
++        let mut rows = pbox.y_max - pbox.y_min;
++        match mode {
++            PixelMode::Lcd => width *= 3,
++            PixelMode::LcdV => rows *= 3,
++            _ => {}
++        }
++        if pbox.x_min < -0x8000 || pbox.x_max > 0x7FFF || pbox.y_min < -0x8000 || pbox.y_max > 0x7FFF {
++            return None;
++        }
++        Some((pbox.x_min, pbox.y_max, width, rows))
++    }
++
++    #[test]
++    fn preset_bitmap_same_as_before_the_move() {
++        let mut v: Vec<i64> = vec![0, 1, 31, 32, 33, 63, 64, 65, -1, -31, -32, -33, -63, -64, -65, 0x7FFF << 6,
++            0x8000 << 6, -(0x8000 << 6), (-0x8001) << 6, 1 << 40, -(1 << 40)];
++        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
++        for _ in 0..200 {
++            x ^= x << 13; x ^= x >> 7; x ^= x << 17;
++            v.push((x as i64) >> (x % 50 + 13));
++        }
++        let modes = [PixelMode::Mono, PixelMode::Gray, PixelMode::Lcd, PixelMode::LcdV, PixelMode::Bgra];
++        for (i, &a) in v.iter().enumerate() {
++            for &b in &v[i % 7..] {
++                let (x_min, x_max) = (a.min(b), a.max(b));
++                let (y_min, y_max) = (a.min(b ^ 17), a.max(b ^ 17));
++                let cbox = BBox { x_min, y_min, x_max, y_max };
++                for &m in &modes {
++                    assert_eq!(preset_bitmap(cbox, m), preset_bitmap_reference(cbox, m), "{:?} {:?}", cbox, m);
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn preset_box_matches_freetype() {
+         // A 10.5 x 10 px box at (0.25, 0): gray covers 11 x 10 pixels.
+-- 
+2.53.0
+

@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>mp-load</title>
+<body>
+<script>
+// Script ran in the content process if the browser says so; the page can only show that it ran and computed.
+var sum = 0;
+for (var i = 1; i <= 1000; i++) sum += i;
+document.body.textContent = "ran";
+console.log("MP-LOAD sum=" + sum + " body=" + document.body.textContent);
+</script>

@@ -1,0 +1,2 @@
+127.0.0.1 - - [04/Nov/2026 18:43:54] "GET /search.html HTTP/1.1" 200 -
+127.0.0.1 - - [04/Nov/2026 18:43:58] "GET /results.html?q=eggs&shop=Rema+1000&organic=on&pw=hunter2 HTTP/1.1" 200 -

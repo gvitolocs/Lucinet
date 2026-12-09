@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Results</title></head>
+<body><h1>Results</h1><p id="out">waiting</p>
+<script>
+const p = new URLSearchParams(location.search);
+document.getElementById('out').textContent =
+  'Searched for ' + p.get('q') + ' at ' + p.get('shop') + (p.get('organic') ? ', organic only' : '');
+</script></body></html>

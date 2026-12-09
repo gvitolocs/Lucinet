@@ -71,6 +71,9 @@ struct Tab {
 pub struct Visits<K> {
     db: HistoryDb,
     tabs: HashMap<K, Tab>,
+    /// Whether a tab's navigation becomes a visit at all: false in an incognito session (`engine.rs`, LN-C014). What
+    /// the store already holds is kept and listed as usual; nothing new joins it, and no title of it is amended.
+    recording: bool,
     /// `<profile>/history.json`; no file with `LUCINANET_PROFILE_DIR=none`, and then nothing is ever written.
     saver: Saver<HistoryDb>,
 }
@@ -122,7 +125,25 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         let file = dir.map(|dir| dir.join(FILE));
         let mut db = file.as_deref().and_then(read).unwrap_or_default();
         trim(&mut db, MAX_PAGES, TRIM_TO);
-        Visits { db, tabs: HashMap::new(), saver: Saver::new(file, "history", SAVE_EVERY_US, std::sync::Arc::new(write_file)) }
+        Visits { db, tabs: HashMap::new(), recording: true, saver: Saver::new(file, "history", SAVE_EVERY_US, std::sync::Arc::new(write_file)) }
+    }
+
+    /// Incognito mode, as far as the history is concerned (LN-C014): off, and from this moment no navigation of any tab
+    /// is a visit and no late title changes a page that is in the store. The list itself is untouched - a session that
+    /// keeps nothing adds nothing to it, and forgets nothing of what was kept before.
+    pub fn set_recording(&mut self, recording: bool) {
+        self.recording = recording;
+    }
+
+    /// The whole history, forgotten: the store emptied and the file marked for the write that says so, at once rather
+    /// than at the next tick. The bookmarks are not history and are none of this business.
+    pub fn clear(&mut self, now_us: i64) {
+        self.db.clear();
+        for tab in self.tabs.values_mut() {
+            // A title that arrives later looks its page up in the store; there is no page to look up now.
+            tab.recorded = None;
+        }
+        self.saver.changed(now_us);
     }
 
     /// A history that keeps nothing on disk, for tests.
@@ -144,7 +165,7 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         let same = t.last.as_deref() == Some(url.as_str());
         t.last = Some(url.to_string());
         t.title.clear();
-        t.pending = (how != How::Traversal && !same).then(|| Pending { url: url.clone(), how, at_us: now_us });
+        t.pending = (self.recording && how != How::Traversal && !same).then(|| Pending { url: url.clone(), how, at_us: now_us });
     }
 
     /// The tab's title changed. A page already recorded takes it; an error page's title never does.
@@ -152,7 +173,7 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         let title: String = title.chars().take(MAX_TITLE).collect();
         let t = self.tabs.entry(tab).or_default();
         t.title = title.clone();
-        if is_error_title(&title) {
+        if !self.recording || is_error_title(&title) {
             return;
         }
         if t.pending.is_none()
@@ -205,6 +226,22 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         let query = Query { text, behavior: MatchBehavior::Anywhere, limit: CANDIDATES, include_hidden: false, since_us: None };
         self.db
             .search(&query)
+            .into_iter()
+            .map(|p| HistoryEntry {
+                url: p.url.clone(),
+                title: p.title.clone().unwrap_or_default(),
+                visit_count: p.visit_count,
+                typed_count: p.typed_count,
+                last_visit_us: p.last_visit_us,
+            })
+            .collect()
+    }
+
+    /// The pages last visited, newest first, for the history panel: at most `limit` and never more than
+    /// [`lucinanet_ui::HISTORY_LIST_MAX`]; hidden pages stay out, as they do from the address bar's suggestions.
+    pub fn recent(&self, limit: usize) -> Vec<HistoryEntry> {
+        self.db
+            .recent(limit.min(lucinanet_ui::HISTORY_LIST_MAX), false)
             .into_iter()
             .map(|p| HistoryEntry {
                 url: p.url.clone(),
@@ -355,6 +392,8 @@ mod tests {
         assert!(!visit(&mut v, "data:text/html,hi", "hi", 4));
         assert!(!visit(&mut v, "https://user:pw@example.com/", "x", 5));
         assert!(!visit(&mut v, &format!("https://example.com/{}", "a".repeat(2100)), "long", 6));
+        // The start page is the window's own, the same as the blank one: opening a tab is not visiting somewhere.
+        assert!(!visit(&mut v, "about:home", "LucinaNet", 7));
         assert!(v.is_empty());
         assert!(worth_recording(&url("file:///tmp/a.html"), "t"));
         assert!(!worth_recording(&url("blob:https://example.com/1"), "t"));
@@ -446,6 +485,41 @@ mod tests {
         v.flush(t0 + 6_000_000);
         assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), mtime);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_recent_pages_come_newest_first_and_capped() {
+        let mut v = Visits::<u32>::in_memory();
+        assert!(v.recent(10).is_empty(), "an empty store lists nothing");
+        v.intend(1, How::Link);
+        assert!(visit(&mut v, "https://example.com/old", "Old", 1_000));
+        assert!(visit(&mut v, "https://example.org/mid", "", 2_000));
+        assert!(visit(&mut v, "https://example.net/new", "New", 3_000));
+        let urls: Vec<String> = v.recent(10).into_iter().map(|e| e.url).collect();
+        assert_eq!(urls, ["https://example.net/new", "https://example.org/mid", "https://example.com/old"]);
+        let first = &v.recent(1)[0];
+        assert_eq!((first.title.as_str(), first.last_visit_us), ("New", 3_000), "title and time of the last visit travel");
+        assert_eq!(v.recent(2).len(), 2, "the limit is honoured");
+        assert!(v.recent(0).is_empty());
+
+        // The cap is the protocol's, whatever the caller asks.
+        let mut big = HistoryDb::new();
+        for i in 0..(lucinanet_ui::HISTORY_LIST_MAX as i64 + 50) {
+            big.record_visit(NewVisit {
+                url: &format!("https://example.com/{i}"),
+                title: None,
+                time_us: 1_000 + i,
+                transition: Transition::Link,
+                source: Source::Organic,
+                interesting: false,
+                from: None,
+            });
+        }
+        let mut v = Visits::<u32>::in_memory();
+        v.db = big;
+        let all = v.recent(usize::MAX);
+        assert_eq!(all.len(), lucinanet_ui::HISTORY_LIST_MAX, "never more than the cap");
+        assert_eq!(all[0].url, format!("https://example.com/{}", lucinanet_ui::HISTORY_LIST_MAX + 49), "the newest first");
     }
 
     #[test]
@@ -626,6 +700,48 @@ mod tests {
         // Nothing left: a second flush writes nothing.
         v.flush(i64::MAX / 2);
         assert_eq!(log.lock().unwrap().len(), 2);
+    }
+
+    /// LN-C014: an incognito session records nothing - not the address, not the title - and turns back on cleanly.
+    #[test]
+    fn not_recording_adds_nothing_and_changes_nothing() {
+        let mut v = Visits::<u32>::in_memory();
+        assert!(visit(&mut v, "https://example.com/a", "A", 1_000), "the session began keeping");
+        v.set_recording(false);
+        v.intend(1, How::Typed { search: false });
+        assert!(!visit(&mut v, "https://example.com/b", "B", 2_000), "a typed address is no visit now");
+        v.committed(1, &url("https://example.com/c"), 3_000);
+        v.titled(1, "C", 3_001);
+        assert!(!v.completed(1, Some("C"), 3_002));
+        assert_eq!(v.len(), 1, "only what was kept before the switch is there");
+        assert!(v.db().page("https://example.com/b").is_none());
+        assert!(v.db().page("https://example.com/c").is_none());
+        // A late title for the page that is in the store changes nothing either.
+        v.titled(1, "A renamed", 4_000);
+        assert_eq!(v.db().page("https://example.com/a").unwrap().title.as_deref(), Some("A"));
+        v.set_recording(true);
+        assert!(visit(&mut v, "https://example.com/d", "D", 5_000), "and it keeps again");
+    }
+
+    /// LN-C014: one press forgets the whole history, and the file is told.
+    #[test]
+    fn clearing_empties_the_store_and_writes_the_file() {
+        let dir = temp("clear");
+        let mut v = Visits::<u32>::load(Some(&dir));
+        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
+        assert!(visit(&mut v, "https://example.org/b", "B", 2_000));
+        v.flush(3_000);
+        let file = dir.join(FILE);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("example.com/a"));
+        v.clear(4_000);
+        assert!(v.is_empty(), "the store has nothing");
+        assert!(v.recent(10).is_empty(), "and lists nothing");
+        v.flush(4_001);
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("example.com/a"), "the file says so too");
+        // A visit after the clearing is a visit: the store is emptied, not closed.
+        assert!(visit(&mut v, "https://example.net/c", "C", 5_000));
+        assert_eq!(v.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

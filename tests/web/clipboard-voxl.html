@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  CO-R238: what voxl's page does with the clipboard, on a machine of its own. The remote desktop in a web page keeps
+  two legs: the machine's own pasteboard into the session (a paste on a hidden textarea that is always focused, read
+  with `clipboardData.getData`) and the session's selection back onto the pasteboard (a `navigator.clipboard.writeText`
+  when the page takes focus). Both go through the engine, so both are measurable here. `tests/web/clipboard.sh`.
+
+  Nothing on this page is a secret and nothing it logs is either: a marker names a length and whether the text was the
+  one the test planted, never the text.
+-->
+<meta charset=utf-8>
+<title>clipboard voxl</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font: 16px sans-serif; color: #111; }
+  /* The capture field is what voxl has: 1 pixel, invisible, but rendered and focusable. `display: none` or
+     `visibility: hidden` would take the caret out of it and a paste would land on the document instead. */
+  #capture { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; }
+  /* Big and at the top of the page, so the driver's one click cannot miss it or land on a bar. */
+  #send { position: fixed; top: 0; left: 0; width: 100%; height: 80px; font: 16px sans-serif; }
+  #copy { position: fixed; top: 90px; left: 0; width: 100%; height: 80px; font: 16px sans-serif; }
+  #seen { position: fixed; top: 190px; left: 16px; }
+</style>
+<textarea id="capture"></textarea>
+<button id="send">hand the session's selection to the machine</button>
+<button id="copy">copy what the machine just sent</button>
+<pre id="seen">waiting</pre>
+<script>
+  // The driver's URL fragment carries the texts (`#local=…&remote=…&copied=…`), so the script that plants a pasteboard
+  // and the page that reads it cannot drift apart by a character - which is what a length check would then measure.
+  // The defaults are for a person who opens this file by hand.
+  const given = {};
+  for (const pair of location.hash.replace(/^#/, "").split("&")) {
+    const at = pair.indexOf("=");
+    if (at > 0) given[pair.slice(0, at)] = decodeURIComponent(pair.slice(at + 1));
+  }
+  // What the test plants on the pasteboard, what this page puts back on it, and what a copy has to carry.
+  const LOCAL = given.local || "voxl-local-1234";
+  const REMOTE = given.remote || "voxl-remote-5678";
+  const COPIED = given.copied || "voxl-copied-31";
+
+  const log = (line) => console.log("CLIP " + line);
+  const capture = document.getElementById("capture");
+  const send = document.getElementById("send");
+  const copy = document.getElementById("copy");
+  const seen = document.getElementById("seen");
+
+  // Leg 1: a paste the machine asked for. `isTrusted` says it came from the engine and not from a script.
+  capture.addEventListener("paste", (e) => {
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+    const items = e.clipboardData ? e.clipboardData.types.join(",") : "";
+    capture.value = text;
+    seen.textContent = "paste " + text.length;
+    document.title = "pasted " + text.length;
+    log("paste trusted=" + (e.isTrusted ? 1 : 0) + " len=" + text.length +
+        " is_local=" + (text === LOCAL ? 1 : 0) + " types=" + (items || "-"));
+  });
+
+  // Leg 2: what the session had selected goes to the machine when the page takes focus. A button's focus is the
+  // same event a window's focus is for this purpose, and one the driver can cause.
+  send.addEventListener("focus", () => {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) {
+      log("write absent object=" + typeof navigator.clipboard);
+      return;
+    }
+    navigator.clipboard.writeText(REMOTE).then(
+      () => log("write ok len=" + REMOTE.length),
+      (err) => log("write rejected name=" + (err && err.name ? err.name : "?"))
+    );
+  });
+
+  // Leg 3: a copy the machine asked for, of a selection the page made itself. What lands on the pasteboard here is
+  // the engine's own read of the selection, not anything this page wrote.
+  copy.addEventListener("focus", () => {
+    capture.value = COPIED;
+    capture.focus();
+    capture.select();
+    log("selected len=" + COPIED.length);
+  });
+
+  log("start object=" + typeof navigator.clipboard);
+  window.addEventListener("load", () => {
+    capture.focus();
+    log("focused is_capture=" + (document.activeElement === capture ? 1 : 0));
+  });
+</script>

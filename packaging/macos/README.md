@@ -4,10 +4,10 @@
 
 ## What it does
 
-- Stages a `.app` bundle in the output's own parent directory (never at the output path until the final rename).
+- Stages a `.app` bundle in the output's own parent directory (never at the output path until the final rename). The bundle folder is the name Finder draws, so a release passes `--output <staging>/Lucinet.app` (CO-R273); the `.icns` inside takes the same stem from the output path.
 - Builds a multi-size `.icns` from the approved mark (`assets/logo/lucinanet-{16,32,64,128,256,512}.png`). The 1024 tile is interpolated from the 512 master; no native 1024 art exists and none is claimed.
 - Copies fonts (with their licence — there is no bypass) and the mark's licence notice into `Contents/Resources/`.
-- Ad-hoc signs the bundle (`codesign --force --deep --sign -`), verifies the signature, and checks that it is ad-hoc. There is deliberately no identity option: a Developer ID flow needs the maintainer's Apple account and its own review.
+- Ad-hoc signs the bundle (`codesign --force --deep --sign -`), verifies the signature, and checks that it is ad-hoc. There is deliberately no identity option: a Developer ID flow needs the owner's Apple account and its own review.
 - Writes a manifest with the version, source provenance, input hashes, per-file modes and hashes, and the signing identity.
 - Optionally writes a zip via `ditto -c -k --keepParent`.
 
@@ -25,7 +25,7 @@ The packager refuses to write if `--output`, `--manifest`, or `--zip` already ex
 tools/release/package-macos.sh \
   --executable <arm64 binary> \
   --fonts <dir with .ttf/.otf + licence> \
-  --output <staging dir>/LucinaNet.app \
+  --output <staging dir>/Lucinet.app \
   --version 0.1.0 \
   --source "<provenance line>" \
   [--zip <out.zip>] \
@@ -59,6 +59,8 @@ The stub tests prove the packager's logic; they do not prove that macOS accepts 
 | Fonts | `~/Applications/LucinaNet.app/Contents/Resources/fonts` | The fonts from the currently installed bundle, including its `LICENSE` file. |
 | Logo | `<repo>/assets/logo` | The approved mark, already in the repository. |
 
+Both input paths say `LucinaNet.app` because that is the folder the **installed** bundle has on disk: it was packaged before CO-R273 renamed the shipped bundle. Reading it is not a name the person is shown by a new build, and it stays valid until Root installs the renamed one — from then on these two lines read `~/Applications/Lucinet.app/…`.
+
 ### Procedure
 
 Run on the build Mac. Do **not** modify `~/LucinaNet-mac/src`, do **not** kill the browser, do **not** install or open the result — staging only.
@@ -82,21 +84,21 @@ REPO=~/LucinaNet-mac/src   # the repository checkout (read-only; do not modify)
 "$REPO/tools/release/package-macos.sh" \
   --executable "$ENG" \
   --fonts "$FONTS" \
-  --output "$STAGE/LucinaNet.app" \
+  --output "$STAGE/Lucinet.app" \
   --version 0.1.0 \
   --source "installed engine, unknown source provenance (audit pending), input sha256 $EXPECTED"
 
 # 3. Verify the result on the Mac: real iconutil, plutil, codesign.
-plutil -lint "$STAGE/LucinaNet.app/Contents/Info.plist"
-codesign --verify --deep --strict "$STAGE/LucinaNet.app"
-codesign -dvv "$STAGE/LucinaNet.app" 2>&1 | grep 'Signature=adhoc'
-file "$STAGE/LucinaNet.app/Contents/MacOS/lucinanet-bin"   # must say Mach-O arm64
-ls -la "$STAGE/LucinaNet.app/Contents/Resources/fonts/"    # fonts + LICENSE present
+plutil -lint "$STAGE/Lucinet.app/Contents/Info.plist"
+codesign --verify --deep --strict "$STAGE/Lucinet.app"
+codesign -dvv "$STAGE/Lucinet.app" 2>&1 | grep 'Signature=adhoc'
+file "$STAGE/Lucinet.app/Contents/MacOS/lucinanet-bin"   # must say Mach-O arm64
+ls -la "$STAGE/Lucinet.app/Contents/Resources/fonts/"    # fonts + LICENSE present
 
-# 4. Record the result for the maintainer's review:
-echo "staged bundle: $STAGE/LucinaNet.app"
-echo "manifest:      $STAGE/LucinaNet.app.manifest.txt"
-cat "$STAGE/LucinaNet.app.manifest.txt"
+# 4. Record the result for Root's review:
+echo "staged bundle: $STAGE/Lucinet.app"
+echo "manifest:      $STAGE/Lucinet.app.manifest.txt"
+cat "$STAGE/Lucinet.app.manifest.txt"
 ```
 
 ### What the manifest must say
@@ -111,9 +113,9 @@ cat "$STAGE/LucinaNet.app.manifest.txt"
 - No modification of `~/LucinaNet-mac/src`.
 - No push, tag, or release action.
 
-### The maintainer's review and install
+### Root's review and install
 
-After the staging run, the maintainer reviews the staged bundle and manifest. Only then is the bundle installed (by the maintainer, not by this script). The staging directory is left in place for inspection.
+After the staging run, Root reviews the staged bundle and manifest. Only then is the bundle installed (by Root, not by this script). The staging directory is left in place for inspection.
 
 ## Files
 
@@ -121,7 +123,7 @@ After the staging run, the maintainer reviews the staged bundle and manifest. On
 |---|---|
 | `tools/release/package-macos.sh` | The packager (executable). |
 | `packaging/macos/Info.plist.in` | Info.plist template (`@EXECUTABLE@`, `@ICON_FILE@`, `@BUNDLE_ID@`, `@SHORT_VERSION@`, `@BUILD_VERSION@`). |
-| `packaging/macos/launcher.sh` | Launcher script template (`@BIN_NAME@`). Sets `LUCINANET_CONSOLE=1` and the JS-missing log path; does not enable frame/render/GC tracing. |
+| `packaging/macos/launcher.sh` | Launcher script template (`@BIN_NAME@`). Scrubs every `LUCINA*` / `LUCINANET_*` variable of the caller, then sets `LUCINANET_CONSOLE=1`; does not enable frame/render/GC tracing (to reproduce a tracing session run the engine binary directly). LN-C116. Keeping the folder to the last few sessions is the engine's job, not this script's: `crates/lucinanet-ui/src/session.rs` prunes `$HOME/Library/Logs/LucinaNet` at start against `general.log_keep_sessions` / `general.log_keep_mb`, because only the engine reads `prefs.json` and the scrub above (LN-C116) leaves the launcher no way to hand it a path. CO-C074. |
 | `packaging/macos/exclusive-rename.c` | Darwin exclusive-rename helper (`renamex_np` + `RENAME_EXCL`), built with system `cc` at packager runtime. |
 | `packaging/macos/tests/test-package.sh` | Stub-based test suite (runs on Linux and Mac). |
 | `packaging/macos/tests/stubs/` | Honest stubs for `file`, `sips`, `iconutil`, `codesign`, `plutil`, `lipo`, `stat`, `sw_vers`, `ditto`. |

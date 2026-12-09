@@ -4,13 +4,14 @@
 
 //! The rule set: loading, the token index and the verdict.
 
-use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::domain;
-use crate::parse::{Filter, Parsed, parse_line};
+use crate::parse::{Action, Filter, Parsed, parse_line, pattern_part};
 use crate::pattern::{Anchor, El};
-use crate::{ParseReport, Request, Verdict};
+use crate::redirects::{self, RedirectPayload};
+use crate::{Cosmetic, Decision, ParseReport, Request, ResourceType, Verdict};
+use crate::domain;
 
 /// Salt that keeps host-label keys apart from plain token keys.
 const LABEL_SALT: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -30,7 +31,7 @@ fn is_token_byte(b: u8) -> bool {
 
 /// Index keys a filter can be found by: runs of token characters whose neighbours in the pattern force the same run
 /// boundaries in any URL it matches (a separator, a non-token literal, a start or end anchor). A run next to `*` or an
-/// unanchored edge could be a piece of a longer run in the URL, so it is not a key. Returns (hash, run length).
+/// unanchored edge could be a piece of a longer run in the URL, so it is not a key. Returns the key hashes.
 fn pattern_keys(f: &Filter) -> Vec<u64> {
     let p = &f.pattern;
     let mut keys = Vec::new();
@@ -70,8 +71,22 @@ fn pattern_keys(f: &Filter) -> Vec<u64> {
     keys
 }
 
-/// A rule set. Build it once with [`Engine::from_text`] or [`Engine::from_lines`]; `check` is then read-only apart from a
-/// counter, so one engine is used from one thread at a time.
+/// The rules that matched one request, sorted into the classes the answer is decided by. First-listed wins within a
+/// class, as it always has here.
+#[derive(Debug, Default)]
+struct Match {
+    /// A block rule with `$important`: beats an exception.
+    important: Option<usize>,
+    /// A block rule with `$redirect`: answers the request even when an exception matched.
+    redirect: Option<usize>,
+    /// An `@@` rule.
+    exception: Option<usize>,
+    /// A plain block rule, or a `$redirect-rule` one, which steps aside for an exception.
+    block: Option<usize>,
+}
+
+/// A rule set. Build it once with [`Engine::from_text`] or [`Engine::from_lines`]; `check` and `decide` are then read-only
+/// apart from a counter, so one engine is used from one thread at a time.
 pub struct Engine {
     rules: Vec<String>,
     filters: Vec<Filter>,
@@ -80,7 +95,14 @@ pub struct Engine {
     always: Vec<usize>,
     /// `@@...$document` filters, which also exempt the pages their pattern names.
     page_exemptions: Vec<usize>,
-    candidates: Cell<usize>,
+    /// Pattern texts named by `$badfilter`, lower-cased: the block rules that say the same thing are dropped.
+    bad_inc: Vec<String>,
+    /// The same, for `@@...$badfilter`, which cancels exception rules instead.
+    bad_exc: Vec<String>,
+    /// The `##` half of the list these lines came from.
+    cosmetics: Cosmetic,
+    /// Candidates the last look examined. A diagnostic, and an atomic rather than a cell so an engine can be shared.
+    candidates: AtomicUsize,
 }
 
 impl Engine {
@@ -92,12 +114,17 @@ impl Engine {
             index: HashMap::new(),
             always: Vec::new(),
             page_exemptions: Vec::new(),
-            candidates: Cell::new(0),
+            bad_inc: Vec::new(),
+            bad_exc: Vec::new(),
+            cosmetics: Cosmetic::new(),
+            candidates: AtomicUsize::new(0),
         }
     }
 
     /// Parses every line (one filter per item) and indexes the accepted ones. Lines that are not network filters are
-    /// counted in the report, never an error; rule numbers in verdicts follow the order of the accepted lines.
+    /// counted in the report, never an error: `##` and `#@#` lines go to the cosmetic engine behind
+    /// [`Engine::cosmetic_css`], `$badfilter` lines to the cancellation pass, and a rule a badfilter cancels leaves no
+    /// entry, so the numbers in a verdict follow the order of the rules that survived.
     pub fn from_lines<'a>(lines: impl IntoIterator<Item = &'a str>) -> (Engine, ParseReport) {
         let mut report = ParseReport::default();
         let mut engine = Engine::empty();
@@ -106,16 +133,29 @@ impl Engine {
             match parse_line(line) {
                 Parsed::Blank => {}
                 Parsed::Comment => report.comments += 1,
-                Parsed::Cosmetic => report.cosmetic_skipped += 1,
+                Parsed::Cosmetic(text) => {
+                    report.cosmetic_skipped += 1;
+                    engine.cosmetics.parse_line(&text);
+                }
                 Parsed::Unsupported(reason) => report.unsupported.push((n, reason)),
                 Parsed::Invalid(reason) => report.invalid.push((n, reason)),
                 Parsed::Filter(f) => {
                     report.accepted += 1;
-                    engine.rules.push(f.text.clone());
-                    engine.filters.push(*f);
+                    if f.badfilter {
+                        let key = pattern_part(&f.text).to_ascii_lowercase();
+                        if f.exception {
+                            engine.bad_exc.push(key);
+                        } else {
+                            engine.bad_inc.push(key);
+                        }
+                    } else {
+                        engine.rules.push(f.text.clone());
+                        engine.filters.push(*f);
+                    }
                 }
             }
         }
+        engine.cancel_badfiltered();
         engine.build_index();
         (engine, report)
     }
@@ -123,6 +163,30 @@ impl Engine {
     /// Like [`Engine::from_lines`] over a list file: split on `\n`, a trailing `\r` is trimmed.
     pub fn from_text(text: &str) -> (Engine, ParseReport) {
         Engine::from_lines(text.split('\n').map(|l| l.trim_end_matches('\r')))
+    }
+
+    /// Drops every rule a `$badfilter` line names. The pass is order-free, so a badfilter written above the rule it
+    /// cancels still cancels it, which is what a list that ships a rule and its fix in one file needs. Only the pattern
+    /// part is compared, so the options a rule carries cannot save it, and the kind has to match: `||x^$badfilter`
+    /// cancels the block rule `||x^$script` while `@@||x^$badfilter` is needed to cancel `@@||x^`.
+    fn cancel_badfiltered(&mut self) {
+        if self.bad_inc.is_empty() && self.bad_exc.is_empty() {
+            return;
+        }
+        self.bad_inc.sort_unstable();
+        self.bad_inc.dedup();
+        self.bad_exc.sort_unstable();
+        self.bad_exc.dedup();
+        self.filters.retain(|f| {
+            let key = pattern_part(&f.text).to_ascii_lowercase();
+            if f.exception {
+                !self.bad_exc.contains(&key)
+            } else {
+                !self.bad_inc.contains(&key)
+            }
+        });
+        // The numbers in a verdict index `rules`, so the two are kept in step after the removal.
+        self.rules = self.filters.iter().map(|f| f.text.clone()).collect();
     }
 
     /// Each filter goes under its rarest key, so a key shared by thousands of rules (a TLD, "example") is not the one
@@ -149,6 +213,11 @@ impl Engine {
         &self.rules
     }
 
+    /// The cosmetic rules loaded from the same lines.
+    pub fn cosmetics(&self) -> &Cosmetic {
+        &self.cosmetics
+    }
+
     pub fn len(&self) -> usize {
         self.rules.len()
     }
@@ -159,7 +228,13 @@ impl Engine {
 
     /// Number of candidate rules the last `check` examined (for the index test).
     pub fn last_candidates(&self) -> usize {
-        self.candidates.get()
+        self.candidates.load(Ordering::Relaxed)
+    }
+
+    /// The style sheet this rule set says a page on `host` should carry: empty when no `##` rule names the host or is
+    /// generic. See [`Cosmetic::css_for_host`] for what is and is not a usable selector.
+    pub fn cosmetic_css(&self, host: &str) -> String {
+        self.cosmetics.css_for_host(host)
     }
 
     /// Judges one request. Order: a matching `important` block wins; else a matching exception; else a block; else allow.
@@ -170,14 +245,77 @@ impl Engine {
     /// made by that page is exempt (type and third-party options of that filter are not applied to those requests; its
     /// `domain=` option still is).
     pub fn check(&self, request: &Request<'_>) -> Verdict {
+        let m = self.evaluate(request);
+        if let Some(rule) = m.important {
+            return Verdict::Block { rule };
+        }
+        match (m.exception, m.redirect.or(m.block)) {
+            (Some(rule), Some(overridden)) => Verdict::Exception { rule, overridden },
+            (Some(_), None) => Verdict::Allow,
+            (None, Some(rule)) => Verdict::Block { rule },
+            (None, None) => Verdict::Allow,
+        }
+    }
+
+    /// What the network layer does with one request, redirect and cosmetic rules included, where [`Engine::check`] only
+    /// says whether it is filtered.
+    ///
+    /// `referrer` is the URL of the page that asked; `is_main_frame` says the request *is* the page. A main-frame load has
+    /// no page behind it, so it is first party whatever `referrer` holds and its `Document` type stays `Document` —
+    /// anything else asking for a document is a frame navigating, which the filter syntax calls `subdocument`.
+    ///
+    /// The order is the one the filter syntax documents: `important` first, then a `$redirect`, which is written to
+    /// replace a request an exception would have let through, then the exception, then a plain block or a
+    /// `$redirect-rule`, which is the timid version of the same thing. A redirect whose resource this crate does not have
+    /// becomes a block rather than a pass: the list asked for no network request, and answering that part is safe.
+    pub fn decide(&self, url: &str, referrer: &str, kind: ResourceType, is_main_frame: bool) -> Decision {
+        let source = if is_main_frame { None } else { domain::host_of(referrer) };
+        let kind = if is_main_frame || kind != ResourceType::Document { kind } else { ResourceType::Subdocument };
+        let m = self.evaluate(&Request { url, source_host: source, resource: kind, third_party: None });
+        if let Some(rule) = m.important {
+            return self.answer(rule, kind);
+        }
+        if let Some(rule) = m.redirect {
+            return self.answer(rule, kind);
+        }
+        if m.exception.is_some() {
+            return Decision::Allow;
+        }
+        match m.block {
+            Some(rule) => self.answer(rule, kind),
+            None => Decision::Allow,
+        }
+    }
+
+    /// The action of one matched block rule.
+    fn answer(&self, rule: usize, kind: ResourceType) -> Decision {
+        let payload = match &self.filters[rule].action {
+            Action::Redirect(name) | Action::RedirectRule(name) => redirects::lookup(name, kind),
+            Action::Block => None,
+        };
+        match payload {
+            Some(RedirectPayload { mime, body }) => Decision::Redirect { mime, body, rule_id: rule },
+            None => Decision::Block { rule_id: rule },
+        }
+    }
+
+    /// One pass over the candidate rules, sorted into the classes `check` and `decide` order by.
+    fn evaluate(&self, request: &Request<'_>) -> Match {
         let url = request.url.split('#').next().unwrap_or("");
         let lower = url.to_ascii_lowercase();
         let host = domain::host_range(&lower);
         let source = request.source_host.map(str::to_ascii_lowercase);
-        let third_party = request.third_party.unwrap_or_else(|| match (host, source.as_deref()) {
-            (Some((s, e)), Some(src)) => domain::is_third_party(&lower[s..e], src),
+        let req_host = host.map(|(s, e)| &lower[s..e]);
+        let third_party = request.third_party.unwrap_or_else(|| match (req_host, source.as_deref()) {
+            (Some(h), Some(src)) => domain::is_third_party(h, src),
             _ => false,
         });
+        let same_host = match (req_host, source.as_deref()) {
+            (Some(h), Some(src)) => h == src,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => true,
+        };
 
         let mut cand: Vec<usize> = self.always.clone();
         let mut keys: Vec<u64> = Vec::new();
@@ -210,12 +348,10 @@ impl Engine {
                 cand.extend_from_slice(v);
             }
         }
-        self.candidates.set(cand.len());
+        self.candidates.store(cand.len(), Ordering::Relaxed);
 
         let orig = url.as_bytes();
-        let mut important: Option<usize> = None;
-        let mut block: Option<usize> = None;
-        let mut exception: Option<usize> = None;
+        let mut m = Match::default();
         let min = |slot: &mut Option<usize>, i: usize| {
             if slot.is_none_or(|c| i < c) {
                 *slot = Some(i);
@@ -223,7 +359,7 @@ impl Engine {
         };
         for &i in &cand {
             let f = &self.filters[i];
-            if !f.type_ok(request.resource) || !f.party_ok(third_party) || !f.domains_ok(source.as_deref()) {
+            if !f.type_ok(request.resource) || !f.party_ok(third_party, same_host) || !f.domains_ok(source.as_deref()) {
                 continue;
             }
             let text = if f.match_case { orig } else { lb };
@@ -231,9 +367,12 @@ impl Engine {
                 continue;
             }
             match (f.exception, f.important) {
-                (true, _) => min(&mut exception, i),
-                (false, true) => min(&mut important, i),
-                (false, false) => min(&mut block, i),
+                (true, _) => min(&mut m.exception, i),
+                (false, true) => min(&mut m.important, i),
+                (false, false) => match f.action {
+                    Action::Redirect(_) => min(&mut m.redirect, i),
+                    _ => min(&mut m.block, i),
+                },
             }
         }
         if let Some(src) = source.as_deref() {
@@ -242,20 +381,11 @@ impl Engine {
             for &i in &self.page_exemptions {
                 let f = &self.filters[i];
                 if f.domains_ok(Some(src)) && f.pattern.is_match(page.as_bytes(), page_host) {
-                    min(&mut exception, i);
+                    min(&mut m.exception, i);
                 }
             }
         }
-
-        if let Some(rule) = important {
-            return Verdict::Block { rule };
-        }
-        match (exception, block) {
-            (Some(rule), Some(overridden)) => Verdict::Exception { rule, overridden },
-            (Some(_), None) => Verdict::Allow,
-            (None, Some(rule)) => Verdict::Block { rule },
-            (None, None) => Verdict::Allow,
-        }
+        m
     }
 }
 
@@ -401,6 +531,16 @@ mod tests {
     }
 
     #[test]
+    fn strict_party_options_compare_whole_hosts() {
+        let e = eng(&["||a.test^$strict1p", "||b.test^$strict3p"]);
+        // Same registrable domain, different host: the folded compare calls it first party, the strict one does not.
+        assert_eq!(chk(&e, "https://cdn.a.test/", Some("www.a.test"), T::Script), Verdict::Allow);
+        assert_eq!(chk(&e, "https://a.test/", Some("a.test"), T::Script), BLOCK0);
+        assert_eq!(chk(&e, "https://b.test/", Some("b.test"), T::Script), Verdict::Allow);
+        assert_eq!(chk(&e, "https://x.b.test/", Some("b.test"), T::Script), Verdict::Block { rule: 1 });
+    }
+
+    #[test]
     fn type_option_script_only() {
         let e = eng(&["||a.test^$script"]);
         assert_eq!(chk(&e, "https://a.test/", None, T::Script), BLOCK0);
@@ -422,6 +562,22 @@ mod tests {
         assert_eq!(chk(&e, "https://a.test/", None, T::Subdocument), BLOCK0);
         assert_eq!(chk(&e, "https://b.test/", None, T::Document), Verdict::Block { rule: 1 });
         assert_eq!(chk(&e, "https://b.test/", None, T::Script), Verdict::Allow);
+    }
+
+    #[test]
+    fn all_option_covers_every_type_including_document() {
+        let e = eng(&["||a.test^$all"]);
+        for t in [T::Document, T::Subdocument, T::Script, T::Popup, T::WebSocket, T::Other] {
+            assert_eq!(chk(&e, "https://a.test/", None, t), BLOCK0, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn popup_is_a_type_of_its_own() {
+        let e = eng(&["||a.test^$popup"]);
+        assert_eq!(chk(&e, "https://a.test/", None, T::Popup), BLOCK0);
+        assert_eq!(chk(&e, "https://a.test/", None, T::Document), Verdict::Allow);
+        assert_eq!(chk(&e, "https://a.test/", None, T::Script), Verdict::Allow);
     }
 
     #[test]
@@ -550,7 +706,7 @@ mod tests {
         let odd = [
             "||", "|", "$", "@@", "@@@@", "^^^", "*", "**", "|*|", "||*", "||^", "%", "$$$$", "$domain=", "$domain=~", "$,,,", "~", "~$~",
             "||a.com^$~", "!", "[", "# ", "#", "##", "ünï||cødé^*", "||ünï.test^", "\u{0}", "\t||a.com^\t", "/", "//", "/*/", "@@/$script",
-            "||a.com^$domain=a|b|", "$important,match-case,script,~script",
+            "||a.com^$domain=a|b|", "$important,match-case,script,~script", "||a.com^$redirect=", "||a.com^$~redirect=x", "||a.com^$redirect=a,redirect=b",
         ];
         let long = "a".repeat(10_000);
         let long_wild = "*a".repeat(5_000);
@@ -580,6 +736,7 @@ mod tests {
             for src in [None, Some(""), Some("a.com"), Some("[::1]"), Some("ünï.test")] {
                 for t in [T::Document, T::Script, T::Other] {
                     let _ = chk(&e, u, src, t);
+                    let _ = e.decide(u, src.unwrap_or(""), t, src.is_none());
                 }
             }
         }
