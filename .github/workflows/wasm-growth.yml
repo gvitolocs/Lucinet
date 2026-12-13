@@ -1,0 +1,27 @@
+name: WebAssembly memory growth
+on:
+  push:
+    branches: ['ci/wasm-growth-invariants', 'proof/wasm-growth/**']
+  pull_request:
+    paths:
+      - 'verification/wasm-growth/**'
+      - '.github/workflows/wasm-growth.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build pinned TLA++ with its lockfile
+        working-directory: ${{ runner.temp }}
+        run: |
+          grep MemTotal /proc/meminfo
+          cargo +stable install --locked --debug -j 2 --git https://github.com/zoratu/tlaplusplus --rev 865cf7a250284de00d8c7d5609ea1daf08aab07c --bin tlaplusplus --root "$RUNNER_TEMP/checker" tlaplusplus
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+      - name: Exhaust host growth model and reject four faulty variants
+        run: TLAPP="$RUNNER_TEMP/checker/bin/tlaplusplus" python3 verification/wasm-growth/check.py
