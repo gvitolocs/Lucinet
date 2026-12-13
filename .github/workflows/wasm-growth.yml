@@ -4,6 +4,7 @@ on:
     branches: ['ci/wasm-growth-invariants', 'proof/wasm-growth/**']
   pull_request:
     paths:
+      - 'verification/verus.version'
       - 'verification/wasm-growth/**'
       - '.github/workflows/wasm-growth.yml'
 permissions:
@@ -25,3 +26,22 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
       - name: Exhaust host growth model and reject four faulty variants
         run: TLAPP="$RUNNER_TEMP/checker/bin/tlaplusplus" python3 verification/wasm-growth/check.py
+  induction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prove buffer agreement through each host step
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(cat verification/verus.version)
+          test "$v" = 0.2026.12.06.d8ac11a
+          rustup toolchain install 1.100.1 --profile minimal --no-self-update
+          curl -fsSL --retry 4 "https://github.com/verus-lang/verus/releases/download/release/$v/verus-$v-x86-linux.zip" -o verus.zip
+          echo '48b15010f46aa5a8f9bf3452dd8729643db2b99bd536dc74367310e15a156d0e  verus.zip' | sha256sum -c
+          unzip -q verus.zip
+          ./verus-x86-linux/verus verification/wasm-growth/agreement.rs | tee proof.log
+          grep -Fx 'verification results:: 3 verified, 0 errors' proof.log

@@ -12,3 +12,9 @@ TLC independently reached 2,464 states. The check requires the same exhaustive c
 for each faulty rule (global generation, skipped zero, counted failure and split alias).
 This checks a bounded model. It assumes atomic host calls and excludes guest instructions, shared/resizable
 buffers, counter overflow and the correspondence between Rust code and the model.
+
+Verus checks the inductive step in `agreement.rs` for one arbitrary outstanding buffer.
+Acquisition establishes the invariant. A successful grow increments only the targeted
+owner's generation, which preserves the equivalence between attachment and snapshot equality.
+The executable arithmetic example matches that step below the saturation limit.
+The model assumes owner identity and success are supplied correctly. It does not import the runtime.
