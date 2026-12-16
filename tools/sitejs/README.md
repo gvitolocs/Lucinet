@@ -1,7 +1,7 @@
 # sitejs
 
 Saves the JavaScript that real pages load, for engine tests outside a browser (written by Mistral Vibe for the Perry vs
-Brimstone test, `docs/research/perry-vs-brimstone.md`). Standalone crate, not a member of the LucinaNet workspace.
+Brimstone test, `docs/research/perry-vs-brimstone.md`). Standalone crate, not a member of the Lucinet workspace.
 
 ```
 cd tools/sitejs && cargo run --release -- <out_dir>

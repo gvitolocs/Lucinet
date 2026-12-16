@@ -10,7 +10,7 @@ compare swgl's C++ rasterizer with a Rust one pixel by pixel, and to time them.
   reads it once (`trace::init`). The trace goes to `<dir>/trace-<pid>.bin`, and swgl prints that path on stderr.
 - Every one of the 100 `cxx` functions has a dispatch function of the same name and signature in `swgl_fns.rs`, and
   nothing else calls `cxx`. With tracing off, a call costs one relaxed atomic load more than before.
-- `Context::trace_frame()` writes a `FrameMarker`. LucinaNet calls it at the start of `SoftContext::present` and
+- `Context::trace_frame()` writes a `FrameMarker`. Lucinet calls it at the start of `SoftContext::present` and
   of `SoftContext::with_frame` (`crates/lucinanet-servo/src/soft.rs`).
 - `swgl::trace::finish()` (hidden) flushes and closes the trace. Tests call it before they replay in the same
   process.

@@ -1,4 +1,4 @@
-# Parity: LucinaNet's engines against headless Chromium
+# Parity: Lucinet's engines against headless Chromium
 
 Chromium is a test reference on nezopt only: never on Juno, never linked. Build and run:
 

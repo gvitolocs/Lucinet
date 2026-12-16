@@ -530,7 +530,7 @@ fn usage() {
          <x> <y> are CSS pixels, the units a node's bounds are in. eval, inspect and click-at are\n\
          answered by the engine, which owns script, layout and style: they say what a tree never can.\n\
          \n\
-         exit status is non-zero when LucinaNet refuses. See `lucinet-ctl --help` output above for\n\
+         exit status is non-zero when Lucinet refuses. See `lucinet-ctl --help` output above for\n\
          the socket search order."
     );
 }

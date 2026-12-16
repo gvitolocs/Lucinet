@@ -34,7 +34,7 @@ layout with the reflow; layout merges them into the nodes it already builds (rol
 
 ## The socket: Juno's own adapter
 
-LucinaNet serves the page through `lucina-ax` (LucinaOS `crates/lucina-ax`, stage B, `docs/research/juno-ax.md`), the
+Lucinet serves the page through `lucina-ax` (LucinaOS `crates/lucina-ax`, stage B, `docs/research/juno-ax.md`), the
 adapter every Juno app uses, so `lucina-devd`'s `ui_tree` and `ui_act` read a page as they read an app (`crates/lucinanet-ax`):
 
 - **The tree costs nothing until someone reads it.** The socket is open, but Servo builds no tree until the first request;
@@ -194,7 +194,7 @@ The `<x> <y>` of `inspect --at` and `click-at` are CSS pixels, the same units a 
 
 The socket is `--socket <path>`, else `$LUCINANET_AX`, else — on a Mac — `~/Library/Application Support/LucinaNet/ax.sock`,
 else the newest `*.sock` in `/run/lucina/ax` (Juno's directory of every app's adapter socket, the newest being the
-instance that started last), else `~/.local/share/lucinanet/ax.sock`. The exit status is non-zero when LucinaNet refuses,
+instance that started last), else `~/.local/share/lucinanet/ax.sock`. The exit status is non-zero when Lucinet refuses,
 so a script branches on it; `--json` prints the whole reply for anything a human line would have to leave out. On Juno,
 stage B's `lucina-ax tree <pid>` and `lucina-ax act …` still do the two of those that are stage B's.
 

@@ -1,6 +1,6 @@
-# YouTube in LucinaNet
+# YouTube in Lucinet
 
-Goal (owner, 2026-11-07): a YouTube video plays with sound in the full-Rust LucinaNet on Juno, at a frame rate and start time
+Goal (owner, 2026-11-07): a YouTube video plays with sound in the full-Rust Lucinet on Juno, at a frame rate and start time
 he can use every day. YouTube's own code runs as in any browser: its player JS, its SABR streaming client and its BotGuard
 challenge. Nothing is forged, replayed or bypassed.
 

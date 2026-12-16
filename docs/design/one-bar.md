@@ -1,8 +1,8 @@
-# LucinaNet: one top bar
+# Lucinet: one top bar
 
 Source: copied unchanged from `~/scratch/lucinanet-one-bar/DESIGN.md` (the owner-approved design above); only this line was added.
 
-Owner, 2026-11-12, after opening the glass build on his Mac: "I don't like the two top bar design of LucinaNet, just be
+Owner, 2026-11-12, after opening the glass build on his Mac: "I don't like the two top bar design of Lucinet, just be
 one." The coordinator designed this; it replaces the tab strip + toolbar pair in both the glass and the classic chrome.
 
 ## The idea

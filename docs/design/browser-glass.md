@@ -1,4 +1,4 @@
-# LucinaNet browser chrome in the glass design (mockups)
+# Lucinet browser chrome in the glass design (mockups)
 
 **Real implementation:** the top bar these screens propose now ships in `crates/lucinanet-ui/src/chrome.rs` (the mode switch, `Layout`, the blur rule)
 and `crates/lucinanet-ui/src/glass.rs` (the bars drawn with the kit) — see `docs/specs/glass-chrome-slice1.md`, Mac path

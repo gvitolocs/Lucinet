@@ -1,4 +1,4 @@
-# Replace FreeType with Rust in LucinaNet's Servo: skrifa for fonts, a Rust rasterizer for glyphs
+# Replace FreeType with Rust in Lucinet's Servo: skrifa for fonts, a Rust rasterizer for glyphs
 
 Goal: `freetype-sys` is gone from the `lucinanet-servo` binary. Everything else keeps working, and text looks and lays out as well as now. There are TWO users of FreeType and both must go.
 

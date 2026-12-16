@@ -1,0 +1,126 @@
+name: Lucinet iOS TestFlight Upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Optional CFBundleVersion override (leave empty to use project.yml)
+        default: ""
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust iOS target and xcodegen
+        run: |
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+
+      - name: Build Rust core (lucinanet-ios) for aarch64-apple-ios
+        run: |
+          WS="$RUNNER_TEMP/lucinet-ios-ws"
+          mkdir -p "$WS/crates"
+          for c in lucinanet-historydb lucinanet-bookmarks lucinanet-omnibox lucinanet-vpn lucinanet-ios; do
+            ln -s "$GITHUB_WORKSPACE/crates/$c" "$WS/crates/$c"
+          done
+          cat <<EOF > "$WS/Cargo.toml"
+          [workspace]
+          resolver = "2"
+          members = [
+            "crates/lucinanet-historydb",
+            "crates/lucinanet-bookmarks",
+            "crates/lucinanet-omnibox",
+            "crates/lucinanet-vpn",
+            "crates/lucinanet-ios",
+          ]
+
+          [workspace.package]
+          edition = "2024"
+          publish = false
+          license = "MPL-2.0"
+          EOF
+          cargo test --manifest-path "$WS/Cargo.toml" -p lucinanet-ios
+          cargo build --manifest-path "$WS/Cargo.toml" --release --target aarch64-apple-ios -p lucinanet-ios
+          mkdir -p "$GITHUB_WORKSPACE/target/aarch64-apple-ios/release"
+          cp "$WS/target/aarch64-apple-ios/release/liblucinanet_ios.a" "$GITHUB_WORKSPACE/target/aarch64-apple-ios/release/liblucinanet_ios.a"
+
+      - name: Generate Xcode project
+        working-directory: ios/LucinaNet
+        run: xcodegen generate
+
+      - name: Validate App Store Connect secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required secret $name is empty"
+              exit 1
+            fi
+          done
+          echo "All App Store Connect secrets are present"
+
+      - name: Write App Store Connect key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Archive Lucinet
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUILD_NUM: ${{ inputs.build_number }}
+        run: |
+          EXTRA=()
+          if [ -n "$BUILD_NUM" ]; then
+            EXTRA+=(CURRENT_PROJECT_VERSION="$BUILD_NUM")
+          fi
+          xcodebuild archive \
+            -project ios/LucinaNet/LucinaNet.xcodeproj \
+            -scheme LucinaNet \
+            -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/Lucinet.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            "${EXTRA[@]}"
+
+      - name: Verify built app bundle
+        run: sh ios/LucinaNet/scripts/check-app-bundle.sh "$RUNNER_TEMP/Lucinet.xcarchive/Products/Applications/LucinaNet.app" ios/LucinaNet
+
+      - name: Export and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive \
+            -exportOptionsPlist ios/LucinaNet/ExportOptions-upload.plist \
+            -archivePath "$RUNNER_TEMP/Lucinet.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Clean up key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

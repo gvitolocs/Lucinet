@@ -1,11 +1,11 @@
-# Perry vs Brimstone as LucinaNet's JavaScript engine
+# Perry vs Brimstone as Lucinet's JavaScript engine
 
 Measured 2026-11-04/05 on nezopt. Asked by the owner (2026-11-05): "try that instead of Brimstone now, I have the feeling we
-might not need it at all". This page answers with measurements. Nothing in LucinaNet's engine or build changed.
+might not need it at all". This page answers with measurements. Nothing in Lucinet's engine or build changed.
 
 ## Verdict
 
-**Perry cannot replace Brimstone in LucinaNet, and it isn't a usable accelerator next to it either. Keep Brimstone. Use Perry
+**Perry cannot replace Brimstone in Lucinet, and it isn't a usable accelerator next to it either. Keep Brimstone. Use Perry
 as a reference for the JS-to-Rust translator track, not as its base.**
 
 The three reasons, each measured below:
@@ -37,7 +37,7 @@ its rule that a declared type is never a representation proof. See [What to take
 | | Version | Notes |
 |---|---|---|
 | Perry | release v0.5.1664 (2026-11-01), `perry-linux-x86_64` | source read at `f203d29d` (2026-11-05), nezopt `~/Projects/AI/perry` |
-| Brimstone | upstream main `64d6698`, `cargo build --release --locked --bin bs` | the commit the LucinaNet fork is based on; built in a scratch target dir |
+| Brimstone | upstream main `64d6698`, `cargo build --release --locked --bin bs` | the commit the Lucinet fork is based on; built in a scratch target dir |
 | Node | v22.23.4 | `node` (V8 with JIT) and `node --jitless` (V8's Ignition interpreter only) |
 | Host | nezopt, AMD Ryzen 5 7600 (6 cores / 12 threads), 60 GB | Tctl 93-96 °C, other sessions building; runs CPU-capped with `systemd-run --scope -p CPUQuota=` |
 
@@ -70,7 +70,7 @@ world is a 6.4 MB executable on Linux.
   references into Perry's heap, or feed it scripts.
 - **test262:** a ratcheted subset, 48,814 / 53,293 = 91.6 % (`test-compat/test262/baseline.json`, test262 `42496613`, judged
   against Node 26). The subset leaves out the `eval` subtree, module-flag tests, `intl402`, Atomics/SharedArrayBuffer and tests
-  needing `$262` host hooks. Brimstone claims >97 % of the language tests on the full suite (its README), with LucinaNet's own
+  needing `$262` host hooks. Brimstone claims >97 % of the language tests on the full suite (its README), with Lucinet's own
   test262 runs in `LucinaNet-js` branch `t262-runner`.
 
 ## Language: what it accepts
@@ -243,9 +243,9 @@ Contributors"); its dependency allow-list adds Apache-2.0, Apache-2.0 WITH LLVM-
 | Whole-program value-flow facts with guarded fast paths and complete generic fallback | `crates/perry-wpfacts`, `docs/src/internals/program-facts.md` | **adapt (design)** | The right shape for translated libraries: prove receiver sets and field layouts inside the library, guard at the boundary where page code enters, keep a full generic path. Reimplement on Brimstone's scope analysis. |
 | Fallback-diagnostics ledger | `docs/src/internals/fallback-diagnostics.md` | **adapt (idea)** | A report of every site that stayed generic, with the refused proof, is how to see what a translation actually won. Richards shows why: 759 generic sites, slower than the interpreter. |
 | "A declared type is never a representation proof" | `docs/src/internals/local-binding-type-evidence.md` | **adopt (rule)** | A rule for the translator's type inference, not code: only facts no later write can invalidate may license unboxed code. |
-| NaN-boxing with inline 5-byte strings | `perry-runtime/src/value/tags.rs` | **reference** | LucinaNet already maps `JS::Value` onto Brimstone's bits; inline short strings are worth measuring in Brimstone, not worth a second value format. |
+| NaN-boxing with inline 5-byte strings | `perry-runtime/src/value/tags.rs` | **reference** | Lucinet already maps `JS::Value` onto Brimstone's bits; inline short strings are worth measuring in Brimstone, not worth a second value format. |
 | Shapes with stable ids and shape-token ICs | `docs/shape-tree-plan.md` | **reference** | Compare with Brimstone's shapes when the baseline JIT adds inline caches. |
-| Generational copying GC with LLVM statepoints | `perry-runtime/src/gc`, `docs/statepoint-gc-experiment.md` | **reject** | Servo needs DOM reflectors that don't move; LucinaNet already turns SpiderMonkey's compaction off for that reason. |
+| Generational copying GC with LLVM statepoints | `perry-runtime/src/gc`, `docs/statepoint-gc-experiment.md` | **reject** | Servo needs DOM reflectors that don't move; Lucinet already turns SpiderMonkey's compaction off for that reason. |
 | Linked interpreter for dynamic code | `perry-runtime/src/dyn_eval` | **reject** | 22-27× slower than Brimstone and a subset of the language. |
 | LLVM backend | `crates/perry-codegen` | **reject** for the device; not needed at build time | The translator emits Rust, so rustc does the LLVM part. |
 | test262 subset harness (Perry vs Node, bucketed, ratcheted) | `test-compat/test262/README.md` | **reference** | LucinaNet-js already runs test262 on Brimstone; the nightly ratchet on a pass count is a good gate to copy as practice. |
@@ -261,4 +261,4 @@ capture tool is [`tools/sitejs`](../../tools/sitejs/).
 Who did what: Mistral Vibe (`lane --lane mistral-large`) wrote the capture tool and the benchmark workloads; both were reviewed
 and their outputs checked against Node. A Qwen task for a Rust benchmark runner (`jsbench`) waited 48 minutes for the single GPU
 slot behind another session's job and was cancelled unused once the runs were done by hand; its workspace is empty. The
-measurements, the probes and this page are Claude's (session started from the LucinaNet coordinator).
+measurements, the probes and this page are Claude's (session started from the Lucinet coordinator).

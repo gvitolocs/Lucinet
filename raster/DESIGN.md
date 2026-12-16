@@ -1,8 +1,8 @@
 # lucinanet-raster: swgl's behaviour in Rust
 
-> 2026-11-11: the Rust rasterizer is the default backend of LucinaNet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
+> 2026-11-11: the Rust rasterizer is the default backend of Lucinet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
 
-The Rust rasterizer that replaces swgl, WebRender's software OpenGL in C++, in LucinaNet. The choice and its measurements
+The Rust rasterizer that replaces swgl, WebRender's software OpenGL in C++, in Lucinet. The choice and its measurements
 are in LucinaOS `docs/research/lucinanet.md`, section "The rasterizer". This file is the map every porter follows.
 
 ## The original is the source of truth

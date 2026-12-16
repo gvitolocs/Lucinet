@@ -1,7 +1,7 @@
-# A multi-process, sandboxed LucinaNet: plan and specification
+# A multi-process, sandboxed Lucinet: plan and specification
 
 Written 2026-12-05 (CO-R157, change CO-C065). **Status: planning only.** On 2026-12-05 the owner agreed to plan and specify
-this work. Implementation waits for his confirmation, because processes cost memory and memory is LucinaNet's clearest win
+this work. Implementation waits for his confirmation, because processes cost memory and memory is Lucinet's clearest win
 over Chrome. Nothing below has been built. Facts about today's code cite `file:line`. Anything planned or estimated says so.
 
 **Where the citations point**
@@ -30,7 +30,7 @@ has measured yet. "Code reading" means read from the source, not built or run.
 
 ### 0.1 What it protects against, in practice
 
-**Today, a page that exploits the engine owns all of LucinaNet.** All of it is one process (§1.1). A bug in the JS engine,
+**Today, a page that exploits the engine owns all of Lucinet.** All of it is one process (§1.1). A bug in the JS engine,
 its binding glue (`Cargo.toml:101-102`, the class of the Ladybird RCE), layout or a decoder runs with the browser's rights.
 From there it can read:
 
@@ -63,7 +63,7 @@ almost nothing against the threat that matters.
 | Start-up of a new site | Spawn plus exec of the same static binary (102.7 MB, `los:docs/research/lucinanet.md:255`, already in the page cache), a JS runtime, and the UA stylesheets. 20-60 ms on Juno, less on nezopt. The whole engine is up in 60 ms on Juno today (`evidence/juno/servo-hn.log:4`). | **Estimate**, anchor **measured** |
 | Scroll | Unchanged. Wheel scrolling is done by paint in the browser process (`servo:components/paint/webview_renderer.rs:809`), which does not wait for script, and the frame copy stays in the browser (§1.2). Today's wheel-to-frame on Wikipedia, laptop: 17-24 ms (`los:docs/research/lucinanet.md:253`). | **Code reading**; baseline **measured** |
 | Input to script (keys, clicks), script to paint | One seqpacket hop and a postcard encode per message, tens of µs each way on nezopt, against frames of 17 ms and more. Display lists cross as bytes, but idle animated pages build almost none since patch 0013 (7 in 30 s, `los:docs/research/lucinanet.md:308,313`). | **Estimate** |
-| Engineering | 19 work packages (§7), four of them L, and patches to `components/constellation`, which carries no LucinaNet edits today | **Estimate** |
+| Engineering | 19 work packages (§7), four of them L, and patches to `components/constellation`, which carries no Lucinet edits today | **Estimate** |
 
 ### 0.3 What the fork already offers (code reading)
 
@@ -126,7 +126,7 @@ This **replaces the order in §5 and §7** for Linux and macOS:
 
 On Juno, the same code ships switched off until the kernel asks land.
 
-**First package: WP-02**, the `mp` feature. It compiles Servo's `multiprocess` feature into LucinaNet, adds the
+**First package: WP-02**, the `mp` feature. It compiles Servo's `multiprocess` feature into Lucinet, adds the
 `--content-process` branch to `main.rs` and the child's `set_media_backend`, and makes `force_ipc` selectable. It is size M,
 written by Sonnet. WP-00 and WP-01 come with it: the 2026-12-01 benchmark committed, and a USS/PSS script (Qoder,
 measurement only). Without them the gate cannot be read.
@@ -145,7 +145,7 @@ in the IPC layer: find and fix it before any process is split.
 
 ## Summary
 
-- **Most of the work is already in the Servo fork, but it is not compiled.** LucinaNet builds Servo with
+- **Most of the work is already in the Servo fork, but it is not compiled.** Lucinet builds Servo with
   `default-features = false` and without `multiprocess` (`crates/lucinanet-servo/Cargo.toml:61`). Servo's own defaults
   include it (`servo:components/servo/Cargo.toml:21`). Without the feature, every `GenericSender` is a crossbeam channel
   (`servo:components/shared/base/generic_channel/mod.rs:42-51`), so today nothing crosses an OS boundary except a few raw
@@ -168,18 +168,18 @@ in the IPC layer: find and fix it before any process is split.
 
 ### 1.1 The process
 
-LucinaNet is one process. `main` hands the window to `lucinanet_ui::main(engine::start)` (`crates/lucinanet-servo/src/main.rs:93`).
+Lucinet is one process. `main` hands the window to `lucinanet_ui::main(engine::start)` (`crates/lucinanet-servo/src/main.rs:93`).
 It has no `--content-process` branch: neither `run_content_process` nor `content-process` appears anywhere under `crates/`.
 On Juno the shell's launcher starts it with a plain `Command::new(exec)`, then `setsid` and `pidfd_open`. The launcher does
 not change the uid and sets up no namespaces (`los:crates/lucina-shell/src/apps.rs:327-369`). The manifest is `manifest.app:2-6`.
-The only child processes LucinaNet starts are the VPN's `ssh` (`crates/lucinanet-vpn/src/tunnel.rs:232,319`) and `tailscale`
+The only child processes Lucinet starts are the VPN's `ssh` (`crates/lucinanet-vpn/src/tunnel.rs:232,319`) and `tailscale`
 (`crates/lucinanet-vpn/src/tailscale.rs:172`).
 
 The server options are `servo::Opts::default()` with three fields set: `time_profiling`, `debug` and `config_dir`
 (`crates/lucinanet-servo/src/engine.rs:1342-1356`). `multiprocess`, `force_ipc` and `sandbox` keep their default of false
 (`servo:components/config/opts.rs:42,46,52`, defaults at `:249-254`). The engine is built at `engine.rs:1445-1449`.
 
-Two documents already state the consequence. "LucinaNet runs Servo in one process and Juno has no seccomp, so any engine bug
+Two documents already state the consequence. "Lucinet runs Servo in one process and Juno has no seccomp, so any engine bug
 already reaches the whole browser process" (`docs/js-engine-plan.md:155-157`). The 2026 Ladybird RCE named in the brief, a
 stale buffer pointer in binding glue, is the kind of bug this plan contains. The same kind of glue sits between Servo and our
 Rust engine: the mozjs and mozjs_sys glue pinned at `Cargo.toml:101-102` over Brimstone. A Rust engine therefore does not
@@ -199,16 +199,16 @@ remove the need for a sandbox.
 | Image cache, one per pipeline | inside script; decoding on `GlobalPool#i` | `script_thread.rs:3631`; `servo:components/net/image_cache.rs:821,826,1133`; `servo:components/shared/base/threadpool.rs:72` |
 | Net: core resource manager, **one thread for public and private** | `ResourceManager` + tokio pool | `servo:components/net/resource_thread.rs:90,101,130,140-151`; `servo:components/net/async_runtime.rs:40` |
 | Cookie jar, HSTS, auth cache, HTTP cache | `HttpState` on the net thread | `servo:components/net/http_loader.rs:122-132`; loaded from `config_dir` at `resource_thread.rs:283-287` |
-| Profile saver (LucinaNet) | `ProfileSaver`, every 30 s | `servo:components/net/resource_thread.rs:204-271` |
+| Profile saver (Lucinet) | `ProfileSaver`, every 30 s | `servo:components/net/resource_thread.rs:204-271` |
 | TLS | rustls on graviola, roots compiled in | `servo:components/net/connector.rs:693-772` (roots `:762-772`), prewarm thread `:784,793` |
 | Storage, a public and a private group | `ClientStorageThread`, `IndexedDBManager`, `WebStorageManager`, `CacheStorageThread` | `servo:components/storage/storage_thread.rs:20,48`; `client_storage.rs:1143,1164`; `indexeddb/mod.rs:40,50`; `webstorage/mod.rs:48,56`; `cache_storage.rs:207,228` |
-| Profile store flush (redb, LucinaNet) | `ProfileStoreFlush` | `servo:components/profile_store/lib.rs:358,366` |
+| Profile store flush (redb, Lucinet) | `ProfileStoreFlush` | `servo:components/profile_store/lib.rs:358,366` |
 | System fonts | `SystemFontService` | `servo:components/fonts/system_font_service.rs:85,93`; spawned at `servo:components/servo/servo.rs:1400` |
 | Canvas 2D | `Canvas`, created lazily **by the constellation** | `servo:components/constellation/constellation.rs:5340,6433`; `servo:components/canvas/canvas_paint_thread.rs:42,55` |
-| Media | `GLPlayer`, `AudioRenderThread`; the LucinaNet backend | `servo:components/media/media-thread/media_thread.rs:35,40`; `crates/lucinanet-servo/src/engine.rs:1441` |
+| Media | `GLPlayer`, `AudioRenderThread`; the Lucinet backend | `servo:components/media/media-thread/media_thread.rs:35,40`; `crates/lucinanet-servo/src/engine.rs:1441` |
 | Service workers | `SvcWorkerManager` | `servo:components/script/dom/serviceworker/serviceworker_manager.rs:858,893` |
 | Accessibility / agent socket | `ax-socket` | `crates/lucinanet-ax/src/lib.rs:1234`; bound at `crates/lucinanet-servo/src/engine.rs:1561-1579` |
-| LucinaNet's own | `errlog`, store savers, `lucinanet-tailnet`, `lucinanet-vpn`, media shutdown | `crates/lucinanet-servo/src/errlog_glue.rs:732`; `persist.rs:101`; `engine.rs:351,418`; `crates/lucinanet-media/src/lib.rs:106` |
+| Lucinet's own | `errlog`, store savers, `lucinanet-tailnet`, `lucinanet-vpn`, media shutdown | `crates/lucinanet-servo/src/errlog_glue.rs:732`; `persist.rs:101`; `engine.rs:351,418`; `crates/lucinanet-media/src/lib.rs:106` |
 | Not compiled in | devtools, WebGL, WebGPU, Bluetooth, WebDriver | Missing from the feature list at `crates/lucinanet-servo/Cargo.toml:61` |
 
 On Juno this comes to 23 threads at start (`los:docs/research/lucinanet.md:40`).
@@ -271,7 +271,7 @@ privileged process.
 
 | Process | What it holds | Trust | Count |
 |---|---|---|---|
-| **Browser** | UI, window, input, the embedder (`engine.rs`), constellation, paint + WebRender + swgl, system font service, canvas (for now), media player, LucinaNet's stores (history, bookmarks, passwords, zoom, errlog), the ax/agent socket | trusted | 1 |
+| **Browser** | UI, window, input, the embedder (`engine.rs`), constellation, paint + WebRender + swgl, system font service, canvas (for now), media player, Lucinet's stores (history, bookmarks, passwords, zoom, errlog), the ax/agent socket | trusted | 1 |
 | **Network** | `ResourceManager`, `HttpState` (cookies, HSTS, auth cache, HTTP cache), TLS, DNS, the profile saver; at first also the storage threads and the profile store | trusted for the network, but it parses the network, so it gets its own sandbox | 1 |
 | **Renderer** | One or more script event loops of **one site**: script, layout, JS, image decoding, web fonts (sanitized there by lucina-fontsan), workers | **untrusted** | one per site, shared across tabs, limited (§4) |
 | **Storage** | Later, only if a measurement or the network sandbox asks for it: IndexedDB, web storage, cache storage, `reg.redb` | trusted | 0, later 1 |
@@ -426,13 +426,13 @@ What the kernel offers today, read at `los:bf7a783`, and what a probe measured o
 
 ### 4.1 What we know
 
-- The owner's 2026-12-01 benchmark, as the brief gives it: LucinaNet 306 MB against Chrome's 500 MB. **That run is not in
+- The owner's 2026-12-01 benchmark, as the brief gives it: Lucinet 306 MB against Chrome's 500 MB. **That run is not in
   this repository or in LucinaOS's docs.** WP-00 commits it as evidence, so that every later number is compared with the
   same pages, the same host and the same method.
-- Older figures in the tree: example.com 136 / 85 MB, Wikipedia 204 / 263 MB and pokoin.com 521 MB for LucinaNet, against
+- Older figures in the tree: example.com 136 / 85 MB, Wikipedia 204 / 263 MB and pokoin.com 521 MB for Lucinet, against
   1.22-1.60 GB for Chrome summed over its processes. That is "about a sixth of Chrome's" (`los:docs/research/lucinanet.md:331-349`).
-  These are one process for LucinaNet and the sum of all processes for Chrome (`:331`), so the gap closes as soon as
-  LucinaNet also has several processes.
+  These are one process for Lucinet and the sum of all processes for Chrome (`:331`), so the gap closes as soon as
+  Lucinet also has several processes.
 - The whole engine is 47.7 MB RSS at "engine up" on Juno (`evidence/juno/servo-hn.log:4`) and 172.7 MB after Hacker News
   has loaded (`:15`). On x86 Wikipedia, 72 MB of the 250 MB RSS is the binary's own mapped pages
   (`los:docs/research/lucinanet.md:233-235`). The binary is static, so a re-exec'd child maps the same file: those pages
@@ -492,7 +492,7 @@ never comes. The single-process build stays selectable until stage (d) is the de
 
 ### Stage 0: groundwork (no user-visible change)
 - Commit the 2026-12-01 benchmark and a memory script that reads USS/PSS per process (WP-00, WP-01).
-- Compile Servo's `multiprocess` feature into a LucinaNet feature `mp`. Add the `--content-process` branch to `main.rs` and
+- Compile Servo's `multiprocess` feature into a Lucinet feature `mp`. Add the `--content-process` branch to `main.rs` and
   the child's `set_media_backend` (WP-02). Pin the ipc-channel fork (WP-03).
 - **Test:** the web suite (`tests/web/`) passes with `force_ipc` on in one process. Every `GenericSender` is then a real
   ipc channel (`generic_channel/mod.rs:42-51`), which surfaces non-serializable messages without any process split (WP-04).
@@ -575,7 +575,7 @@ never comes. The single-process build stays selectable until stage (d) is the de
 - **Start-up.** A new site now pays for a process spawn, JS runtime set-up and the UA stylesheets. Spare-renderer
   pre-spawning hides this but costs memory, so it should be added only if measured load times need it.
 - **Upstream drift.** The renderer host, site key and validation are changes to `servo:components/constellation`, which
-  carries no LucinaNet edits today. They go in as patches under `patches/servo` and are reviewed at each Servo merge.
+  carries no Lucinet edits today. They go in as patches under `patches/servo` and are reviewed at each Servo merge.
 
 ## 7. Work packages
 
@@ -586,7 +586,7 @@ network, cookie, TLS, IPC trust and sandbox code is **Sonnet or Opus only**, whi
 | WP | What | Files | Size | Who | Check |
 |---|---|---|---|---|---|
 | 00 | Commit the 2026-12-01 benchmark (pages, host, method, numbers) | `evidence/memory/2026-12-01/` | S | Qoder | Numbers match the owner's 306 / 500 MB |
-| 01 | Per-process memory script: USS/PSS/RSS summed over LucinaNet's process tree, and over Chrome's for E | `tests/memory/mp-budget.sh`, `crates/lucinanet-ui/src/lib.rs` (next to `rss_kib`, `:1329`) | M | Qoder | Reproduces WP-00 within 10% on today's build |
+| 01 | Per-process memory script: USS/PSS/RSS summed over Lucinet's process tree, and over Chrome's for E | `tests/memory/mp-budget.sh`, `crates/lucinanet-ui/src/lib.rs` (next to `rss_kib`, `:1329`) | M | Qoder | Reproduces WP-00 within 10% on today's build |
 | 02 | `mp` feature: Servo `multiprocess`, the `--content-process` branch, `set_media_backend` in the child | `crates/lucinanet-servo/Cargo.toml`, `src/main.rs`, `src/engine.rs` | M | Sonnet | `cargo check --features mp` on x86_64 Linux, aarch64 musl (`scripts/build-juno.sh`) and macOS arm64; `-M` loads example.com |
 | 03 | Pin the ipc-channel fork with the router-death fix | `Cargo.toml` `[patch.crates-io]`, the fork's `src/router.rs` | S | Sonnet | Fork tests; a test that kills the router's peer leaves no poisoned mutex |
 | 04 | `force_ipc` conformance: run the web suite with every channel as IPC, and fix what does not serialize | `tests/web/` runner (Qoder); fixes in `patches/servo` (Sonnet) | M | Qoder + Sonnet | Suite green under `force_ipc` |

@@ -1,4 +1,4 @@
-# Unsafe Rust Audit: LucinaNet Servo patch series (`patches/servo/*.patch`, unsafe added or changed by our patches)
+# Unsafe Rust Audit: Lucinet Servo patch series (`patches/servo/*.patch`, unsafe added or changed by our patches)
 
 ## Verdict table
 
@@ -28,7 +28,7 @@
 | Claim ID | Exact theorem | Domain | Verdict | Findings | TCB |
 |---|---|---|---|---|---|
 | CLAIM-SOUND-LIB | Every well-typed safe use of the public items of `fonts`, `net` and `script` that reaches unsafe code added or changed by patches 0001-0036 is free of Rust UB | DOMAIN-1 | **UNSOUND** | F1 | T-RUST, T-HARFRUST |
-| CLAIM-SOUND-BIN | Every execution of the Servo-based LucinaNet binary (any page content, any embedder/AT input) is free of UB in that unsafe code | DOMAIN-1 × page/AT inputs | **UNSOUND** | F2; F1-bin, F2a, M1 UNPROVED | T-RUST, T-POSIX-GAI*, T-SM-GC, T-SERVO-FIN, T-MEMMAP2 |
+| CLAIM-SOUND-BIN | Every execution of the Servo-based Lucinet binary (any page content, any embedder/AT input) is free of UB in that unsafe code | DOMAIN-1 × page/AT inputs | **UNSOUND** | F2; F1-bin, F2a, M1 UNPROVED | T-RUST, T-POSIX-GAI*, T-SM-GC, T-SERVO-FIN, T-MEMMAP2 |
 | CLAIM-POST | Documented postconditions of the new unsafe APIs | — | n/a | Our patches add no `unsafe fn` with a documented postcondition. | — |
 
 ## Audited Snapshot

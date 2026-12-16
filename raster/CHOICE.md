@@ -1,10 +1,10 @@
 # The rasterizer: which Rust path replaces swgl (2026-11-04)
 
-> 2026-11-11: the Rust rasterizer is the default backend of LucinaNet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
+> 2026-11-11: the Rust rasterizer is the default backend of Lucinet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
 
 Copied into LucinaOS `docs/research/lucinanet.md`, section "The rasterizer". Logs and images: `evidence/raster/`.
 
-All runs on nezopt (x86, Ryzen, 12 threads), pinned to CPUs 4-11, LucinaNet `juno` profile (swgl at O3), 1920x1080. The
+All runs on nezopt (x86, Ryzen, 12 threads), pinned to CPUs 4-11, Lucinet `juno` profile (swgl at O3), 1920x1080. The
 machine was hot and busy throughout (load 47-61, Tctl 95-97 °C), so absolute times are high and multi-thread scaling
 could not be measured fairly; the comparisons are within one run of each tool. [run]
 

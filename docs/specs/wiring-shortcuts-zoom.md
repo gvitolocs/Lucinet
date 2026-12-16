@@ -79,7 +79,7 @@ kernel code.
 | A row equal to the default is not stored | Chromium `host_zoom_map_impl.cc` | adopt (it is `SiteZoom::set`). Firefox keeps the row until Ctrl+0; we follow Chromium. |
 | Key is the host, not the base domain | Chromium `host_zoom_map_impl.cc` | adopt (`lucinanet-zoom` deviation 2). |
 | Pages with no host (`about:`, `data:`, `file:`, `blob:`) zoom but are not remembered | Firefox has no site to group them under | adopt. The step works from the level shown and the next navigation puts the tab back to the host's level. |
-| Ctrl+K / Ctrl+E / Ctrl+J focus the address bar | table entries `IDC_FOCUS_SEARCH` and `key_search`; that both end in the address field is from memory of current builds, not re-read | adapt. LucinaNet has one field that searches. |
+| Ctrl+K / Ctrl+E / Ctrl+J focus the address bar | table entries `IDC_FOCUS_SEARCH` and `key_search`; that both end in the address field is from memory of current builds, not re-read | adapt. Lucinet has one field that searches. |
 | Reload bypassing cache is a plain reload | table entries `key_reload_skip_cache`, `IDC_RELOAD_BYPASSING_CACHE` | adapt, as a limitation. Servo's `WebView::reload` has no cache switch in the pinned fork; the shortcut reloads. |
 | Alt+digit / Ctrl+digit select by position, a missing position does nothing | table entries `key_selectTab*`, `IDC_SELECT_TAB_*` | adopt. |
 | The zoom label is a button that resets | Firefox's zoom button in the address bar | reference (from memory, not re-read). The glass design comes later; this is the toolkit's own button, no new design. |

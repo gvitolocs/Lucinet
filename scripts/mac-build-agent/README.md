@@ -1,7 +1,7 @@
-# The LucinaNet Mac build agent
+# The Lucinet Mac build agent
 
 Change LN-C036 (auto-update slice U7). Mac binaries cannot be cross-built on Linux (the Apple SDK licence), so the
-Mac builds new LucinaNet versions itself. This agent does it **only when the Mac is idle, visibly, and pausably**.
+Mac builds new Lucinet versions itself. This agent does it **only when the Mac is idle, visibly, and pausably**.
 It is one script, one LaunchAgent and one config file. It reads no key, token or credential and never prompts.
 
 What belongs to other changes, and is only an interface here:
@@ -21,7 +21,7 @@ the contract):
 1. the pause file does not exist (`paused`)
 2. `eligible-commit` holds a full 40-hex hash (`no eligible commit`)
 3. that commit is not the one already built (`already built`; a stopped build is not "built", it resumes)
-4. the source tree `~/LucinaNet-mac/src/MANIFEST.txt` names that commit as the LucinaNet revision (`source tree not at eligible commit`; see "Where the source comes from")
+4. the source tree `~/LucinaNet-mac/src/MANIFEST.txt` names that commit as the Lucinet revision (`source tree not at eligible commit`; see "Where the source comes from")
 5. AC power (`not on AC power`): `pmset -g batt` contains `AC Power`
 6. the lid is not shut without an external display (`lid closed without external display`): `ioreg -r -k AppleClamshellState -d 4`; shut and an external display is on (`system_profiler SPDisplaysDataType` shows a Thunderbolt/DisplayPort/HDMI/DVI connection) is allowed (clamshell mode does not force sleep)
 7. the display is asleep OR no keyboard/mouse input for at least 10 minutes (`user active`): `ioreg -c IOHIDSystem` `HIDIdleTime` in nanoseconds; display from `ioreg -n IODisplayWrapper` (`CurrentPowerState` below `MaxPowerState` for every display; unavailable = not asleep, never guessed true)

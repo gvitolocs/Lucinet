@@ -1,6 +1,6 @@
 # lucinanet-raster speed against strict swgl, per program
 
-> 2026-11-11: the Rust rasterizer is the default backend of LucinaNet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
+> 2026-11-11: the Rust rasterizer is the default backend of Lucinet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
 
 One thread on nezopt (CPU 5), the strict gltrace binary (`SWGL_STRICT_FP=1`, both backends in one binary), default
 release profile (opt-level 3, no LTO), 2026-11-04. Measured with `LUCINANET_SWGL_PROFILE=1`: swgl's timer

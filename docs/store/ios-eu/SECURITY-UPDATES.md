@@ -18,9 +18,9 @@ CVE named in a row that your version does not reach is a CVE your build still ha
 
 | What you run | Where the version is |
 |---|---|
-| LucinaNet EU (iPhone, iPad, EU) | The version on the app's App Store page, and its build number. |
-| LucinaNet (iPhone, rest of the world) | Same, on that app's page. |
-| LucinaNet on the desktop | `lucinanet --version`. A build whose version line says `harness build` is a test build, not a product. |
+| Lucinet EU (iPhone, iPad, EU) | The version on the app's App Store page, and its build number. |
+| Lucinet (iPhone, rest of the world) | Same, on that app's page. |
+| Lucinet on the desktop | `lucinanet --version`. A build whose version line says `harness build` is a test build, not a product. |
 
 A page says nothing is fixed here until the row is added. **As of `[OWNER: date]` no vulnerability in
 LucinaEngine has been publicly reported as exploited or fixed.** That sentence is part of the page: absence

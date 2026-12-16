@@ -8,7 +8,7 @@ Read at the pinned revisions, all of which answered HTTP 200 at those shas:
 - Firefox `mozilla-firefox/firefox` @ `33abb900fc1646fef2e5ffed2d6b22e806ae10c1` (MPL-2.0)
 - Chromium `chromium/chromium` @ `e9a46735de970a8e31217f2233efa3a47a1c337d` (BSD-3-Clause, see `NOTICE`)
 
-`lucinanet-zoom` is MPL-2.0 like both Firefox and LucinaNet; the Chromium-derived parts are the preset
+`lucinanet-zoom` is MPL-2.0 like both Firefox and Lucinet; the Chromium-derived parts are the preset
 level table and the host-keyed store rules, and the notice for them is in `NOTICE`.
 
 ## Records
@@ -70,7 +70,7 @@ The original wins; each of these says which way we went.
    conversions (`log`, the 1.2 multiplier) and its `ZoomValuesEqual` epsilon have no counterpart and were
    rejected: the two cannot disagree about which level a whole percent is nearest. Platform limits we do
    not model: Chromium's Android range (0.425..6.0) and Firefox's Android `maxPercent` of 400. And Firefox
-   separates text zoom from full zoom (`browser.zoom.full`); LucinaNet has whole-page zoom only, because
+   separates text zoom from full zoom (`browser.zoom.full`); Lucinet has whole-page zoom only, because
    that is what `WebView::set_page_zoom` does.
 
 ## Not in this crate

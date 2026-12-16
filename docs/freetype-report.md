@@ -1,4 +1,4 @@
-# FreeType and OTS out of LucinaNet: what was done and what it measured (2026-11-04)
+# FreeType and OTS out of Lucinet: what was done and what it measured (2026-11-04)
 
 Plan: [`freetype-plan.md`](freetype-plan.md). Both users of FreeType and the OTS sanitizer (fontsan) are gone from
 `lucinanet-servo`. `cargo tree -e normal -p lucinanet-servo -i freetype-sys` (and `-i fontsan`) finds nothing for the

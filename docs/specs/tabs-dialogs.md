@@ -1,12 +1,12 @@
-# Spec: tabs, pop-ups as tabs, JavaScript dialogs and `<select>` menus in LucinaNet
+# Spec: tabs, pop-ups as tabs, JavaScript dialogs and `<select>` menus in Lucinet
 
-Work in `/home/nez/Projects/.worktrees/LucinaNet/tabs-dialogs` (branch `tabs-dialogs`, LucinaNet main). Commit there; do not merge.
+Work in `/home/nez/Projects/.worktrees/LucinaNet/tabs-dialogs` (branch `tabs-dialogs`, Lucinet main). Commit there; do not merge.
 Never touch `/home/nez/Projects/Lucina/LucinaNet` (the main checkout) or the Servo fork (`/home/nez/Projects/Lucina/LucinaNet-servo`):
 everything here is embedder code, Servo already has the hooks.
 
 ## Why
 
-The owner wants LucinaNet as his daily browser on Juno (the Galaxy Book Go laptop). Today it has one page, no tabs; a
+The owner wants Lucinet as his daily browser on Juno (the Galaxy Book Go laptop). Today it has one page, no tabs; a
 `target=_blank` link or `window.open` does nothing; `alert/confirm/prompt` do nothing (pages that wait on `confirm()` hang);
 `<select>` drop-downs cannot be opened (sign-in and settings forms use them).
 

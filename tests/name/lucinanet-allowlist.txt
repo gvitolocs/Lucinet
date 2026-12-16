@@ -71,3 +71,7 @@
 ^crates/lucinanet-errlog/src/tests\.rs[|]This file is in your LucinaNet profile directory$ :: a negative assertion about a phrase that is in no string of this tree at all
 ^crates/lucinanet-servo/src/visits\.rs[|]LucinaNet$ :: the start page's title as the visits test invents it: data the test hands in, and the assertion only checks it is not a visit
 ^crates/lucinanet-ui/src/browser\.rs[|]LucinaNet$ :: the page title a tab-label test invents, and the assertion that reads it back
+
+# --- lucinet-ctl runtime socket lookup paths ---
+^crates/lucinanet-ax/src/bin/lucinet_ctl\.rs[|]LucinaNet$ :: macOS Application Support subdirectory name where the ax.sock socket lives
+^crates/lucinanet-ax/src/bin/lucinet_ctl\.rs[|]/run/lucina/ax/lucinanet\.sock$ :: fallback Linux runtime socket path for lucinet-ctl

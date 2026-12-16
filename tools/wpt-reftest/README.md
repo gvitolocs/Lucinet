@@ -214,7 +214,7 @@ above plus `/home/nez/scratch/lucinanet/health/heatpause`.
   are excluded by default for that reason (`--no-default-excludes` puts them back). That is the whole
   difference between SVG's 619 reftest files and the 607 selected. `.sub.` is *not* excluded —
   `wpt serve` does server-side substitution.
-- **Masking is genuinely exercised.** LucinaNet enables `layout_css_masking_enabled` unconditionally at
+- **Masking is genuinely exercised.** Lucinet enables `layout_css_masking_enabled` unconditionally at
   `crates/lucinanet-servo/src/engine.rs:232`, so the `--render` path does test masking. A `mach` run
   would need `--pref layout.css.masking.enabled=true` to reach the same code.
 - **`:has()` is on; its invalidation is an open item.** `layout.css.has-selector.enabled` is on by default

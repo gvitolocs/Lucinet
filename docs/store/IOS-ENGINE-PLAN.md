@@ -1,4 +1,4 @@
-# Can LucinaNet ship its own engine on iPhone? (CO-R262, CO-C137)
+# Can Lucinet ship its own engine on iPhone? (CO-R262, CO-C137)
 
 Read-only research, 2026-12-05. Nothing in `ios/`, `crates/` or the build changed.
 
@@ -48,7 +48,7 @@ Two different entitlements, for two different kinds of app
 
 | What you are | Entitlement | Key |
 |---|---|---|
-| A browser app (LucinaNet) | Web Browser Engine Entitlement | `com.apple.developer.web-browser-engine.host` |
+| A browser app (Lucinet) | Web Browser Engine Entitlement | `com.apple.developer.web-browser-engine.host` |
 | Any other app doing in-app browsing | Embedded Browser Engine Entitlement | `com.apple.developer.embedded-web-browser-engine` |
 
 The host entitlement is "An entitlement that enables your browser app to implement an alternative browser
@@ -147,7 +147,7 @@ anywhere in the world" — but installs are region-checked: an
 embedded third-party engine "can only install on devices in the European Union"
 ([engine-association](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.embedded-web-browser-engine.engine-association)),
 and device support "varies by region": "European Union: Alternative browser engines support iPhone and iPad",
-"Japan: Alternative browser engines support iPhone". If LucinaNet ever drops the engine, §5.4 applies:
+"Japan: Alternative browser engines support iPhone". If Lucinet ever drops the engine, §5.4 applies:
 "removing Your Entitlement Profile and the use of the Alternative Web Browser Engine APIs" in an update
 before the term ends. Apple may also "block updates of, hide, or remove" the app if we fall out of
 compliance (§2.9).
@@ -339,7 +339,7 @@ Nothing in Apple's pages makes iPad harder in principle; it is harder in the bui
    non-EU storefront device? No Apple page; ask on the entitlement request form.
 3. Do we want the default-browser entitlement at all? The host entitlement requires it, and it forbids
    several `NS*UsageDescription` keys (photo library read, always-on location, HomeKit, health, background
-   Bluetooth) — check which LucinaNet features today depend on them.
+   Bluetooth) — check which Lucinet features today depend on them.
 4. Can a Rust `std` runtime live inside a locked-down content extension — no signal handlers, no new
    processes or work queues, no `dup`, no dyld-cache access? Needs a spike on a real device before any
    commitment.
