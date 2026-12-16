@@ -1,4 +1,4 @@
-# LucinaNet on the Rust JavaScript engine (Brimstone): evidence
+# Lucinet on the Rust JavaScript engine (Brimstone): evidence
 
 ## example.com, 2026-11-05, nezopt x86-64 (Tctl ~96 °C, other builds running)
 

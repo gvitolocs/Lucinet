@@ -29,7 +29,7 @@ Licences:
 **Were we using tsrs at all? No. It had been noted in memory but never run.**
 
 tsrs is a type checker and compiler for TypeScript. It does not translate code to Rust and does not run JavaScript, so it
-cannot replace any part of LucinaNet. What it offers us is in three places:
+cannot replace any part of Lucinet. What it offers us is in three places:
 
 1. **As a tool on our TypeScript.** SecretaryIOS/web is on TypeScript 7.0.2, so tsrs is a drop-in there. Measured on nezopt
    (2026-11-07, `92a657ad`, `--noEmit`, CPUQuota 400%, Tctl 96 °C, two runs each):
@@ -45,7 +45,7 @@ cannot replace any part of LucinaNet. What it offers us is in three places:
    - SecretaryCode and opencode-fork are on TypeScript 6. tsrs tracks TypeScript 7, so they move to tsgo first.
 2. **As type facts for the JS-to-Rust translator** (section "Where tsrs itself fits").
 3. **As a catalogue of measured Rust techniques.** This is the larger value. Most of this page maps them onto Brimstone, the
-   rest of LucinaNet and LucinaInference.
+   rest of Lucinet and LucinaInference.
 
 ## Top five for Brimstone (YouTube on Juno), ranked by expected gain
 
@@ -79,7 +79,7 @@ The baseline is Brimstone's own measurements (`~/scratch/lucinanet/js-engine/pla
      A hostile page could try hash flooding, but a page can already burn CPU with a loop; a seeded foldhash keeps that
      closed if wanted.
 2. **Build the engine like they build theirs: opt-level 3, then LTO and PGO, each measured.**
-   - Today `[profile.juno]` in LucinaNet's `Cargo.toml` is opt-level 2, thin LTO and 16 codegen units. Only swgl, webrender
+   - Today `[profile.juno]` in Lucinet's `Cargo.toml` is opt-level 2, thin LTO and 16 codegen units. Only swgl, webrender
      and the glyph rasterizer are overridden to opt-level 3.
    - First step: add `[profile.juno.package.<brimstone crate>]` and the same for `mozjs_sys`, with `opt-level = 3`.
    - Then measure fat LTO with one codegen unit, then PGO.
@@ -156,7 +156,7 @@ Status is our status:
 | Bump arena for the AST, freed all at once | Oxc `oxc_allocator` (bumpalo-style, chunks double; `reset()` keeps the largest chunk); tsrs `tsrs_core::arena` (one leak arena per thread) | Oxc: about 20% faster when the AST moved into an arena (performance page) | Brimstone's AST is already in a bumpalo arena (`AstAlloc`, `AstBox`) | done |
 | Reuse one arena and reset it instead of dropping it | Oxc `Allocator` docs: reset keeps the largest chunk, so capacity settles at one chunk with a predictable capacity check and warm cache | qualitative; stable on the 3rd round for uniform work | Brimstone: one parse arena per script thread, reset between scripts, instead of a new `Bump` per script. LucinaInference: per-request scratch buffers | candidate |
 | Boxed enum variants, so `Expression`/`Statement` are 16 bytes | Oxc `assert_layouts.rs` | Oxc: about 10% faster; unboxed they were over 200 bytes | Brimstone already boxes every variant (`Expression::Binary(P<..>)`) | done |
-| Size assertions on every type with one instance per node or object | Oxc (generated), tsrs `docs/RUST.md` rule 3, ty, rust-analyzer | stops silent growth; tsrs states old and new sizes in every change | Brimstone AST, `Token`, heap objects (`ObjectValue`, shapes, `BytecodeFunction`); the LucinaNet rasterizer's span and edge structs | candidate (current AST sizes: top five, item 3) |
+| Size assertions on every type with one instance per node or object | Oxc (generated), tsrs `docs/RUST.md` rule 3, ty, rust-analyzer | stops silent growth; tsrs states old and new sizes in every change | Brimstone AST, `Token`, heap objects (`ObjectValue`, shapes, `BytecodeFunction`); the Lucinet rasterizer's span and edge structs | candidate (current AST sizes: top five, item 3) |
 | 32-bit positions (`u32` spans) | Oxc `Span`, tsrs rule 4 (positions are `u32`) | Oxc: up to 5% on large files | Brimstone `Loc` is 16 bytes (`usize` × 2) | candidate |
 | 32-bit arena handles (pointer compression) with a niche, so `Option<P<T>>` is 4 bytes | tsrs `tsrs_core::ptr` (an offset in 8-byte units into one 32 GiB reservation) | -14 to -15% peak, +6.5% instructions, 0–1.5% wall on x86 with huge pages | Brimstone AST and GC heap pointers. The GC heap needs relocation-aware handles; V8 does the same ("pointer compression") | candidate, after stage B |
 | Rare fields in a tail / side table | tsrs `mem-round2.md` steps 5, 14, 15 (`InferenceContext` 128→64, `Signature` 104→88, emit entries 160→32) | each step 0.3–2% of peak | Brimstone `Function` AST node and `BytecodeFunction`: rare fields (class fields, source map, handlers) in an optional tail | candidate |
@@ -177,7 +177,7 @@ Status is our status:
 | No global interner | tsrs `mem-round2.md`, `perf-checker-cpu3.md`; Oxc performance page | tsrs: +9% parse; Oxc: interner locking held parallel parsing back (+30% without it) | Brimstone: no shared atom table across script threads. The runtime's `InternedStrings` for property keys is a different case and is fine | rule |
 | Symbol tables: linear scan up to 16 entries with fingerprints and a Bloom filter, hashed above that | tsrs `notes/perf-symbol-map-lookups.md`, `mem-round2.md` step 8 | step 8: 0.03 GiB less; table lookups were still 4.9% of vscode's check self-time afterwards (`perf-symbol-map-lookups.md`) | Brimstone scope bindings | candidate |
 | Map key read from the value instead of stored twice | tsrs `mem-round2.md` step 2 (entries 24→16 bytes) | -2.7% peak | Brimstone bindings keyed by the name the `Binding` already holds | candidate |
-| Strings inline up to 24 bytes | Oxc `CompactStr` | "reduced memory allocations by a large amount" (no number) | LucinaNet Rust parts that keep many short owned strings (DOM attribute names, CSS idents are Servo's `Atom`s already) | candidate |
+| Strings inline up to 24 bytes | Oxc `CompactStr` | "reduced memory allocations by a large amount" (no number) | Lucinet Rust parts that keep many short owned strings (DOM attribute names, CSS idents are Servo's `Atom`s already) | candidate |
 | Hand the source buffer over instead of copying it | tsrs `perf-parse.md` change 4 (no 216 MB copy) | -50 MB peak | Brimstone: does `SourceFile` copy the script text Servo already holds? Check the embed path | candidate |
 
 ### Laziness: do less work, same answers
@@ -205,7 +205,7 @@ Status is our status:
 | Technique | Source | Their evidence | Where it applies here | Status |
 | --- | --- | --- | --- | --- |
 | Parse and bind every file in parallel, arena per thread | tsrs `PORTING.md` "Threading" (rayon) | parallel parse time is bounded by file reads in the kernel (`perf-parse.md`) | Brimstone off-thread parse (top five, item 4); Servo already fetches in parallel | candidate |
-| Work stealing with one `AtomicU64` per queue packing front and back | tsrs `notes/perf-checker-stealing.md` (from tsrslint's `sched.rs`) | -2 to -20% wall; output identical | LucinaInference row scheduling (it uses rayon, which already steals); LucinaNet raster tiles | done in rayon users |
+| Work stealing with one `AtomicU64` per queue packing front and back | tsrs `notes/perf-checker-stealing.md` (from tsrslint's `sched.rs`) | -2 to -20% wall; output identical | LucinaInference row scheduling (it uses rayon, which already steals); Lucinet raster tiles | done in rayon users |
 | Split one heavy unit across workers | tsrs `crates/tsrs_compiler/src/splitcheck.rs` | 0.40 → 0.12 s | Brimstone: generate a huge script's top-level functions on several workers once generation is `Send` (later) | later |
 | Shared frozen data, checker-owned mutable data; `OwnedCell`/`FrozenCell` with a checked build that panics on a forbidden write | tsrs `tsrs_core::frozen`, `TSRS_CHECK_SHARED=1` | catches races without paying for borrow flags in release | Brimstone if the AST crosses threads (item 4) | candidate |
 | A shared checker across threads | tsrs `notes/perf-shared-checker.md` | rejected: the shareable part was only 3.6% of the repeated work | (lesson: measure the shareable share before building sharing) | rule |
@@ -214,10 +214,10 @@ Status is our status:
 
 | Technique | Source | Their evidence | Where it applies here | Status |
 | --- | --- | --- | --- | --- |
-| opt-level 3, fat LTO, one codegen unit | tsrs and Oxc `[profile.release]` | fat LTO about -2% instructions | LucinaNet `[profile.juno]` is opt-level 2, thin LTO, 16 units; LucinaInference `[profile.release]` is the default (thin-local LTO, 16 units) | candidate |
+| opt-level 3, fat LTO, one codegen unit | tsrs and Oxc `[profile.release]` | fat LTO about -2% instructions | Lucinet `[profile.juno]` is opt-level 2, thin LTO, 16 units; LucinaInference `[profile.release]` is the default (thin-local LTO, 16 units) | candidate |
 | PGO with a thin-LTO instrumented build (same Cargo profile, so symbols match) | tsrs `notes/perf-pgo.md`, `.github/scripts/pgo-train.sh` | -13.5% instructions, -7 to -14% CPU; training takes about 15 s | Brimstone (site scripts), rasterizer (`gltrace` replays are a ready training set), LucinaInference (fixed prompts; bit-exact goldens are the gate) | candidate |
 | BOLT after PGO | tsrs `.github/scripts/bolt.sh` | -1 to -4% wall, -20% i-cache misses (Linux x86) | Juno binaries: BOLT supports AArch64, but it needs a profile from the laptop (instrumentation mode, since perf sampling there is unproven) | later |
-| `panic = "abort"` | Oxc uses it; tsrs rejected it | tsrs: it exposed UB: freeing through a `&T` parameter, which LLVM marks `noalias readonly`, so it deleted the write (`notes/fix-arena-recycle-uaf.md`) | Servo catches panics in threads, so LucinaNet keeps unwind (as `profile.juno` says) | no |
+| `panic = "abort"` | Oxc uses it; tsrs rejected it | tsrs: it exposed UB: freeing through a `&T` parameter, which LLVM marks `noalias readonly`, so it deleted the write (`notes/fix-arena-recycle-uaf.md`) | Servo catches panics in threads, so Lucinet keeps unwind (as `profile.juno` says) | no |
 | Target CPU above the baseline | tsrs `notes/linux-x86-round.md` | `x86-64-v3` cost 1–2% more cycles | Juno: test `-C target-cpu=cortex-a76` for A76-pinned threads only; the A55 cores share the binary | candidate, measure |
 | Frame pointers in profiling builds | tsrs `docs/DEBUGGING.md` | needed for samply and perf on Linux | Brimstone's sampling profiler; Juno crash logs | candidate |
 
@@ -257,12 +257,12 @@ only if something about ours is different:
 
 ## Other parts of our stack
 
-- **LucinaNet rasterizer** (the Rust port of swgl, branch `rust-raster`):
+- **Lucinet rasterizer** (the Rust port of swgl, branch `rust-raster`):
   - PGO is the clear candidate. `gltrace` replays are a deterministic training set and strict-float swgl is the output oracle.
   - Pin span and edge struct sizes with size assertions.
   - Use the allocation-count gate per frame.
   - Already at opt-level 3 in `profile.juno`.
-- **LucinaNet media** (the Rust servo-media backend, Opus decoding, MSE):
+- **Lucinet media** (the Rust servo-media backend, Opus decoding, MSE):
   - Hot loops benefit from opt-level 3 and PGO.
   - Reuse one buffer per stream in place of a new one per packet (Oxc's reuse-and-reset rule).
 - **Servo itself:**

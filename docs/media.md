@@ -1,6 +1,6 @@
-# Media in LucinaNet: `<video>`, `<audio>` and WebAudio on Juno
+# Media in Lucinet: `<video>`, `<audio>` and WebAudio on Juno
 
-LucinaNet's Juno build is static musl. GStreamer does not fit it, so until now servo-media ran its dummy backend and nothing
+Lucinet's Juno build is static musl. GStreamer does not fit it, so until now servo-media ran its dummy backend and nothing
 played. `crates/lucinanet-media` is a servo-media backend in Rust, built on the media parts Juno already has in LucinaOS.
 
 ## What plays
@@ -10,7 +10,7 @@ played. `crates/lucinanet-media` is a servo-media backend in Rust, built on the 
 | Containers | MP4 (plain, moov at either end, fragmented), Matroska and WebM for pictures (`lucina_video::demux`); MP4, Matroska, WebM, Ogg, MP3, FLAC, WAV, AIFF for sound (symphonia through `lucina_audio_decode`) |
 | Video | H.264, H.265, VP9 on the Venus video block when it takes the stream; otherwise H.264 `rusty_h264`, VP9 `filmcraft-vp9`, AV1 `rav1d` on the CPU (`lucina_video_play::decode`). H.265 only on Venus. VP8 not yet |
 | Audio | AAC (LC, HE, HE v2 through syom), MP3, Vorbis, FLAC, ALAC, PCM. **No Opus yet** (see "Open") |
-| Drawing | I420 planes into WebRender as external images (`surfaces.rs`, patch C; swgl converts and scales them while compositing), BGRA frames through Servo's `media_frame_renderer` instead with `LUCINANET_MEDIA_YUV=0` or without a LucinaNet painter |
+| Drawing | I420 planes into WebRender as external images (`surfaces.rs`, patch C; swgl converts and scales them while compositing), BGRA frames through Servo's `media_frame_renderer` instead with `LUCINANET_MEDIA_YUV=0` or without a Lucinet painter |
 | Sound out | one mixer for the whole browser into `/dev/lucina-audio` (Juno's device takes one program and one stream) |
 | Clock | audio is master: each player's position at the speaker, from the mixer's block marks and the device's played count |
 | WebAudio | servo-media's own Rust graph renders; its output goes into the mixer; `decodeAudioData` through symphonia |
@@ -57,7 +57,7 @@ contract with Servo; the Video app (`lucina-app-video`) is the original for play
 | GStreamer's `servosrc`/`qtdemux` for MSE | reference | MSE is not in upstream Servo at all; the spec is the original (below) |
 
 Licences: everything linked is MPL-2.0, MIT, Apache-2.0 or BSD-2-Clause; LucinaOS code is the owner's. New code here is MPL-2.0,
-as LucinaNet.
+as Lucinet.
 
 ## Proved, tested
 
@@ -126,7 +126,7 @@ playback position).
 
 ## Servo patches (with lucinanet, through the patch series)
 
-- **A, small:** a `media-embedder` feature in `components/servo` so LucinaNet installs this backend itself.
+- **A, small:** a `media-embedder` feature in `components/servo` so Lucinet installs this backend itself.
 - **B, large:** Media Source Extensions (MediaSource, SourceBuffer, SourceBufferList, `URL.createObjectURL(MediaSource)`), which
   YouTube and most streaming sites need. Upstream Servo has none.
 - **C:** YUV frames into WebRender (`YuvImage`, composited by swgl) in place of BGRA: 0055-0056, below.
@@ -140,7 +140,7 @@ playback position).
 - **Frame path (0055-0056, `surfaces.rs`, `lucinanet-servo/src/media_images.rs`).** A shown picture is copied once as packed
   I420 (3 MB at 1080p, against 8 MB of BGRA written by a per-pixel conversion) and published under the player's three
   external image ids. WebRender gets a `YuvImage` with PREFER/SUPPORTS_EXTERNAL_COMPOSITOR_SURFACE and makes the video a
-  compositor surface; its software compositor asks LucinaNet for the planes (`lock_composite_surface`), which come back as
+  compositor surface; its software compositor asks Lucinet for the planes (`lock_composite_surface`), which come back as
   swgl textures over the picture's own bytes (`set_texture_buffer`, no copy), and converts and scales them into the window's
   frame across its composite threads. Where WebRender draws the video into picture tiles instead (a transform, a rounded
   clip), the `Media` external image handler gives the same textures one plane at a time. Pictures stay pinned while
@@ -178,7 +178,7 @@ playback position).
 ## Found on the way
 
 - rusty_h264 installs a `#[global_allocator]` by default; it does not link next to Servo's jemalloc, so `lucina-video-play` has it
-  behind a default feature that LucinaNet turns off.
+  behind a default feature that Lucinet turns off.
 - The first picture must go up whatever its time (GStreamer's preroll): a WebM whose first frame is at 3 ms waited forever for a
   clock that only starts with that picture.
 - A stand-in sound device that counts wall time from its first write runs ahead after a gap; a device stops counting when it
@@ -199,7 +199,7 @@ playback position).
   pointing straight at HLS gives, and neither `lucina_video::demux::open` (LucinaOS) nor symphonia 0.6.1 reads them. That is by
   design here — `canPlayType` answers `No` for both, so a page uses MSE/hls.js instead, which this backend does play.
 
-## On the laptop (2026-11-05, LucinaNet main 37a8f4de5d + `--features media`, Juno probe build)
+## On the laptop (2026-11-05, Lucinet main 37a8f4de5d + `--features media`, Juno probe build)
 
 Pages from `tests/media/laptop` with `run-laptop.sh` (sound to the real device at -90 dB, `LUCINA_AUDIO_TEST_DB`), synthetic
 1080p 24 fps 30 s clips (testsrc2 with grain; H.264 4.2 Mbit/s high profile + AAC, VP9 2.7 Mbit/s + Vorbis):

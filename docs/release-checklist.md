@@ -1,6 +1,6 @@
 # Release checklist
 
-The ordered steps to take LucinaNet from a tree to something that is pushed publicly or installed
+The ordered steps to take Lucinet from a tree to something that is pushed publicly or installed
 on a machine. Every step below is either an existing procedure in this repository (the file that
 documents it is cited) or, for step 2, the LN-C111 nightly gate added by that change, or, for steps 0
 and 3's name check, the CO-C125 visible-names gate added by CO-R273. Nothing here invents a

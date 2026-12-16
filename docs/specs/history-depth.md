@@ -82,7 +82,7 @@ ledger's ages cut the stale ones the same way. Back to a closed entry reloads th
 ## Provenance (docs/porting-guidelines.md of SecretaryIOS)
 
 Behaviour and numbers only, no code taken (Firefox MPL-2.0, Chromium BSD-3-Clause; ours MPL-2.0). The pins are in
-`docs/upstreams.toml` of this repository (SecretaryIOS has no copy of LucinaNet entries yet; as for LucinaInference, copy the
+`docs/upstreams.toml` of this repository (SecretaryIOS has no copy of Lucinet entries yet; as for LucinaInference, copy the
 two `[[upstream]]` entries into SecretaryIOS `docs/upstreams.toml` when this merges).
 
 | Candidate | Verdict | Why |
@@ -106,7 +106,7 @@ notifies apps (a socket or event on Juno's lucina-eventd, as PSI's `memory.press
 - Polling `/proc/meminfo` once a second can miss a spike (a page that allocates 300 MiB in under a second) and burns
   wakeups on a device that sleeps; a notification costs nothing until it matters.
 - Thresholds (500/300 MiB) belong in one place per machine, not in every app.
-- The same signal serves LucinaNet, the viewers and the shell, so they give back consistently.
+- The same signal serves Lucinet, the viewers and the shell, so they give back consistently.
 
 Until that exists the browser samples: `engine.rs` reads `MemTotal` and `MemAvailable` only when a navigation starts or a
 history entry is left (never on a timer, so an idle page and a sleeping Juno cost nothing) and maps them with

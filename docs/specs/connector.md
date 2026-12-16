@@ -1,7 +1,7 @@
 # Spec: the connector — connections, names, TLS sessions, preconnect (Servo fork `components/net`)
 
 Servo fork branch `connector-storm` (patches 0058-0060 in `patches/servo`). Pure rules: `components/net_policy` in the fork
-(crate `lucinanet-net-policy`, Verus-checked, `verify.sh`, `mutants.sh`). Measured against: LucinaNet navigation timing,
+(crate `lucinanet-net-policy`, Verus-checked, `verify.sh`, `mutants.sh`). Measured against: Lucinet navigation timing,
 2026-11-11 (vertical-integration plan, lever C).
 
 ## Why
@@ -117,7 +117,7 @@ other Servo ports.
 ## Which layer should own each piece in the end (vertical integration, lever C)
 
 `docs/design/juno-vertical-integration.md` (LucinaOS, `15ba51fac`) gives lever C: one OS-wide HTTP, DNS and TLS service
-(resolver cache, connection single-flight, TLS resumption, persistent HTTP cache) used by LucinaNet and every app; target:
+(resolver cache, connection single-flight, TLS resumption, persistent HTTP cache) used by Lucinet and every app; target:
 a warm second page load within 1.2x of Firefox, Wikipedia on Juno at most 1.5x nezopt. Each piece sits behind a trait or a
 plain `serde` key now, with the in-process implementation as the default.
 

@@ -1,4 +1,4 @@
-# macOS .app packaging for LucinaNet
+# macOS .app packaging for Lucinet
 
 `tools/release/package-macos.sh` builds a macOS `.app` bundle from an already-built arm64 engine binary. It runs on a Mac: the Apple SDK licence means the engine is built there anyway, and the icon needs `sips`/`iconutil` while the signing needs `codesign`.
 

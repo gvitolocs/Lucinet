@@ -31,7 +31,7 @@ filled by the owner — the company's legal details appear in no repo, so nothin
 | Field | Answer |
 |---|---|
 | Entitlement requested | **Web Browser Engine Entitlement**, `com.apple.developer.web-browser-engine.host`, for a **browser app** — not the Embedded Browser Engine Entitlement (`docs/store/IOS-ENGINE-PLAN.md:49-52`). |
-| App name | `[OWNER: app name in the store]` (working name "LucinaNet EU") |
+| App name | `[OWNER: app name in the store]` (working name "Lucinet EU") |
 | Bundle identifier | `[OWNER: EU app bundle id]`. The existing rest-of-world app keeps `com.lucina.lucinanet` (`ios/LucinaNet/project.yml:34`). |
 | Extension bundle ids | `[OWNER: …]` for the three extension targets: content, networking, rendering (`docs/store/IOS-ENGINE-PLAN.md:225-228`). |
 | Default browser entitlement | **Yes, we also request it** (owner's decision, 2026-12-05, answering the plan's Q3). The host entitlement requires it, and it is a separate form: the Default browser entitlement request form at [developer.apple.com/contact/request/default-browser-entitlement/](https://developer.apple.com/contact/request/default-browser-entitlement/). |

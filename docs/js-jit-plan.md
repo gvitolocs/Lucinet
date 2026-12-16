@@ -1,6 +1,6 @@
 # Faster JavaScript on Brimstone: plan
 
-Written 2026-11-05, after LucinaNet rendered example.com, Hacker News and Wikipedia on the Rust engine (branch js-rust,
+Written 2026-11-05, after Lucinet rendered example.com, Hacker News and Wikipedia on the Rust engine (branch js-rust,
 `evidence/js-rust/`). **This is a plan; no code for it exists yet.** Statements about run-time behaviour cite a log or a
 document; everything else is labelled as an estimate. It builds on [js-engine-plan.md](js-engine-plan.md) § "Native code: a
 later step" (Cranelift compile cost, Juno's kernel support for executable pages, security) and does not repeat those tables.
@@ -130,7 +130,7 @@ direct-eval path already analyses code against runtime scopes (`analyze_for_eval
 **Until stage B: a budget, trimmed at idle (done 2026-11-07).** Fork `4a891951` tracks the parse arenas pending stubs keep alive
 (`embed::retained_parse_bytes`) and `embed::trim_lazy_programs(budget, deadline)` generates the stubs of the largest program until
 they fit, in time slices. The glue (`mozjs_sys::engine::lazy_trim::idle_trim`, LucinaNet-js `fe5e3a8`) runs one slice against
-`LUCINANET_JS_PARSE_BUDGET_MB` (default 64); LucinaNet calls it in the script thread's idle time after the load event, so the
+`LUCINANET_JS_PARSE_BUDGET_MB` (default 64); Lucinet calls it in the script thread's idle time after the load event, so the
 load does not pay, and `JS_MaybeGC` (a suspended window) runs one too. Measured on kevlar + base.js kept compiled: lazy 361 MB
 RSS, after a full trim 132 MB (214 MB after the next GC; eager 176 MB); the trim generated 60,657 stubs in 808 ms of slices on
 nezopt, about twice eager generation's cost, which is the price of not paying it during the load.
@@ -257,7 +257,7 @@ Prior art (gathered by the coordinator; the figures are the authors' own and not
 
 | Project | What it is | Lesson for us | Verdict |
 |---|---|---|---|
-| Perry (PerryTS/perry, MIT) | TypeScript to native, written in Rust on SWC and LLVM | measured on nezopt (LucinaNet main 656656c9d1, `docs/research/perry-vs-brimstone.md`): Richards/DeltaBlue 260-329 against Brimstone's 948, because 759 property sites stay on generic helpers; 2.9x slower than Brimstone on a lodash workload, with a wrong result; 1.7-2.8x faster only on plain number and string kernels (base64, MD5, JSON); minutes to hours to compile page-sized scripts. Worth taking: whole-program value-flow facts with guarded fast paths and complete generic fallbacks, a ledger naming every site left generic and why, and the rule that a declared type is never a representation proof | **reference**, not a base: the lesson is that a translator without shapes and inline caches in its output loses to the interpreter on object-heavy code |
+| Perry (PerryTS/perry, MIT) | TypeScript to native, written in Rust on SWC and LLVM | measured on nezopt (Lucinet main 656656c9d1, `docs/research/perry-vs-brimstone.md`): Richards/DeltaBlue 260-329 against Brimstone's 948, because 759 property sites stay on generic helpers; 2.9x slower than Brimstone on a lodash workload, with a wrong result; 1.7-2.8x faster only on plain number and string kernels (base64, MD5, JSON); minutes to hours to compile page-sized scripts. Worth taking: whole-program value-flow facts with guarded fast paths and complete generic fallbacks, a ledger naming every site left generic and why, and the rule that a declared type is never a representation proof | **reference**, not a base: the lesson is that a translator without shapes and inline caches in its output loses to the interpreter on object-heavy code |
 | Hopc (Manuel Serrano) | JavaScript to C ahead of time | type inference plus inline caches compiled into the C, including caches for property names unknown at compile time (CC 2020, Serrano and Findler); sealed classes, up to 56% faster (ECOOP 2022); "The False Lead of Optimizing Inline Caches" (arXiv 2502.20547): IC tuning alone is not where the time is | **reference**: the design closest to ours |
 | Static Hermes / Hermes V1 | typed JavaScript to native code, interpreter fallback for `eval` | fallback to an interpreter keeps full semantics; types make the fast code | reference |
 | Porffor | JavaScript to Wasm or C | measures itself on test262 | reference for the test method |

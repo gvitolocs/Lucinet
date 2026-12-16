@@ -259,7 +259,7 @@ impl SettingsStore {
             },
             Err(SettingsError::TooNew { found, supported }) => {
                 self.refuse = Some(format!(
-                    "{} is written by a newer LucinaNet (version {found}; this build reads up to {supported}). It stays \
+                    "{} is written by a newer Lucinet (version {found}; this build reads up to {supported}). It stays \
                      exactly as it is and this run uses its own defaults: change the settings in the newer build.",
                     path.display()
                 ));
@@ -1160,7 +1160,7 @@ mod tests {
         let apply = press(&mut store, "appearance.theme", "dark");
         assert_eq!(apply.theme, Some(Theme::Dark), "the change is live in this run all the same");
         assert_eq!(std::fs::read(&file).unwrap(), before, "and the newer file was never written over");
-        assert!(store.render().contains("newer LucinaNet"), "{}", store.render());
+        assert!(store.render().contains("newer Lucinet"), "{}", store.render());
         sweep(&dir);
     }
 

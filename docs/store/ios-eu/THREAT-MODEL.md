@@ -1,11 +1,11 @@
-# Threat model: LucinaNet on LucinaEngine, EU app
+# Threat model: Lucinet on LucinaEngine, EU app
 
 First threat model of this app. It is written for the entitlement's "Commit to secure development processes"
 condition, which names threat modelling explicitly (EU requirements page,
 [alternative-browser-engines](https://developer.apple.com/support/alternative-browser-engines/); same condition in
 §2.3 of the addendum), so it is a document Apple may read, not an internal note.
 
-Scope: the **EU app** — LucinaNet with our own engine, on iOS, distributed in the EU only. The rest-of-world app
+Scope: the **EU app** — Lucinet with our own engine, on iOS, distributed in the EU only. The rest-of-world app
 differs in one way that matters here: its engine is WebKit's, so boundary 1 below becomes Apple's problem and the
 app's own Rust stores stay the same. Where a threat is only about the engine, say so.
 
@@ -44,7 +44,7 @@ the architecture `docs/store/IOS-ENGINE-PLAN.md:223-256` describes, which nothin
 The only boundary an engine really defends. Everything a page controls arrives here: markup, CSS, JS, images,
 fonts, compressed bodies, video, and the shape of every storage or network request a script can cause.
 
-*Today:* it is not a boundary at all. "LucinaNet is one process"
+*Today:* it is not a boundary at all. "Lucinet is one process"
 (`docs/architecture/multiprocess-sandbox-plan.md:171`) and "any engine bug already reaches the whole browser
 process" (`docs/js-engine-plan.md:157`) — so a page that wins here owns the profile, the cookies, the VPN and the
 UI at once. `crates/lucinanet-servo/Cargo.toml:18-20`: the `mp` feature is off by default and says "No sandbox yet";

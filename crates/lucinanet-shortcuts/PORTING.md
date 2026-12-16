@@ -4,7 +4,7 @@ The browser's own keyboard shortcuts, as data, plus the match from a key press t
 Firefox's and Chromium's Linux defaults and Firefox's macOS defaults, read from their sources at the pinned
 revisions; nothing here is written from memory of what a browser "usually" does.
 
-Base: LucinaNet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: MPL-2.0.
+Base: Lucinet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: MPL-2.0.
 
 ## Revisions read
 

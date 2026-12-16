@@ -46,7 +46,7 @@ sitecheck diff <a.png> <b.png> [--threshold N] [--json]
 image, pixel by pixel:
 
 - Both PNGs are decoded to RGBA8 and compared over the area they share,
-  anchored at the top left, so a page LucinaNet rendered shorter than the
+  anchored at the top left, so a page Lucinet rendered shorter than the
   reference still lines up. The two sizes are printed, plus `size differs`
   when they are not the same.
 - A pixel counts as different when one of its four channels moves by more than
@@ -74,7 +74,7 @@ one object per pair with the same numbers (`diff_percent`, `grid`,
 
 ## Site suite
 
-`suite.sh` renders every site in `sites.txt` twice, once with the LucinaNet
+`suite.sh` renders every site in `sites.txt` twice, once with the Lucinet
 binary and once with headless Firefox as the reference, then writes both the
 log table and the pixel diff to `report.md`:
 
@@ -86,7 +86,7 @@ bash suite.sh --size 1280x720 --bin ../path/to/lucinanet
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--bin PATH` | `/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2` | LucinaNet binary to render with |
+| `--bin PATH` | `/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2` | Lucinet binary to render with |
 | `--out DIR` | `/home/nez/scratch/lucinanet/health/sitesuite` | where images, logs and `report.md` go |
 | `--only name,name` | every line of `sites.txt` | a subset, matched against the `name` column |
 | `--size WxH` | `1280x800` | viewport for both engines |

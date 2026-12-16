@@ -22,7 +22,7 @@ and reading the settings file stay in the glue, because they are about a running
 |---|---|---|
 | Library | `crates/lucinanet-errlog` | the five kinds, the redaction, the dedupe key and the doubling, the caps and generations, `read_sessions`, `group_by_host`, `render_html`; and since the polish the `Target`/`Log::clear`/`clear_files` pair and the `Page` the controls are drawn from |
 | Glue | `crates/lucinanet-servo/src/errlog_glue.rs` | the clock, the session number, the queue and the writer thread, what each engine hook *means*, the 30-second timer, the missing-API counts, the panic hook, the `about:errors` document and its three addresses, the token book, the switch read from the settings, the Juno line |
-| Settings | `crates/lucinanet-settings` | the `privacy.error_log` field, its default (`true`), its place in `prefs.json` and its lenient read. Read by the glue at start; nothing in LucinaNet writes that file yet |
+| Settings | `crates/lucinanet-settings` | the `privacy.error_log` field, its default (`true`), its place in `prefs.json` and its lenient read. Read by the glue at start; nothing in Lucinet writes that file yet |
 | Engine | `crates/lucinanet-servo/src/engine.rs` | see "Engine hunks" |
 | Window | `crates/lucinanet-ui` | nothing. `about:errors` is an address, and an address is already wired: `lucinanet-omnibox/src/classify.rs:83` lists `about` among the navigable schemes, `Cmd::LoadTyped` carries it, and `display.rs:54` keeps a host-less scheme's text in the field, so the bar shows `about:errors` as typed |
 
@@ -111,11 +111,11 @@ is checked per event is a switch that can be turned off only by a rebuild:
   one has none, and the reason is in the schema: the alternative to a record the person can read is no record at all, and what
   the record holds is a host, a name and a count. `about:errors`'s footer points at the field by name for the same reason: a
   page that says "turn it off in the settings" when there is no setting is the bug this section exists to close.
-- **A file that cannot be read leaves the log on.** `Settings::from_json` answers `TooNew` for a file from a newer LucinaNet and
+- **A file that cannot be read leaves the log on.** `Settings::from_json` answers `TooNew` for a file from a newer Lucinet and
   `Syntax` for one that is not JSON; both land in `error_log_in_prefs`' `Err` arm, which is the default. A damaged settings file
   silencing the diagnostics would be a damaged settings file hiding its own damage. A field of the wrong shape is the settings
   crate's own lenient case: it costs that field, says so as a `Warning`, and the default — on — comes back.
-- **Read once, at start, and never again.** Nothing in LucinaNet writes `prefs.json` yet — `lucinanet-settings` had no consumer at
+- **Read once, at start, and never again.** Nothing in Lucinet writes `prefs.json` yet — `lucinanet-settings` had no consumer at
   all before this slice, and there is no settings UI to notice a change — so there is nothing mid-run to reload; a `SIGHUP`-style
   reload belongs with the settings page, not here.
 - **The reason is kept** (`ErrLog::why`, a `Reason`) and said twice: on stderr at start and as the page's notice, from the same
@@ -253,7 +253,7 @@ retention. It is *not* a dependency of this tree, and the condition the spec set
 | Its records are registry-gated | `providers.rs`: `NET = "Juno-Net"` with exactly one id, `LINK_STOPPED = 4201`; `DEFS` rows carry name, level, channel, meaning and the Windows event each stands for; `known()` is the check | five new kinds are five rows in **another repository** before a record here reads as anything to a reader |
 
 So: no `evlog` dependency, and the hook stays a plan. **The finding that matters for whoever picks it up is that the sanctioned
-path is not a LucinaNet hook at all.** `lucina-evlog follow` (`main.rs:392-437`) already reads the hub and appends what it
+path is not a Lucinet hook at all.** `lucina-evlog follow` (`main.rs:392-437`) already reads the hub and appends what it
 recognises — and it does not recognise ours: `follow.rs:347` is `_ => None`, the arms being `proc.*`, `net.down`, `power.*`. A hub
 line today is live (devd's `events` tool, the `browser` panel, `lucina-trace --json`) and is *not* a record in `/data/lucina/events`.
 The Juno-shaped change is therefore one `browser.script_exception` arm in `on_hub` plus the `DEFS` rows: the browser keeps to the

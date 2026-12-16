@@ -1,4 +1,4 @@
-# LucinaNet one bar: the acceptance pictures
+# Lucinet one bar: the acceptance pictures
 
 `docs/design/one-bar.md` closes with seven criteria, the first six of which are to be shown as "headless pictures through
 the UI crate's shot path, both glass and classic, at 1x and 2x". They are in `one-bar/` next to this file: 40 windows - the

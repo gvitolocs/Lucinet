@@ -1,15 +1,15 @@
-# Spec: downloads in LucinaNet (Servo fork + embedder)
+# Spec: downloads in Lucinet (Servo fork + embedder)
 
 Two worktrees, both yours; commit in each, do not merge or push:
 - Servo fork: `/home/nez/Projects/.worktrees/LucinaNet-servo/downloads` (branch `downloads`, off `lucinanet` eec588925).
-- LucinaNet: `/home/nez/Projects/.worktrees/LucinaNet/downloads` (branch `downloads`, LucinaNet main). Point its
+- Lucinet: `/home/nez/Projects/.worktrees/LucinaNet/downloads` (branch `downloads`, Lucinet main). Point its
   `crates/lucinanet-servo/Cargo.toml` `servo` and `servo-allocator` paths at the fork worktree above for this branch only
   (say so in the commit; the merge will point them back).
 Never touch the main checkouts `/home/nez/Projects/Lucina/LucinaNet` or `/home/nez/Projects/Lucina/LucinaNet-servo`.
 
 ## Why
 
-The owner wants LucinaNet as his daily browser on Juno. Servo has no downloads: a link to a PDF, ZIP or any
+The owner wants Lucinet as his daily browser on Juno. Servo has no downloads: a link to a PDF, ZIP or any
 `Content-Disposition: attachment` response is turned into a document (garbage text, or nothing). Chromium and Firefox save it.
 
 ## Behaviour (as Chromium's, the reference)
@@ -43,7 +43,7 @@ The owner wants LucinaNet as his daily browser on Juno. Servo has no downloads: 
 - Tests: unit tests for the decision (header/MIME table, `download` attribute) and for the file-name rules (filename*, utf-8,
   `../` attempts, collisions) in the crate where you put them; `cargo test -p <that crate>` must pass. Keep `cargo check -p servo` ok.
 
-## LucinaNet side
+## Lucinet side
 
 - `crates/lucinanet-servo/src/engine.rs`: implement the new delegate methods, forward as `News::Download { id, name, received,
   total, state }` (state: Running, Done(path), Failed(reason)); `Cmd::CancelDownload(id)`.
@@ -54,7 +54,7 @@ The owner wants LucinaNet as his daily browser on Juno. Servo has no downloads: 
 ## Constraints and checks
 
 - Rust only, no new C. Comments say why; no TODO/FIXME or stubs (diffgate refuses them).
-- `cargo test -p lucinanet-ui`, `cargo check -p lucinanet-servo`, `cargo check -p lucinanet-ui --features desktop` in the LucinaNet
+- `cargo test -p lucinanet-ui`, `cargo check -p lucinanet-servo`, `cargo check -p lucinanet-ui --features desktop` in the Lucinet
   worktree; the fork crate tests above.
 - A manual check you can run headless: `LUCINANET_DOWNLOADS=/tmp/dl cargo run --release -p lucinanet-servo --features desktop,harness --
   --render https://www.rfc-editor.org/rfc/rfc6266.txt /tmp/a.png` must NOT download (text is shown), and a page whose link points at
