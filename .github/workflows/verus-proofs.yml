@@ -1,0 +1,117 @@
+name: Verus Proofs (16GB VMs)
+
+on:
+  push:
+    branches: ['verus/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VERUS_RELEASE: "0.2026.11.02.8bf68ee"
+  VERUS_SHA256: "f3a0119292df8855e4295da8130bee1873b0e6a60c306accf81a08ea687bba3c"
+  VERUS_TOOLCHAIN: "1.99.1"
+
+jobs:
+  verify:
+    name: ${{ matrix.item.name }} (${{ matrix.item.kind }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        item: [{"name":"media-flow","kind":"positive","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-clock","kind":"positive","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-buffered","kind":"positive","file":"crates/lucinanet-media/src/rules/buffered.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-caps","kind":"positive","file":"crates/lucinanet-media/src/rules/caps.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"frame-pacing","kind":"positive","file":"crates/lucinanet-servo/src/rules/pacing.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-flow-overrun-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"if bytes > cap || cap - bytes < add","mutant_to":"if bytes > cap || cap - bytes + 1 < add"},{"name":"media-clock-regression-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"if next < current","mutant_to":"if next + 1 < current"}]
+    steps:
+      - name: Verify 16 GB RAM VM environment
+        run: |
+          echo "=== Runner VM Hardware ==="
+          nproc
+          free -h
+          MEM_MIB=$(free -m | awk '/^Mem:/{print $2}')
+          echo "Runner RAM: ${MEM_MIB} MiB"
+
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache pinned Verus release
+        uses: actions/cache@v4
+        with:
+          path: ~/verus/verus-${{ env.VERUS_RELEASE }}.zip
+          key: verus-zip-${{ env.VERUS_RELEASE }}
+
+      - name: Install pinned Verus and Rust toolchain
+        run: |
+          mkdir -p ~/verus
+          ZIP=~/verus/verus-${VERUS_RELEASE}.zip
+          if ! echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status 2>/dev/null; then
+            curl -fsSL --retry 5 -o "${ZIP}"               "https://github.com/verus-lang/verus/releases/download/release%2F${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
+            echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status
+          fi
+          rm -rf ~/verus/verus-x86-linux
+          unzip -q "${ZIP}" -d ~/verus
+          rustup toolchain install "${VERUS_TOOLCHAIN}" --profile minimal --no-self-update
+          ~/verus/verus-x86-linux/verus --version
+
+      - name: Run Verus proof or counterexample check
+        env:
+          PROOF_NAME: ${{ matrix.item.name }}
+          PROOF_KIND: ${{ matrix.item.kind }}
+          PROOF_FILE: ${{ matrix.item.file }}
+          PROOF_MODE: ${{ matrix.item.mode }}
+          MUTANT_FROM: ${{ matrix.item.mutant_from }}
+          MUTANT_TO: ${{ matrix.item.mutant_to }}
+        run: |
+          set -euo pipefail
+          VERUS=~/verus/verus-x86-linux/verus
+          mkdir -p reports
+          TARGET="$PROOF_FILE"
+          TMPDIR_WORK=$(mktemp -d)
+          trap 'rm -rf "$TMPDIR_WORK"' EXIT
+
+          if [ -n "$MUTANT_FROM" ]; then
+            python3 - "$PROOF_FILE" "$TMPDIR_WORK/mutated.rs" "$MUTANT_FROM" "$MUTANT_TO" << 'PY'
+          import sys
+          from pathlib import Path
+          src, dst, old, new = sys.argv[1:5]
+          text = Path(src).read_text()
+          assert old in text, f"Mutant anchor not found in {src}: {old}"
+          Path(dst).write_text(text.replace(old, new, 1))
+          PY
+            TARGET="$TMPDIR_WORK/mutated.rs"
+          fi
+
+          if [ "$PROOF_MODE" = "shipped" ]; then
+            BODY=$(sed -E -e '/\/\/@omit$/d' -e 's/-> (.*[^ ]) \/\/@ret$/-> (ret: \1)/' -e 's/^( *)\/\/@ ?/\1\/*proof*\/ /' "$TARGET")
+            printf 'use vstd::prelude::*;\nverus! {\n%s\n}\nfn main() {}\n' "$BODY" > "$TMPDIR_WORK/wrapped.rs"
+            TARGET="$TMPDIR_WORK/wrapped.rs"
+          fi
+
+          LOG="reports/${PROOF_NAME}.log"
+          if [ "$PROOF_KIND" = "positive" ]; then
+            "$VERUS" "$TARGET" 2>&1 | tee "$LOG"
+            echo "### ✅ ${PROOF_NAME} (positive proof verified)" >> "$GITHUB_STEP_SUMMARY"
+            grep -E "verification results" "$LOG" >> "$GITHUB_STEP_SUMMARY" || true
+          else
+            if "$VERUS" --expand-errors "$TARGET" > "$LOG" 2>&1; then
+              cat "$LOG"
+              echo "::error::Counterexample ${PROOF_NAME} unexpectedly verified!"
+              exit 1
+            else
+              cat "$LOG"
+              echo "### ✅ ${PROOF_NAME} (counterexample refused by Verus as expected)" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              grep -E "error:|verification results|note:" "$LOG" | head -n 15 >> "$GITHUB_STEP_SUMMARY" || true
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - name: Upload proof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verus-report-${{ matrix.item.name }}
+          path: reports/
+          retention-days: 14
