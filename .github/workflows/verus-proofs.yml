@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  VERUS_RELEASE: "0.2026.11.02.8bf68ee"
-  VERUS_SHA256: "f3a0119292df8855e4295da8130bee1873b0e6a60c306accf81a08ea687bba3c"
-  VERUS_TOOLCHAIN: "1.99.1"
+  VERUS_RELEASE: "0.2026.12.06.d8ac11a"
+  VERUS_SHA256: "48b15010f46aa5a8f9bf3452dd8729643db2b99bd536dc74367310e15a156d0e"
+  VERUS_TOOLCHAIN: "1.100.1"
 
 jobs:
   verify:
@@ -47,7 +47,7 @@ jobs:
           mkdir -p ~/verus
           ZIP=~/verus/verus-${VERUS_RELEASE}.zip
           if ! echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status 2>/dev/null; then
-            curl -fsSL --retry 5 -o "${ZIP}"               "https://github.com/verus-lang/verus/releases/download/release%2F${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
+            curl -fsSL --retry 5 -o "${ZIP}"               "https://github.com/verus-lang/verus/releases/download/release/${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
             echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status
           fi
           rm -rf ~/verus/verus-x86-linux
