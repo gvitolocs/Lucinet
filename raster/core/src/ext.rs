@@ -22,7 +22,7 @@
 //! outside the texture where the C++ reads past it.
 //!
 //! The index and range arithmetic (cutting a span against a row, chunk counts, clamped texels, gradient table
-//! addresses) is `lucinanet_raster_rules::span`, proved by Verus (D-011).
+//! addresses) is `lucinanet_raster_rules::span`, proved by Verus.
 // Lane loops index several arrays by lane number, as the C++ lane expressions do.
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 

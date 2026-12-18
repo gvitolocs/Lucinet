@@ -19,7 +19,7 @@
 //!   `Drop` calls it, so no orphan tunnel survives the process. [`proxy_url`](LubmiTunnel::proxy_url) is
 //!   the door the wiring goes through: an address in `Connected`, and `None` in every other state.
 //! - [`LubmiConfig`] is where the proxy is supposed to be: the Lubmi box under each name it answers to (the
-//!   LAN address and, away from it, the tailnet name), and the jump hosts (`nezopt`, `nezopt-remote`) that
+//!   LAN address and, away from it, the tailnet name), and the jump hosts (`the build host`, `buildhost-remote`) that
 //!   reach it from outside both.
 //! - [`VpnController`] decides between the two, and one at a time: [`apply`](VpnController::apply) takes the
 //!   route in use down before it puts [`VpnTarget`] up, so the pill can offer Off, the residential proxy and
@@ -34,11 +34,11 @@
 //!   IP type vetted before either becomes an argument and nothing ever handed to a shell. The approval flow is
 //!   [`auth_start`](LubmiGateway::auth_start): the box names a page, a person opens it, and no cookie or token
 //!   is asked for or carried back.
-//! - [`rotate_country`](LubmiTunnel::rotate_country) asks nezopt's `~/bin/lubmi-resi` for a different exit
+//! - [`rotate_country`](LubmiTunnel::rotate_country) asks the build host's `~/bin/lubmi-resi` for a different exit
 //!   country, and [`normalize_country`] is why it is safe to pass a menu's text to it.
 //!
 //! Two rules hold throughout. A forward that was already up is *adopted*, not restarted: `lubmi-resi up`
-//! on nezopt opens the same port, and a tunnel that spawned a second ssh for it would be a tunnel with two
+//! on the build host opens the same port, and a tunnel that spawned a second ssh for it would be a tunnel with two
 //! owners. And a process is only ever stopped through the handle that started it — there is no `pkill`, so
 //! the user's own ssh sessions are nobody's collateral. The same rule covers the tailnet: an exit node this
 //! process did not set is not theirs to clear.
@@ -68,7 +68,7 @@
 //! // work from a hotel as well as from the desk it sits on.
 //! assert_eq!(
 //!     LubmiConfig::default().lubmi_hosts,
-//!     ["lubmi@192.168.178.32", "lubmi@lubmipc"].map(String::from),
+//!     ["lubmi@192.168.1.32", "lubmi@lubmipc"].map(String::from),
 //! );
 //!
 //! // A tunnel that was never connected has no proxy to hand out, so a page cannot be sent through a route
@@ -84,9 +84,9 @@
 //!
 //! // The forward is built where it can be read: -N, one -L, one host, and BatchMode so it can never stop
 //! // to ask a browser's thread for a password.
-//! let args = ssh_args_direct(18888, "10.200.0.2:18999", "lubmi@192.168.178.32");
+//! let args = ssh_args_direct(18888, "10.200.0.2:18999", "lubmi@192.168.1.32");
 //! assert!(args.contains(&"-N".to_string()));
-//! assert!(args.last().is_some_and(|host| host == "lubmi@192.168.178.32"));
+//! assert!(args.last().is_some_and(|host| host == "lubmi@192.168.1.32"));
 //!
 //! // The tailnet switch is one argument, and a value that is not an address never becomes one.
 //! assert_eq!(exit_node_args(Some("100.74.158.126")).unwrap(), ["set", "--exit-node=100.74.158.126"]);

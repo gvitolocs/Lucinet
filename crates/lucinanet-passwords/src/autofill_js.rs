@@ -322,49 +322,47 @@ mod tests {
         Confirmation::user_confirmed()
     }
 
+    /// The two scripts find the fields the same way, the detection one only reads, and the fill one types the
+    /// values and fires the events a site listens for — and neither of them reaches the page's own submit button.
     #[test]
-    fn the_detection_script_looks_and_reports_and_holds_no_secret() {
-        let js = detection_script();
-        assert!(js.contains("input"));
-        assert!(js.contains("\"password\""));
-        assert!(js.contains("passwordForm"));
-        assert!(js.contains("JSON.stringify"));
-        assert!(js.contains("lucinaVisible"));
+    fn the_scripts_read_the_fields_and_never_reach_the_page_s_button() {
+        let detect = detection_script();
+        assert!(detect.contains("input"));
+        assert!(detect.contains("\"password\""));
+        assert!(detect.contains("passwordForm"));
+        assert!(detect.contains("JSON.stringify"));
+        assert!(detect.contains("lucinaVisible"));
         // Reading only: it cannot write a value or send a form.
         for forbidden in ["lucinaSetValue", ".value =", "submit(", ".click(", "eval(", "innerHTML"] {
-            assert!(!js.contains(forbidden), "{forbidden}");
+            assert!(!detect.contains(forbidden), "{forbidden}");
         }
-    }
 
-    #[test]
-    fn both_scripts_find_the_fields_the_same_way() {
-        let detect = detection_script();
-        let fill = fill_script(&Credential::new("n", "https://github.com/", "u", "p", ""), confirmed());
+        let fill = fill_script(&Credential::new("GitHub", "https://github.com/", "octocat", "hunter2", ""), confirmed());
         for helper in ["lucinaPasswordField", "lucinaAccountField", "lucinaOriginIsFillable"] {
             assert!(detect.contains(helper) && fill.contains(helper), "{helper}");
         }
-    }
-
-    #[test]
-    fn the_fill_script_types_events_and_never_submits() {
-        let js = fill_script(&Credential::new("GitHub", "https://github.com/", "octocat", "hunter2", ""), confirmed());
-        assert!(js.contains("hunter2"), "the value has to be in the script to be typed");
-        assert!(js.contains("octocat"));
-        assert!(js.contains("new Event(\"input\", { bubbles: true })"));
-        assert!(js.contains("new Event(\"change\", { bubbles: true })"));
-        assert!(js.contains("lucinaSetValue"));
+        assert!(fill.contains("hunter2"), "the value has to be in the script to be typed");
+        assert!(fill.contains("octocat"));
+        assert!(fill.contains("new Event(\"input\", { bubbles: true })"));
+        assert!(fill.contains("new Event(\"change\", { bubbles: true })"));
+        assert!(fill.contains("lucinaSetValue"));
         // The line this module must not cross.
         for forbidden in ["form.submit()", ".submit(", "click(", "type=\"submit\"", "KeyboardEvent(\"Enter"] {
-            assert!(!js.contains(forbidden), "fill script reaches the page's button via {forbidden}");
+            assert!(!fill.contains(forbidden), "fill script reaches the page's button via {forbidden}");
         }
-        assert!(js.contains("submitted: false"));
-        assert!(js.contains("lucinaOriginIsFillable()"));
+        assert!(fill.contains("submitted: false"));
+        assert!(fill.contains("lucinaOriginIsFillable()"));
     }
 
+    /// A credential is only put into script text on request. The detection script never sees one, so a page cannot
+    /// get a password from the probe, and a login with no loadable address fills nothing and carries neither the
+    /// account nor the secret it was handed.
     #[test]
-    fn a_login_with_no_loadable_address_fills_nothing_and_carries_no_secret() {
-        // There is no page this could be offered on, so the script says so - and unlike the fill script,
-        // this one holds neither the account nor the secret it was handed.
+    fn a_credential_is_only_put_into_script_text_on_request() {
+        assert!(!detection_script().contains("lucinaSecret"));
+        assert!(fill_script(&Credential::new("", "https://x.com/", "", "sekret", ""), confirmed()).contains("sekret"));
+
+        // There is no page this could be offered on, so the script says so.
         let stray = Credential::new("GitHub", "android://com.example/alice", "octocat", "hunter2", "");
         let js = fill_script(&stray, confirmed());
         assert!(js.contains("no loadable address"), "{js}");
@@ -377,13 +375,8 @@ mod tests {
         assert!(fill_script(&real, confirmed()).contains("hunter2"));
     }
 
-    #[test]
-    fn a_credential_is_only_put_into_script_text_on_request() {
-        // The detection script never sees one, so a page cannot get a password from the probe.
-        assert!(!detection_script().contains("lucinaSecret"));
-        assert!(fill_script(&Credential::new("", "https://x.com/", "", "sekret", ""), confirmed()).contains("sekret"));
-    }
-
+    /// A password cannot escape the literal it is written into. Script and line-breaking characters are
+    /// neutralised, a hostile value arrives as exactly one assignment line, and nothing was broken out of.
     #[test]
     fn a_password_cannot_escape_the_literal_it_is_written_into() {
         let hostile = "\"};alert(1);var x = {\"";
@@ -396,10 +389,7 @@ mod tests {
         let bare = lit.replace("\\\"", "");
         assert_eq!(bare.matches('"').count(), 2, "{lit}");
         assert!(bare.starts_with('"') && bare.ends_with('"'), "{bare}");
-    }
 
-    #[test]
-    fn script_and_line_breaking_characters_in_a_password_are_neutralised() {
         let nasty = "</script>\n\r\t\u{2028}\u{2029}&<>a";
         let lit = js_literal(nasty);
         assert!(!lit.contains('\n'), "{lit}");
@@ -413,10 +403,7 @@ mod tests {
         assert!(js_literal("back\\slash").contains("\\\\"));
         assert_eq!(js_literal("plain"), "\"plain\"");
         assert_eq!(js_literal("unicode ✓"), "\"unicode ✓\"");
-    }
 
-    #[test]
-    fn a_hostile_credential_arrives_as_one_literal_and_nothing_else() {
         let username = "\");alert(document.domain);//";
         let password = "x\"+\"y";
         let js = fill_script(&Credential::new("n", "https://x.com/", username, password, ""), confirmed());
@@ -433,6 +420,9 @@ mod tests {
         assert!(js_literal(username).ends_with("//\"") && js_literal(password).ends_with('\"'));
     }
 
+    /// A form report reads from both shapes of answer the page can give — a raw object and the same object
+    /// wrapped as a JSON string — and anything that is not one is not a login page. A missing field is absent,
+    /// never assumed.
     #[test]
     fn a_form_report_reads_from_both_shapes_of_answer() {
         let raw = r#"{"passwordForm":true,"accountField":true,"formAction":"/login","hasSubmit":true,"submitOutsideForm":false,"secureOrigin":true,"credentialType":"current-password","inFrame":false}"#;
@@ -445,17 +435,11 @@ mod tests {
         // The same report read back through JS, which wraps it as a JSON string.
         let wrapped = serde_json::to_string(raw).unwrap();
         assert_eq!(parse_detection(&wrapped), Some(parsed));
-    }
 
-    #[test]
-    fn anything_that_is_not_a_form_report_is_not_a_login_page() {
         for garbage in ["", "null", "undefined", "\"\"", "{}", "[]", "42", "{not json"] {
             assert_eq!(parse_detection(garbage), None, "{garbage}");
         }
-    }
 
-    #[test]
-    fn a_partial_report_fills_in_the_missing_fields_as_absent() {
         let f = parse_detection(r#"{"passwordForm":true}"#).expect("minimal");
         assert!(f.password_form);
         assert!(!f.account_field);

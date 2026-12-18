@@ -1,7 +1,7 @@
 # lucinanet-bookmarks: porting record
 
 Pure crate: bookmark tree, own JSON format, Netscape HTML and Firefox places JSON import/export. No UI, no file I/O, no favicons.
-Originals read at the pinned revisions (fetched into `~/scratch/lucinanet/batch1/src/bm/` on nezopt, not in the repo):
+Originals read at the pinned revisions (fetched into `~/scratch/lucinanet/batch1/src/bm/` on the build host, not in the repo):
 Firefox `mozilla-firefox/firefox@33abb900fc16` (MPL-2.0, short `@33abb90`), Chromium `chromium/chromium@e9a46735de97` (BSD-3-Clause, short `@e9a4673`).
 All paths below returned 200 at the pinned sha.
 

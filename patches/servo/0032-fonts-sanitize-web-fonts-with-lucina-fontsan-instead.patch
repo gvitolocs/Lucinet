@@ -129,7 +129,7 @@ index 7fd862fe9..7f8156ab5 100644
  icu_properties = { workspace = true, features = ["compiled_data"] }
  itertools = { workspace = true }
 +# WOFF/WOFF2 decoding and OTS's checks in Rust, instead of fontsan (OTS, C++).
-+lucina-fontsan = { path = "/home/nez/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-fontsan" }
++lucina-fontsan = { path = "/home/user/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-fontsan" }
  libc = { workspace = true }
  log = { workspace = true }
  malloc_size_of = { workspace = true }

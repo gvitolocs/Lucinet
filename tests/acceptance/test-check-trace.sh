@@ -3,11 +3,11 @@
 set -u
 R=${1:-$(cd "$(dirname "$0")/../.." && pwd)}
 . "$R/tests/acceptance/lib.sh"
-export TMPDIR=${TMPDIR:-/home/nez/scratch/tmp}; mkdir -p "$TMPDIR"
+export TMPDIR=${TMPDIR:-/home/user/scratch/tmp}; mkdir -p "$TMPDIR"
 T=$(mktemp -d "$TMPDIR/ckt.XXXXXX"); trap 'rm -rf "$T"' EXIT INT TERM
 TC=$(trace_checker "$R") || { echo "cannot build media-trace-check"; exit 2; }; export TC
 F=$R/tools/media-trace-check/tests/fixtures
-REQ="MEDIA-ELEM-01 MEDIA-STR MEDIA-CLK"
+REQ="element-contract-1 MEDIA-STR clock-contract"
 fails=0
 expect() { # expect <pass|fail> <name> <log> [grep-pattern for the failure line]
   local want=$1 name=$2 log=$3 pat=${4:-} out rc
@@ -24,7 +24,7 @@ expect fail thirteen-lines "$T/thirteen.log" "(none)"
 : > "$T/empty.log"
 expect fail empty "$T/empty.log" ""
 # 3: a violation log
-expect fail violation "$F/planted/MEDIA-ELEM-01.log" "checker exit 1"
+expect fail violation "$F/planted/element-contract-1.log" "checker exit 1"
 # 4: a missing log
 expect fail missing "$T/does-not-exist.log" "log missing"
 # 5: the healthy fixture has only $(wc -l < healthy-all.log) lines (< 200): it must fail as "too short"
@@ -39,6 +39,6 @@ echo "NOTE healthy-long.log has $(wc -l < "$T/healthy-long.log") lines"
 expect pass healthy-long "$T/healthy-long.log"
 # 7: the same long log but requiring a property that is not in the checked list
 grep -v "media elem" "$T/healthy-long.log" > "$T/no-elem.log"
-expect fail required-missing "$T/no-elem.log" "MEDIA-ELEM-01"
+expect fail required-missing "$T/no-elem.log" "element-contract-1"
 echo "failures: $fails"; [ $fails -eq 0 ] && echo TEST-CHECK-TRACE-PASS || echo TEST-CHECK-TRACE-FAIL
 exit $fails

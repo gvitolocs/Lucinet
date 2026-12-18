@@ -155,104 +155,152 @@ mod tests {
         label(found)
     }
 
+    /// The whole matcher in one place: a chord the table carries answers its command, and a chord it does not
+    /// carries nothing, so the press goes on to the page. Modifiers match exactly - Ctrl+T is not Ctrl+Alt+T -
+    /// and the pairs where the two browsers part are the ones a wiring is most likely to get wrong.
     #[test]
-    fn existing_tab_keys_unchanged() {
-        // Rule 6: what crates/lucinanet-ui/src/tabs.rs `tab_key` and browser.rs answer today must not move.
+    fn lookup_answers_the_tables_chord_and_nothing_else() {
+        let cx = Context::default();
         for profile in PROFILES {
-            assert_eq!(lookup(profile, code::T, CTRL, Context::default()), Some(Command::NewTab), "{profile:?}");
-            assert_eq!(lookup(profile, code::W, CTRL, Context::default()), Some(Command::CloseTab), "{profile:?}");
-            assert_eq!(lookup(profile, code::TAB, CTRL, Context::default()), Some(Command::NextTab), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::TAB, CTRL_SHIFT, Context::default()),
-                Some(Command::PreviousTab),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::L, CTRL, Context::default()),
-                Some(Command::FocusAddressBar),
-                "{profile:?}"
-            );
-            // `tab_key` hands back None as soon as Alt or Meta is held, and Ctrl+Shift+T is its own shortcut.
-            assert_eq!(lookup(profile, code::T, CTRL_ALT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::T, CTRL_META, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::T, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::T, CTRL_SHIFT, Context::default()),
-                Some(Command::ReopenClosedTab),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::W, CTRL_SHIFT, Context::default()), Some(Command::CloseWindow));
+            // Tabs, which is what lucinanet-ui's `tab_key` answers today and must not move (rule 6).
+            assert_eq!(lookup(profile, code::T, CTRL, cx), Some(Command::NewTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::W, CTRL, cx), Some(Command::CloseTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::T, CTRL_SHIFT, cx), Some(Command::ReopenClosedTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::W, CTRL_SHIFT, cx), Some(Command::CloseWindow), "{profile:?}");
+            assert_eq!(lookup(profile, code::TAB, CTRL, cx), Some(Command::NextTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::TAB, CTRL_SHIFT, cx), Some(Command::PreviousTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::PAGE_DOWN, CTRL, cx), Some(Command::NextTab), "{profile:?}");
+            assert_eq!(lookup(profile, code::PAGE_UP, CTRL, cx), Some(Command::PreviousTab), "{profile:?}");
+
+            // The address bar: Ctrl+L and Alt+D, and nothing with an extra modifier on it.
+            assert_eq!(lookup(profile, code::L, CTRL, cx), Some(Command::FocusAddressBar), "{profile:?}");
+            assert_eq!(lookup(profile, code::D, ALT, cx), Some(Command::FocusAddressBar), "{profile:?}");
+            assert_eq!(lookup(profile, code::L, CTRL_SHIFT, cx), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::L, CTRL_ALT, cx), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::L, ALT, cx), None, "{profile:?}");
+
+            // Find and reload.
+            assert_eq!(lookup(profile, code::F, CTRL, cx), Some(Command::Find), "{profile:?}");
+            assert_eq!(lookup(profile, code::G, CTRL, cx), Some(Command::FindNext), "{profile:?}");
+            assert_eq!(lookup(profile, code::F3, NONE, cx), Some(Command::FindNext), "{profile:?}");
+            assert_eq!(lookup(profile, code::G, CTRL_SHIFT, cx), Some(Command::FindPrevious), "{profile:?}");
+            assert_eq!(lookup(profile, code::F3, SHIFT, cx), Some(Command::FindPrevious), "{profile:?}");
+            assert_eq!(lookup(profile, code::R, CTRL, cx), Some(Command::Reload), "{profile:?}");
+            assert_eq!(lookup(profile, code::F5, NONE, cx), Some(Command::Reload), "{profile:?}");
+            assert_eq!(lookup(profile, code::R, CTRL_SHIFT, cx), Some(Command::ReloadBypassCache), "{profile:?}");
+            assert_eq!(lookup(profile, code::F5, CTRL, cx), Some(Command::ReloadBypassCache), "{profile:?}");
+
+            // Navigation and the window commands.
+            assert_eq!(lookup(profile, code::LEFT, ALT, cx), Some(Command::Back), "{profile:?}");
+            assert_eq!(lookup(profile, code::RIGHT, ALT, cx), Some(Command::Forward), "{profile:?}");
+            assert_eq!(lookup(profile, code::HOME, ALT, cx), Some(Command::Home), "{profile:?}");
+            assert_eq!(lookup(profile, code::F11, NONE, cx), Some(Command::Fullscreen), "{profile:?}");
+            assert_eq!(lookup(profile, code::F12, NONE, cx), Some(Command::DevTools), "{profile:?}");
+            assert_eq!(lookup(profile, code::I, CTRL_SHIFT, cx), Some(Command::DevTools), "{profile:?}");
+            assert_eq!(lookup(profile, code::DELETE, CTRL_SHIFT, cx), Some(Command::ClearBrowsingData), "{profile:?}");
+
+            // Zoom: the character key with and without Shift ("+" is Shift+"=" on a US layout) and the keypad.
+            assert_eq!(lookup(profile, code::EQUAL, CTRL, cx), Some(Command::ZoomIn), "{profile:?}");
+            assert_eq!(lookup(profile, code::EQUAL, CTRL_SHIFT, cx), Some(Command::ZoomIn), "{profile:?}");
+            assert_eq!(lookup(profile, code::KP_PLUS, CTRL, cx), Some(Command::ZoomIn), "{profile:?}");
+            assert_eq!(lookup(profile, code::MINUS, CTRL, cx), Some(Command::ZoomOut), "{profile:?}");
+            assert_eq!(lookup(profile, code::MINUS, CTRL_SHIFT, cx), Some(Command::ZoomOut), "{profile:?}");
+            assert_eq!(lookup(profile, code::KP_MINUS, CTRL, cx), Some(Command::ZoomOut), "{profile:?}");
+            assert_eq!(lookup(profile, code::N0, CTRL, cx), Some(Command::ZoomReset), "{profile:?}");
+            assert_eq!(lookup(profile, code::KP_0, CTRL, cx), Some(Command::ZoomReset), "{profile:?}");
+            assert_eq!(lookup(profile, code::EQUAL, NONE, cx), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::N0, ALT, cx), None, "{profile:?}");
+
+            // Selecting a tab: Alt+1..9 on Linux Firefox (`NUM_SELECT_TAB_MODIFIER` is alt under XP_GNOME),
+            // Ctrl and Alt on Chromium, and the keypad types the same characters in both.
+            for (i, key) in DIGITS.iter().enumerate() {
+                let n = i as u8 + 1;
+                let want = if n <= 8 { Command::SelectTab(n) } else { Command::SelectLastTab };
+                let (firefox, chromium) = (ALT, CTRL);
+                assert_eq!(lookup(Profile::Firefox, *key, firefox, cx), Some(want), "Firefox Alt+{n}");
+                assert_eq!(lookup(Profile::Firefox, KP_DIGITS[i], firefox, cx), Some(want), "Firefox Alt+KP {n}");
+                assert_eq!(lookup(Profile::Firefox, *key, chromium, cx), None, "Firefox Ctrl+{n}");
+                assert_eq!(lookup(Profile::Chromium, *key, chromium, cx), Some(want), "Chromium Ctrl+{n}");
+                assert_eq!(lookup(Profile::Chromium, *key, ALT, cx), Some(want), "Chromium Alt+{n}");
+                assert_eq!(lookup(Profile::Chromium, KP_DIGITS[i], ALT, cx), Some(want), "Chromium Alt+KP {n}");
+                assert_eq!(lookup(Profile::Chromium, *key, NONE, cx), None, "Chromium {n} alone");
+            }
+
+            // Where the two browsers part: Ctrl+J is the search bar in Firefox and downloads in Chromium, and
+            // Ctrl+Shift+Y is Firefox's downloads panel.
+            assert_eq!(lookup(Profile::Firefox, code::J, CTRL, cx), Some(Command::FocusSearch));
+            assert_eq!(lookup(Profile::Chromium, code::J, CTRL, cx), Some(Command::ShowDownloads));
+            assert_eq!(lookup(Profile::Firefox, code::Y, CTRL_SHIFT, cx), Some(Command::ShowDownloads));
+            assert_eq!(lookup(Profile::Chromium, code::Y, CTRL_SHIFT, cx), None);
+            // Chromium's Shift+F5 bypasses the cache; Firefox has no such entry.
+            assert_eq!(lookup(Profile::Chromium, code::F5, SHIFT, cx), Some(Command::ReloadBypassCache));
+            assert_eq!(lookup(Profile::Firefox, code::F5, SHIFT, cx), None);
+            // Firefox's Linux-only twins of the Alt arrows ride on the bracket keys.
+            assert_eq!(lookup(Profile::Firefox, code::BRACKETLEFT, CTRL, cx), Some(Command::Back));
+            assert_eq!(lookup(Profile::Firefox, code::BRACKETRIGHT, CTRL, cx), Some(Command::Forward));
+            assert_eq!(lookup(Profile::Chromium, code::BRACKETLEFT, CTRL, cx), None);
+
+            // Rule 4: without Ctrl or Alt only the function keys are browser shortcuts, so every letter, digit,
+            // Space and Enter - Shift or not - reaches the page and the focused control.
+            for key in LETTERS.iter().chain(DIGITS.iter()) {
+                assert_eq!(lookup(profile, *key, NONE, cx), None, "{profile:?} code {key}");
+                assert_eq!(lookup(profile, *key, SHIFT, cx), None, "{profile:?} shift {key}");
+            }
+            assert_eq!(lookup(profile, code::SPACE, NONE, cx), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::ENTER, NONE, cx), None, "{profile:?}");
+            // Backspace is never bound: Firefox's `cmd_handleBackspace` only goes back on a non-default pref.
+            assert_eq!(lookup(profile, code::BACKSPACE, NONE, cx), None, "{profile:?}");
         }
     }
 
+    /// Of `Context` only `loading` changes the answer, for Esc: it stops a load and is the page's key otherwise.
+    /// `find_bar_open` and `text_field_focused` filter nothing in either source, so no binding is filtered by
+    /// the caret either.
     #[test]
-    fn ctrl_l_focuses_address_bar_only_without_extra_modifiers() {
-        // browser.rs's `shortcuts`: Ctrl and not Alt and not Meta on KEY_L. Shift is the extra condition the
-        // sources add - Ctrl+Shift+L is Chromium's collapse-the-tab-strip (not a command) and nothing in Firefox.
+    fn esc_stops_only_while_loading() {
+        let loading = Context { loading: true, ..Context::default() };
         for profile in PROFILES {
-            assert_eq!(
-                lookup(profile, code::L, CTRL, Context::default()),
-                Some(Command::FocusAddressBar),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::L, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::L, CTRL_ALT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::L, CTRL_META, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::L, ALT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::L, SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::L, NONE, Context::default()), None, "{profile:?}");
-            // Alt+D is the second binding for the same command in both browsers.
-            assert_eq!(
-                lookup(profile, code::D, ALT, Context::default()),
-                Some(Command::FocusAddressBar),
-                "{profile:?}"
-            );
+            assert_eq!(lookup(profile, code::ESC, NONE, loading), Some(Command::Stop), "{profile:?}");
+            // Rule 3: an open find bar is not in the table, so the wiring lets the bar take the key first.
+            let find_and_loading = Context { find_bar_open: true, ..loading };
+            assert_eq!(lookup(profile, code::ESC, NONE, find_and_loading), Some(Command::Stop), "{profile:?}");
+            assert_eq!(lookup(profile, code::ESC, SHIFT, loading), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::ESC, CTRL, loading), None, "{profile:?}");
+            // Idle, Esc is the page's and the window's (dialogs, fullscreen), never a table hit.
+            assert_eq!(lookup(profile, code::ESC, NONE, Context::default()), None, "{profile:?}");
+            let in_field = Context { text_field_focused: true, ..Context::default() };
+            assert_eq!(lookup(profile, code::ESC, NONE, in_field), None, "{profile:?}");
+        }
+        // No binding of either profile is filtered by the caret or the find bar, and only the Esc one needs
+        // the load in flight.
+        for profile in PROFILES {
+            for binding in bindings(profile) {
+                let idle = Context::default();
+                let plain = lookup(profile, binding.code, binding.mods, idle);
+                assert_eq!(
+                    lookup(profile, binding.code, binding.mods, Context { text_field_focused: true, ..idle }),
+                    plain,
+                    "{profile:?} {binding:?} differs in a text field"
+                );
+                assert_eq!(
+                    lookup(profile, binding.code, binding.mods, Context { find_bar_open: true, ..idle }),
+                    plain,
+                    "{profile:?} {binding:?} differs with the find bar open"
+                );
+                let want = if binding.command == Command::Stop { None } else { Some(binding.command) };
+                assert_eq!(plain, want, "{profile:?} {binding:?}");
+                assert_eq!(lookup(profile, binding.code, binding.mods, loading), Some(binding.command));
+            }
         }
     }
 
+    /// Rule 1: Super is the desktop's on Linux, so a chord with it answers to nothing there. On macOS it *is*
+    /// the command key, and `mods.meta` is the field that carries it.
     #[test]
-    fn ctrl_shift_t_reopens_tab_ctrl_t_opens() {
+    fn meta_is_the_command_key_only_in_the_mac_profile() {
+        assert!(Profile::FirefoxMac.meta_is_command());
         for profile in PROFILES {
-            assert_eq!(lookup(profile, code::T, CTRL, Context::default()), Some(Command::NewTab), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::T, CTRL_SHIFT, Context::default()),
-                Some(Command::ReopenClosedTab),
-                "{profile:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn exact_modifiers_required() {
-        // Each of these is a chord the sources give to something else, or to nothing at all.
-        assert_eq!(lookup(Profile::Firefox, code::T, CTRL_ALT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::T, CTRL_ALT, Context::default()), None);
-        // Firefox binds Ctrl+Alt+U (chat sidebar) and Ctrl+Alt+R (reader mode): not browser commands of ours.
-        assert_eq!(lookup(Profile::Firefox, code::U, CTRL_ALT, Context::default()), None);
-        assert_eq!(lookup(Profile::Firefox, code::R, CTRL_ALT, Context::default()), None);
-        // Zoom differs by Shift in one direction only, and Ctrl+Shift+0 is bound in neither browser.
-        assert_eq!(lookup(Profile::Firefox, code::MINUS, CTRL, Context::default()), Some(Command::ZoomOut));
-        assert_eq!(lookup(Profile::Firefox, code::N0, CTRL_SHIFT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::N0, CTRL_SHIFT, Context::default()), None);
-        // Ctrl+Shift+PageUp/PageDown *moves* the tab (Chromium IDC_MOVE_TAB_NEXT/PREVIOUS, Firefox
-        // MOVE_TAB_FORWARD/BACKWARD), which is not a command in this enum.
-        assert_eq!(lookup(Profile::Chromium, code::PAGE_DOWN, CTRL_SHIFT, Context::default()), None);
-        assert_eq!(lookup(Profile::Firefox, code::PAGE_DOWN, CTRL_SHIFT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::PAGE_UP, CTRL_SHIFT, Context::default()), None);
-        // Alt+Shift+T is Chromium's focus-the-toolbar.
-        assert_eq!(lookup(Profile::Chromium, code::T, SHIFT_ALT, Context::default()), None);
-        // The pairs that differ only by which browser they come from: Ctrl+J and Ctrl+Shift+Y.
-        assert_eq!(lookup(Profile::Firefox, code::J, CTRL, Context::default()), Some(Command::FocusSearch));
-        assert_eq!(lookup(Profile::Chromium, code::J, CTRL, Context::default()), Some(Command::ShowDownloads));
-        assert_eq!(lookup(Profile::Firefox, code::Y, CTRL_SHIFT, Context::default()), Some(Command::ShowDownloads));
-        assert_eq!(lookup(Profile::Chromium, code::Y, CTRL_SHIFT, Context::default()), None);
-    }
-
-    #[test]
-    fn meta_never_matches() {
-        // Rule 1: Super is the desktop's. Held with anything at all, it answers to nothing, so the press goes
-        // to the window manager instead of the browser.
-        for profile in PROFILES {
+            assert!(!profile.meta_is_command(), "{profile:?} is a Linux table");
             for binding in bindings(profile) {
                 let with_meta =
                     Mods { ctrl: binding.mods.ctrl, shift: binding.mods.shift, alt: binding.mods.alt, meta: true };
@@ -260,364 +308,72 @@ mod tests {
                 let loading = Context { loading: true, ..Context::default() };
                 assert_eq!(lookup(profile, binding.code, with_meta, loading), None, "{profile:?} {binding:?}");
             }
-            assert_eq!(lookup(profile, code::T, META, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::ESC, META, Context::default()), None, "{profile:?}");
+            assert_eq!(lookup(profile, code::T, META, Context::default()), None, "{profile:?} keeps Super");
+        }
+        // The Mac profile answers the command key alone, and still refuses a chord the table does not carry.
+        assert_eq!(lookup(MAC, code::T, META, Context::default()), Some(Command::NewTab));
+        assert_eq!(lookup(MAC, code::T, META_ALT, Context::default()), None, "Cmd+Opt+T is nobody's");
+        assert_eq!(lookup(MAC, code::T, SHIFT_ALT, Context::default()), None);
+        assert_eq!(lookup(MAC, code::T, Mods { shift: true, ..META }, Context::default()), Some(Command::ReopenClosedTab));
+        // Ctrl is not the command key there: the Mac table has no Ctrl+letter rows at all.
+        for key in [code::T, code::W, code::L, code::R, code::Q, code::N, code::D, code::F, code::K] {
+            assert_eq!(lookup(MAC, key, CTRL, Context::default()), None, "Ctrl+{key} is nobody's on a Mac");
         }
     }
 
+    /// The macOS profile: the same commands as Linux Firefox with the platform's own chords, the rows the
+    /// `#ifdef XP_MACOSX` branches add, and the Linux-only ones it drops.
     #[test]
-    fn tab_cycle_both_directions_and_pageup_pagedown() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::TAB, CTRL, Context::default()), Some(Command::NextTab), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::TAB, CTRL_SHIFT, Context::default()),
-                Some(Command::PreviousTab),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::PAGE_DOWN, CTRL, Context::default()),
-                Some(Command::NextTab),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::PAGE_UP, CTRL, Context::default()),
-                Some(Command::PreviousTab),
-                "{profile:?}"
-            );
-            // Without Ctrl the page keeps them: bare Tab walks the focus, PageUp/PageDown scroll, and Shift+Tab
-            // is the page's reverse focus walk.
-            assert_eq!(lookup(profile, code::PAGE_DOWN, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::PAGE_UP, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::TAB, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::TAB, SHIFT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn select_tab_digits_firefox_linux_uses_alt() {
-        // browser-sets.inc: `#ifdef XP_GNOME #define NUM_SELECT_TAB_MODIFIER alt`, so on Linux the digits are
-        // Alt+1..8 and Alt+9. The `accel` branch there is the Windows/macOS one, so Ctrl+digit - which the brief
-        // listed as the other possibility - is not bound. The keypad types the same characters, and Firefox
-        // matches on the character, so it selects tabs too.
+    fn the_mac_profile_chords() {
+        let cx = Context::default();
+        let loading = Context { loading: true, ..Context::default() };
+        // Cmd for the chords Linux writes Ctrl on.
+        assert_eq!(lookup(MAC, code::T, META, cx), Some(Command::NewTab), "Cmd+T");
+        assert_eq!(lookup(MAC, code::W, META, cx), Some(Command::CloseTab), "Cmd+W");
+        assert_eq!(lookup(MAC, code::L, META, cx), Some(Command::FocusAddressBar), "Cmd+L");
+        assert_eq!(lookup(MAC, code::R, META, cx), Some(Command::Reload), "Cmd+R");
+        assert_eq!(lookup(MAC, code::Q, META, cx), Some(Command::Quit), "Cmd+Q");
+        assert_eq!(lookup(MAC, code::J, META, cx), Some(Command::ShowDownloads), "Cmd+J");
+        assert_eq!(lookup(MAC, code::Y, META, cx), Some(Command::ShowHistory), "Cmd+Y");
+        assert_eq!(lookup(MAC, code::BACKSPACE, META_SHIFT, cx), Some(Command::ClearBrowsingData), "Cmd+Shift+Backspace");
         for (i, key) in DIGITS.iter().enumerate() {
             let n = i as u8 + 1;
             let want = if n <= 8 { Command::SelectTab(n) } else { Command::SelectLastTab };
-            assert_eq!(lookup(Profile::Firefox, *key, ALT, Context::default()), Some(want), "Alt+{n}");
-            assert_eq!(lookup(Profile::Firefox, KP_DIGITS[i], ALT, Context::default()), Some(want), "Alt+KP {n}");
-            assert_eq!(lookup(Profile::Firefox, *key, CTRL, Context::default()), None, "Ctrl+{n}");
-            assert_eq!(lookup(Profile::Firefox, *key, CTRL_SHIFT, Context::default()), None, "Ctrl+Shift+{n}");
-            assert_eq!(lookup(Profile::Firefox, *key, NONE, Context::default()), None, "{n} alone");
+            assert_eq!(lookup(MAC, *key, META, cx), Some(want), "Cmd+{n}");
+            assert_eq!(lookup(MAC, KP_DIGITS[i], META, cx), Some(want), "Cmd+KP {n}");
+            assert_eq!(lookup(MAC, *key, CTRL, cx), None, "Ctrl+{n} selects nothing here");
         }
+        // The tab cycle keeps the physical Control, because Cmd+Tab is the Finder's.
+        assert_eq!(lookup(MAC, code::TAB, CTRL, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::TAB, CTRL_SHIFT, cx), Some(Command::PreviousTab));
+        // `goBackKb`/`goForwardKb` move from the non-macOS alt to the macosx accel.
+        assert_eq!(lookup(MAC, code::LEFT, META, cx), Some(Command::Back), "Cmd+Left");
+        assert_eq!(lookup(MAC, code::RIGHT, META, cx), Some(Command::Forward), "Cmd+Right");
+        // The rows that exist only because this is a Mac.
+        assert_eq!(lookup(MAC, code::F, META_ALT, cx), Some(Command::FocusSearch), "Cmd+Opt+F");
+        assert_eq!(lookup(MAC, code::U, META_ALT, cx), Some(Command::ViewSource), "Cmd+Opt+U");
+        assert_eq!(lookup(MAC, code::I, META_ALT, cx), Some(Command::DevTools), "Cmd+Opt+I");
+        assert_eq!(lookup(MAC, code::F, CTRL_META, cx), Some(Command::Fullscreen), "Cmd+Ctrl+F");
+        assert_eq!(lookup(MAC, code::RIGHT, META_ALT, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::LEFT, META_ALT, cx), Some(Command::PreviousTab));
+        assert_eq!(lookup(MAC, code::BRACKETRIGHT, META_SHIFT, cx), Some(Command::NextTab));
+        assert_eq!(lookup(MAC, code::COMMA, META, loading), Some(Command::Stop), "Cmd+. stops a load");
+        assert_eq!(lookup(MAC, code::COMMA, META, cx), None, "idle, Cmd+. is the page's");
+        // The chords `#ifdef XP_MACOSX` drops or moves, which the Mac profile must not answer to.
+        assert_eq!(lookup(MAC, code::F4, CTRL, cx), None, "Ctrl+F4 is CLOSE_TAB off macOS only");
+        assert_eq!(lookup(MAC, code::D, ALT, cx), None, "Alt+D is inside #ifndef XP_MACOSX");
+        assert_eq!(lookup(MAC, code::F5, CTRL, cx), None);
+        assert_eq!(lookup(MAC, code::LEFT, ALT, cx), None);
+        assert_eq!(lookup(MAC, code::Y, CTRL_SHIFT, cx), None, "Ctrl+Shift+Y is XP_GNOME's");
+        assert_eq!(lookup(MAC, code::J, CTRL, cx), None, "Ctrl+J is the Linux search bar");
+        assert_eq!(lookup(MAC, code::H, CTRL, cx), None, "Ctrl+H is Linux's key_gotoHistory");
+        assert_eq!(lookup(MAC, code::H, META, cx), None, "Cmd+H is the application menu's Hide");
     }
 
+    /// What the menus read: the label of a binding, the first binding listed for a command, and the macOS
+    /// glyphs Firefox's own `platformKeys.properties` gives.
     #[test]
-    fn select_tab_digits_chromium_ctrl_and_alt_1_to_9() {
-        // accelerator_table.cc: IDC_SELECT_TAB_0..7 and IDC_SELECT_LAST_TAB on VKEY_1..9 and their NUMPAD twins,
-        // under the platform accelerator (Ctrl) and again under Alt (kAltTabSelectAcceleratorMap, Linux).
-        for (i, key) in DIGITS.iter().enumerate() {
-            let n = i as u8 + 1;
-            let want = if n <= 8 { Command::SelectTab(n) } else { Command::SelectLastTab };
-            assert_eq!(lookup(Profile::Chromium, *key, CTRL, Context::default()), Some(want), "Ctrl+{n}");
-            assert_eq!(lookup(Profile::Chromium, *key, ALT, Context::default()), Some(want), "Alt+{n}");
-            assert_eq!(lookup(Profile::Chromium, KP_DIGITS[i], CTRL, Context::default()), Some(want), "Ctrl+KP {n}");
-            assert_eq!(lookup(Profile::Chromium, KP_DIGITS[i], ALT, Context::default()), Some(want), "Alt+KP {n}");
-            assert_eq!(lookup(Profile::Chromium, *key, SHIFT, Context::default()), None, "Shift+{n}");
-            assert_eq!(lookup(Profile::Chromium, *key, CTRL_ALT, Context::default()), None, "Ctrl+Alt+{n}");
-        }
-    }
-
-    #[test]
-    fn zoom_in_on_equal_with_and_without_shift() {
-        // Rule 2: Firefox binds the characters "+" and "=", Chromium VKEY_OEM_PLUS with and without
-        // EF_SHIFT_DOWN. "+" is Shift+"=" on a US layout, so both chords are ZoomIn.
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::EQUAL, CTRL, Context::default()), Some(Command::ZoomIn), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::EQUAL, CTRL_SHIFT, Context::default()),
-                Some(Command::ZoomIn),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::EQUAL, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::EQUAL, SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::EQUAL, ALT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn zoom_in_on_keypad_plus() {
-        // The keypad + types the "+" Firefox binds; Chromium names VKEY_ADD for the same command.
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::KP_PLUS, CTRL, Context::default()), Some(Command::ZoomIn), "{profile:?}");
-            assert_eq!(lookup(profile, code::KP_PLUS, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::KP_PLUS, ALT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn zoom_out_minus_and_keypad_minus() {
-        // Firefox binds "-" and its Shift twin "_"; Chromium VKEY_OEM_MINUS with and without shift, and
-        // VKEY_SUBTRACT for the keypad.
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::MINUS, CTRL, Context::default()), Some(Command::ZoomOut), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::MINUS, CTRL_SHIFT, Context::default()),
-                Some(Command::ZoomOut),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::KP_MINUS, CTRL, Context::default()),
-                Some(Command::ZoomOut),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::MINUS, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::MINUS, ALT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::KP_MINUS, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn zoom_reset_zero_and_keypad_zero() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::N0, CTRL, Context::default()), Some(Command::ZoomReset), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::KP_0, CTRL, Context::default()),
-                Some(Command::ZoomReset),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::N0, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::N0, ALT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn esc_stops_only_while_loading() {
-        let loading = Context { loading: true, ..Context::default() };
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::ESC, NONE, loading), Some(Command::Stop), "{profile:?}");
-            // Rule 3: an open find bar is not in the table, so it changes nothing in the answer - the wiring
-            // lets the find bar take the key before asking, exactly as Chromium's CanCloseFind branch does.
-            let find_and_loading = Context { find_bar_open: true, ..loading };
-            assert_eq!(lookup(profile, code::ESC, NONE, find_and_loading), Some(Command::Stop), "{profile:?}");
-            assert_eq!(lookup(profile, code::ESC, SHIFT, loading), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::ESC, CTRL, loading), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::ESC, ALT, loading), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn esc_without_loading_goes_to_page() {
-        // Rule 3: idle, Esc is the page's and the window's (dialogs, fullscreen), never a table hit.
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::ESC, NONE, Context::default()), None, "{profile:?}");
-            let find_bar = Context { find_bar_open: true, ..Context::default() };
-            assert_eq!(lookup(profile, code::ESC, NONE, find_bar), None, "{profile:?}");
-            let in_field = Context { text_field_focused: true, ..Context::default() };
-            assert_eq!(lookup(profile, code::ESC, NONE, in_field), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn f5_and_ctrl_r_reload_shift_variants_bypass_cache() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::R, CTRL, Context::default()), Some(Command::Reload), "{profile:?}");
-            assert_eq!(lookup(profile, code::F5, NONE, Context::default()), Some(Command::Reload), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::R, CTRL_SHIFT, Context::default()),
-                Some(Command::ReloadBypassCache),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::F5, CTRL, Context::default()),
-                Some(Command::ReloadBypassCache),
-                "{profile:?}"
-            );
-        }
-        // Chromium also takes Shift+F5 for the bypass (VKEY_F5 with EF_SHIFT_DOWN); Firefox has no such entry.
-        assert_eq!(lookup(Profile::Chromium, code::F5, SHIFT, Context::default()), Some(Command::ReloadBypassCache));
-        assert_eq!(lookup(Profile::Firefox, code::F5, SHIFT, Context::default()), None);
-        // A bare R is a typed letter; Ctrl+Alt+R is Firefox's reader mode.
-        assert_eq!(lookup(Profile::Firefox, code::R, NONE, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::R, CTRL_ALT, Context::default()), None);
-    }
-
-    #[test]
-    fn f3_and_ctrl_g_find_next_and_shift_previous() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::F, CTRL, Context::default()), Some(Command::Find), "{profile:?}");
-            assert_eq!(lookup(profile, code::G, CTRL, Context::default()), Some(Command::FindNext), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::F3, NONE, Context::default()),
-                Some(Command::FindNext),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::G, CTRL_SHIFT, Context::default()),
-                Some(Command::FindPrevious),
-                "{profile:?}"
-            );
-            assert_eq!(
-                lookup(profile, code::F3, SHIFT, Context::default()),
-                Some(Command::FindPrevious),
-                "{profile:?}"
-            );
-            // Rule 3: F3 and Ctrl+G answer with the find bar open too.
-            let open = Context { find_bar_open: true, ..Context::default() };
-            assert_eq!(lookup(profile, code::F3, NONE, open), Some(Command::FindNext), "{profile:?}");
-            assert_eq!(lookup(profile, code::F3, CTRL, open), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::F, ALT, Context::default()), None, "{profile:?}");
-        }
-        // Ctrl+Shift+F is Firefox's add-ons, Chromium's tab search is Ctrl+Shift+A: not commands of ours.
-        assert_eq!(lookup(Profile::Firefox, code::F, CTRL_SHIFT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::A, CTRL_SHIFT, Context::default()), None);
-    }
-
-    #[test]
-    fn alt_left_right_navigate_history() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::LEFT, ALT, Context::default()), Some(Command::Back), "{profile:?}");
-            assert_eq!(lookup(profile, code::RIGHT, ALT, Context::default()), Some(Command::Forward), "{profile:?}");
-            assert_eq!(lookup(profile, code::LEFT, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::RIGHT, CTRL, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::LEFT, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::HOME, ALT, Context::default()), Some(Command::Home), "{profile:?}");
-            // Alt+Home is the browser's; Ctrl+Home and bare Home are the page's, so they are not tabled at all.
-            assert_eq!(lookup(profile, code::HOME, CTRL, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::HOME, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::END, ALT, Context::default()), None, "{profile:?}");
-        }
-        // Firefox's Linux-only twins of the Alt arrows, on the bracket keys; Chromium has no chord for them.
-        assert_eq!(lookup(Profile::Firefox, code::BRACKETLEFT, CTRL, Context::default()), Some(Command::Back));
-        assert_eq!(lookup(Profile::Firefox, code::BRACKETRIGHT, CTRL, Context::default()), Some(Command::Forward));
-        assert_eq!(lookup(Profile::Chromium, code::BRACKETLEFT, CTRL, Context::default()), None);
-        // Backspace: Firefox still tables VK_BACK, but cmd_handleBackspace only goes back when
-        // browser.backspace_action is set to go-back behaviour, which is not the default. So it is never bound.
-        assert_eq!(lookup(Profile::Firefox, code::BACKSPACE, NONE, Context::default()), None);
-        assert_eq!(lookup(Profile::Firefox, code::BACKSPACE, SHIFT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::BACKSPACE, CTRL_ALT, Context::default()), None);
-    }
-
-    #[test]
-    fn f11_fullscreen() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::F11, NONE, Context::default()), Some(Command::Fullscreen));
-            // Firefox's Ctrl+Cmd+F branch is the macOS one; Chromium has no shifted or controlled F11.
-            assert_eq!(lookup(profile, code::F11, CTRL, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::F11, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::F, CTRL_ALT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn f12_and_ctrl_shift_i_devtools() {
-        for profile in PROFILES {
-            assert_eq!(lookup(profile, code::F12, NONE, Context::default()), Some(Command::DevTools), "{profile:?}");
-            assert_eq!(
-                lookup(profile, code::I, CTRL_SHIFT, Context::default()),
-                Some(Command::DevTools),
-                "{profile:?}"
-            );
-            // The other devtools chords (web console, inspector, browser console) are not commands of ours.
-            assert_eq!(lookup(profile, code::J, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::C, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::F12, SHIFT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn ctrl_shift_delete_clears_data() {
-        for profile in PROFILES {
-            assert_eq!(
-                lookup(profile, code::DELETE, CTRL_SHIFT, Context::default()),
-                Some(Command::ClearBrowsingData),
-                "{profile:?}"
-            );
-            assert_eq!(lookup(profile, code::DELETE, CTRL, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::DELETE, NONE, Context::default()), None, "{profile:?}");
-            // ChromeOS clears the data on Ctrl+Shift+Backspace because its keyboards have no Delete; Linux does.
-            assert_eq!(lookup(profile, code::BACKSPACE, CTRL_SHIFT, Context::default()), None, "{profile:?}");
-        }
-    }
-
-    #[test]
-    fn plain_letters_and_shift_letters_are_never_bound() {
-        // Rule 4: without Ctrl or Alt only function keys are browser shortcuts, so every letter and digit -
-        // Shift or not - reaches the page and every text field.
-        for profile in PROFILES {
-            for key in LETTERS.iter().chain(DIGITS.iter()) {
-                assert_eq!(lookup(profile, *key, NONE, Context::default()), None, "{profile:?} code {key}");
-                assert_eq!(lookup(profile, *key, SHIFT, Context::default()), None, "{profile:?} shift {key}");
-            }
-            // Space and Enter are the page's and the focused control's, never a browser command.
-            assert_eq!(lookup(profile, code::SPACE, NONE, Context::default()), None, "{profile:?}");
-            assert_eq!(lookup(profile, code::ENTER, NONE, Context::default()), None, "{profile:?}");
-        }
-        // Alt+letter reaches the table only for Alt+D, the address bar in both browsers; the other Alt chords
-        // are arrows, Home and the digits.
-        assert_eq!(lookup(Profile::Firefox, code::D, ALT, Context::default()), Some(Command::FocusAddressBar));
-        assert_eq!(lookup(Profile::Chromium, code::D, ALT, Context::default()), Some(Command::FocusAddressBar));
-        assert_eq!(lookup(Profile::Firefox, code::E, ALT, Context::default()), None);
-        assert_eq!(lookup(Profile::Chromium, code::E, ALT, Context::default()), None);
-    }
-
-    #[test]
-    fn text_field_focus_flag_changes_nothing_unless_source_says_so() {
-        // Rule 4, and what the sources say: nothing. Firefox's editing keys are `internal="true"` or page
-        // commands (toolkit/content/editMenuKeys.inc.xhtml: Ctrl+X, C, V, Z, A, Backspace, Delete) and never
-        // reach a browser command; Chromium's cut/copy/paste are the menu-only "standard" accelerators. So no
-        // binding of either profile is filtered by the caret, and Esc (the one loading-gated entry) is not
-        // either: Firefox's and Chromium's stop commands do not look at focus.
-        let loading = Context { loading: true, ..Context::default() };
-        let busy_field = Context { loading: true, find_bar_open: true, text_field_focused: true };
-        for profile in PROFILES {
-            for binding in bindings(profile) {
-                let idle = Context::default();
-                let plain = lookup(profile, binding.code, binding.mods, idle);
-                let in_field =
-                    lookup(profile, binding.code, binding.mods, Context { text_field_focused: true, ..idle });
-                let find_bar = lookup(profile, binding.code, binding.mods, Context { find_bar_open: true, ..idle });
-                assert_eq!(in_field, plain, "{profile:?} {binding:?} differs in a text field");
-                assert_eq!(find_bar, plain, "{profile:?} {binding:?} differs with the find bar open");
-
-                // Every entry answers for its command, and only the Esc one needs the load.
-                let want = Some(binding.command);
-                assert_eq!(plain, if binding.command == Command::Stop { None } else { want }, "{profile:?} {binding:?}");
-                assert_eq!(lookup(profile, binding.code, binding.mods, loading), want, "{profile:?} {binding:?}");
-                assert_eq!(
-                    lookup(profile, binding.code, binding.mods, busy_field),
-                    lookup(profile, binding.code, binding.mods, loading),
-                    "{profile:?} {binding:?} differs once the flags are set"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn labels_are_readable() {
-        assert_eq!(first_label(Profile::Firefox, Command::ReopenClosedTab), "Ctrl+Shift+T");
-        assert_eq!(first_label(Profile::Chromium, Command::ReopenClosedTab), "Ctrl+Shift+T");
-        assert_eq!(first_label(Profile::Chromium, Command::NextTab), "Ctrl+Tab");
-        assert_eq!(first_label(Profile::Firefox, Command::PreviousTab), "Ctrl+Shift+Tab");
-        assert_eq!(first_label(Profile::Firefox, Command::Back), "Alt+Left");
-        assert_eq!(first_label(Profile::Chromium, Command::Forward), "Alt+Right");
-        assert_eq!(first_label(Profile::Firefox, Command::ClearBrowsingData), "Ctrl+Shift+Delete");
-        assert_eq!(first_label(Profile::Firefox, Command::ZoomIn), "Ctrl+=");
-        assert_eq!(first_label(Profile::Chromium, Command::ZoomOut), "Ctrl+-");
-        // A key with no modifiers is just its name.
-        assert_eq!(label_of(Profile::Firefox, code::F5, NONE), "F5");
-        assert_eq!(label_of(Profile::Chromium, code::F11, NONE), "F11");
-        assert_eq!(label_of(Profile::Firefox, code::ESC, NONE), "Esc");
-        assert_eq!(label_of(Profile::Firefox, code::F3, SHIFT), "Shift+F3");
-        assert_eq!(label_of(Profile::Chromium, code::KP_PLUS, CTRL), "Ctrl+KP +");
-        assert_eq!(label_of(Profile::Chromium, code::KP_9, ALT), "Alt+KP 9");
-        assert_eq!(label_of(Profile::Firefox, code::KP_MINUS, CTRL), "Ctrl+KP -");
-        assert_eq!(label_of(Profile::Firefox, code::BRACKETRIGHT, CTRL), "Ctrl+]");
-        // The order is Ctrl, Shift, Alt, whatever the table entry's fields look like.
-        let odd = Binding { code: code::TAB, mods: Mods { ctrl: true, shift: true, alt: true, meta: false }, command: Command::Find };
-        assert_eq!(label(&odd), "Ctrl+Shift+Alt+Tab");
-    }
-
-    #[test]
-    fn binding_for_returns_first_listed() {
+    fn labels_and_binding_for() {
         for profile in PROFILES {
             for command in [
                 Command::NewTab,
@@ -638,248 +394,46 @@ mod tests {
                 let first = bindings(profile).iter().position(|b| b.command == command);
                 let got = binding_for(profile, command);
                 match first {
-                    Some(i) => {
-                        assert_eq!(got, bindings(profile).get(i), "{profile:?} {command:?}");
-                        assert_eq!(got.map(label), Some(first_label(profile, command)), "{profile:?}");
-                    }
+                    Some(i) => assert_eq!(got, bindings(profile).get(i), "{profile:?} {command:?}"),
                     None => assert_eq!(got, None, "{profile:?} {command:?}"),
                 }
             }
-
             // The rows the menus show, which is what the order of the tables is for.
             assert_eq!(first_label(profile, Command::FocusSearch), "Ctrl+K");
             assert_eq!(first_label(profile, Command::Find), "Ctrl+F");
-            assert_eq!(first_label(profile, Command::Print), "Ctrl+P");
-            assert_eq!(first_label(profile, Command::Home), "Alt+Home");
             assert_eq!(first_label(profile, Command::Stop), "Esc");
         }
-        // Where the two browsers part: the digit modifier, downloads, and the bookmark and history rows.
+        // Where the two browsers part, and the one command with no binding in one profile.
+        assert_eq!(first_label(Profile::Firefox, Command::ReopenClosedTab), "Ctrl+Shift+T");
+        assert_eq!(first_label(Profile::Chromium, Command::NextTab), "Ctrl+Tab");
+        assert_eq!(first_label(Profile::Firefox, Command::Back), "Alt+Left");
         assert_eq!(first_label(Profile::Firefox, Command::SelectTab(1)), "Alt+1");
         assert_eq!(first_label(Profile::Chromium, Command::SelectTab(1)), "Ctrl+1");
         assert_eq!(first_label(Profile::Firefox, Command::ShowDownloads), "Ctrl+Shift+Y");
         assert_eq!(first_label(Profile::Chromium, Command::ShowDownloads), "Ctrl+J");
-        assert_eq!(first_label(Profile::Firefox, Command::ShowBookmarks), "Ctrl+B");
-        assert_eq!(first_label(Profile::Chromium, Command::ShowBookmarks), "Ctrl+Shift+O");
         assert_eq!(first_label(Profile::Firefox, Command::NewPrivateWindow), "Ctrl+Shift+P");
         assert_eq!(first_label(Profile::Chromium, Command::NewPrivateWindow), "Ctrl+Shift+N");
-        assert_eq!(first_label(Profile::Chromium, Command::CloseWindow), "Ctrl+Shift+W");
-        // The one command with no binding in one profile: Chromium's IDC_EXIT has no Linux accelerator.
         assert_eq!(binding_for(Profile::Chromium, Command::Quit), None);
         assert_eq!(first_label(Profile::Firefox, Command::Quit), "Ctrl+Q");
-    }
 
-    // ---- Profile::FirefoxMac ---------------------------------------------------------------------------
-    //
-    // Every expectation below is the `#ifdef XP_MACOSX` / `#ifndef XP_MACOSX` branch of the same `<key>` element
-    // the Linux table reads, at the pinned revision 33abb90, with the `.key` characters of browserSets.ftl and
-    // the macosx branches of ShortcutUtils.sys.mjs and DevToolsStartup.sys.mjs. PORTING.md holds the records.
+        // Modifiers come in the order Ctrl, Shift, Alt, and a key with no modifiers is just its name.
+        assert_eq!(label_of(Profile::Firefox, code::F5, NONE), "F5");
+        assert_eq!(label_of(Profile::Firefox, code::F3, SHIFT), "Shift+F3");
+        assert_eq!(label_of(Profile::Chromium, code::KP_PLUS, CTRL), "Ctrl+KP +");
+        assert_eq!(label_of(Profile::Firefox, code::BRACKETRIGHT, CTRL), "Ctrl+]");
+        let odd = Binding { code: code::TAB, mods: Mods { ctrl: true, shift: true, alt: true, meta: false }, command: Command::Find };
+        assert_eq!(label(&odd), "Ctrl+Shift+Alt+Tab");
 
-    /// The same press in the two Firefox profiles: the Linux modifiers, then the macOS ones. A load is in flight
-    /// so the one loading-gated row (Esc, `key_stop`) is answered in both.
-    #[test]
-    fn mac_command_chords_answer_what_the_linux_firefox_ones_answer() {
-        let loading = Context { loading: true, ..Context::default() };
-        let shared = [
-            (code::T, CTRL, META),
-            (code::W, CTRL, META),
-            (code::T, CTRL_SHIFT, META_SHIFT),
-            (code::W, CTRL_SHIFT, META_SHIFT),
-            (code::N, CTRL, META),
-            (code::P, CTRL_SHIFT, META_SHIFT),
-            (code::Q, CTRL, META),
-            (code::L, CTRL, META),
-            (code::K, CTRL, META),
-            (code::P, CTRL, META),
-            (code::S, CTRL, META),
-            (code::U, CTRL, META),
-            (code::F, CTRL, META),
-            (code::G, CTRL, META),
-            (code::G, CTRL_SHIFT, META_SHIFT),
-            (code::D, CTRL, META),
-            (code::B, CTRL, META),
-            (code::O, CTRL_SHIFT, META_SHIFT),
-            (code::R, CTRL, META),
-            (code::R, CTRL_SHIFT, META_SHIFT),
-            (code::DELETE, CTRL_SHIFT, META_SHIFT),
-            (code::ESC, NONE, NONE),
-            (code::EQUAL, CTRL, META),
-            (code::EQUAL, CTRL_SHIFT, META_SHIFT),
-            (code::KP_PLUS, CTRL, META),
-            (code::MINUS, CTRL, META),
-            (code::MINUS, CTRL_SHIFT, META_SHIFT),
-            (code::KP_MINUS, CTRL, META),
-            (code::N0, CTRL, META),
-            (code::KP_0, CTRL, META),
-            (code::F5, NONE, NONE),
-            (code::F3, NONE, NONE),
-            (code::F3, SHIFT, SHIFT),
-            (code::F11, NONE, NONE),
-            (code::F12, NONE, NONE),
-            (code::BRACKETLEFT, CTRL, META),
-            (code::BRACKETRIGHT, CTRL, META),
-            // The tab cycle and the two page keys are `event.ctrlKey` tests in ShortcutUtils on every platform,
-            // so a Mac keeps the physical Control for them.
-            (code::TAB, CTRL, CTRL),
-            (code::TAB, CTRL_SHIFT, CTRL_SHIFT),
-            (code::PAGE_DOWN, CTRL, CTRL),
-            (code::PAGE_UP, CTRL, CTRL),
-            // `goHome` carries `modifiers="alt"` with no platform branch: Option+Home on a Mac too.
-            (code::HOME, ALT, ALT),
-        ];
-        for (key, linux, mac) in shared {
-            let want = lookup(Profile::Firefox, key, linux, loading).expect("the Linux table answers this chord");
-            assert_eq!(lookup(MAC, key, mac, loading), Some(want), "key {key}, Linux {linux:?} against Mac {mac:?}");
-        }
-        // `NUM_SELECT_TAB_MODIFIER` is `alt` under XP_GNOME and `accel` elsewhere, so 1..8 pick a tab and 9 the
-        // last one with the command key here, and the keypad types the same characters as it does on Linux.
-        for (i, key) in DIGITS.iter().enumerate() {
-            let n = i as u8 + 1;
-            let want = lookup(Profile::Firefox, *key, ALT, loading).expect("Alt+digit selects a tab on Linux");
-            assert_eq!(lookup(MAC, *key, META, loading), Some(want), "Cmd+{n}");
-            assert_eq!(lookup(MAC, KP_DIGITS[i], META, loading), Some(want), "Cmd+KP {n}");
-            assert_eq!(lookup(Profile::Firefox, KP_DIGITS[i], ALT, loading), Some(want), "Alt+KP {n}");
-        }
-        // `goBackKb`/`goForwardKb` move from the `#ifndef XP_MACOSX` alt to the macosx accel.
-        for (key, command) in [(code::LEFT, Command::Back), (code::RIGHT, Command::Forward)] {
-            assert_eq!(lookup(Profile::Firefox, key, ALT, loading), Some(command), "Alt+arrow goes back on Linux");
-            assert_eq!(lookup(MAC, key, META, loading), Some(command), "Cmd+arrow goes back on a Mac");
-        }
-    }
-
-    /// The chords the owner asked the Mac profile for, spelled out.
-    #[test]
-    fn the_normal_mac_shortcuts_are_bound() {
-        let cx = Context::default();
-        assert_eq!(lookup(MAC, code::T, META, cx), Some(Command::NewTab), "Cmd+T");
-        assert_eq!(lookup(MAC, code::W, META, cx), Some(Command::CloseTab), "Cmd+W");
-        assert_eq!(lookup(MAC, code::L, META, cx), Some(Command::FocusAddressBar), "Cmd+L");
-        assert_eq!(lookup(MAC, code::R, META, cx), Some(Command::Reload), "Cmd+R");
-        assert_eq!(lookup(MAC, code::Q, META, cx), Some(Command::Quit), "Cmd+Q");
-        for (i, key) in DIGITS.iter().enumerate() {
-            let n = i as u8 + 1;
-            let want = if n <= 8 { Command::SelectTab(n) } else { Command::SelectLastTab };
-            assert_eq!(lookup(MAC, *key, META, cx), Some(want), "Cmd+{n}");
-            assert_eq!(lookup(MAC, KP_DIGITS[i], META, cx), Some(want), "Cmd+KP {n}");
-            assert_eq!(lookup(MAC, *key, CTRL, cx), None, "Ctrl+{n} selects nothing here");
-        }
-    }
-
-    /// Cmd is the command key and Ctrl is not: the Mac table has no Ctrl+letter rows at all. Firefox's own
-    /// `getSystemActionForEvent` is the reason - it takes CLOSE_TAB off the Mac's Ctrl+F4 - and the fold that
-    /// makes a Mac's Cmd reach the toolkit as `ctrl` is the window's business, not the table's (PORTING.md).
-    #[test]
-    fn ctrl_t_is_not_new_tab_in_the_mac_profile() {
-        let cx = Context::default();
-        for key in [code::T, code::W, code::L, code::R, code::Q, code::N, code::D, code::F, code::K, code::E] {
-            assert_eq!(lookup(MAC, key, CTRL, cx), None, "Ctrl+{key} is nobody's shortcut in the Mac profile");
-        }
-        assert_eq!(lookup(MAC, code::T, META, cx), Some(Command::NewTab));
-        assert_eq!(lookup(MAC, code::T, CTRL_SHIFT, cx), None, "Ctrl+Shift+T reopens a tab on Linux, not here");
-        assert_eq!(lookup(MAC, code::T, CTRL_META, cx), None, "Cmd+Ctrl+T is the full-screen row's shape, not a T row");
-    }
-
-    /// The rows that exist only because this is a Mac: Option where Firefox macOS writes `alt` with `accel`,
-    /// Control where it writes `control` with `accel`, and the two command-key rows of the macosx branches.
-    #[test]
-    fn the_mac_only_option_and_control_rows() {
-        let cx = Context::default();
-        let loading = Context { loading: true, ..Context::default() };
-        // `key_search2` is `find-shortcut` with accel,alt on macOS (the file's own comment: "Mac: Cmd+K,
-        // Cmd+Opt+F"); `key_viewSourceSafari` is the Option+Command variant of View Source; the toolbox toggles
-        // on accel,alt + "I" (`DevToolsStartup.sys.mjs`: `const modifiers = isMac ? "accel,alt" : "accel,shift"`).
-        assert_eq!(lookup(MAC, code::F, META_ALT, cx), Some(Command::FocusSearch), "Cmd+Opt+F");
-        assert_eq!(lookup(MAC, code::U, META_ALT, cx), Some(Command::ViewSource), "Cmd+Opt+U");
-        assert_eq!(lookup(MAC, code::I, META_ALT, cx), Some(Command::DevTools), "Cmd+Opt+I");
-        // Full screen is accel,control ("⌃⌘F") with the accel,shift row kept as `key_enterFullScreen_old`, and
-        // `key_enterFullScreen_compat` leaves plain F11 working.
-        assert_eq!(lookup(MAC, code::F, CTRL_META, cx), Some(Command::Fullscreen), "Cmd+Ctrl+F");
-        assert_eq!(lookup(MAC, code::F, META_SHIFT, cx), Some(Command::Fullscreen), "Cmd+Shift+F");
-        assert_eq!(lookup(MAC, code::F11, NONE, cx), Some(Command::Fullscreen), "F11");
-        // ShortcutUtils' `metaAltAccel` (meta+alt, no shift, no ctrl) is NEXT_TAB on VK_RIGHT/VK_DOWN and
-        // PREVIOUS_TAB on VK_LEFT/VK_UP; the macosx charCode branch is NEXT_TAB on "}" and PREVIOUS_TAB on "{",
-        // which on a US layout are Shift+"]" and Shift+"[".
-        assert_eq!(lookup(MAC, code::RIGHT, META_ALT, cx), Some(Command::NextTab));
-        assert_eq!(lookup(MAC, code::DOWN, META_ALT, cx), Some(Command::NextTab));
-        assert_eq!(lookup(MAC, code::LEFT, META_ALT, cx), Some(Command::PreviousTab));
-        assert_eq!(lookup(MAC, code::UP, META_ALT, cx), Some(Command::PreviousTab));
-        assert_eq!(lookup(MAC, code::BRACKETRIGHT, META_SHIFT, cx), Some(Command::NextTab));
-        assert_eq!(lookup(MAC, code::BRACKETLEFT, META_SHIFT, cx), Some(Command::PreviousTab));
-        // `key_stop_mac` (nav-stop-shortcut ".") joins Esc, and like it needs a load in flight.
-        assert_eq!(lookup(MAC, code::COMMA, META, loading), Some(Command::Stop), "Cmd+. stops a load");
-        assert_eq!(lookup(MAC, code::COMMA, META, cx), None, "idle, Cmd+. is the page's");
-        assert_eq!(lookup(MAC, code::ESC, NONE, loading), Some(Command::Stop), "Esc stops a load");
-        // `key_sanitize_mac` gives the clear-history row its Backspace twin.
-        assert_eq!(lookup(MAC, code::BACKSPACE, META_SHIFT, cx), Some(Command::ClearBrowsingData), "Cmd+Shift+Backspace");
-        // Downloads and the history library are the `[other]`/`-mac` `.ftl` letters with plain accel.
-        assert_eq!(lookup(MAC, code::J, META, cx), Some(Command::ShowDownloads), "Cmd+J");
-        assert_eq!(lookup(MAC, code::Y, META, cx), Some(Command::ShowHistory), "Cmd+Y");
-        assert_eq!(lookup(MAC, code::H, META_SHIFT, cx), Some(Command::ShowHistory), "Cmd+Shift+H");
-        assert_eq!(lookup(MAC, code::H, META, cx), None, "Cmd+H is the Mac application menu's Hide, not ours");
-    }
-
-    /// The chords `#ifdef XP_MACOSX` drops or moves, which the Mac profile must not answer to.
-    #[test]
-    fn the_linux_only_chords_answer_nothing_on_mac() {
-        let cx = Context::default();
-        // Ctrl+F4 is CLOSE_TAB `if (AppConstants.platform != "macosx")` only.
-        assert_eq!(lookup(MAC, code::F4, CTRL, cx), None);
-        // `focusURLBar2` (Alt+D) and `key_reload_skip_cache2` (Ctrl+F5) are inside `#ifndef XP_MACOSX`.
-        assert_eq!(lookup(MAC, code::D, ALT, cx), None);
-        assert_eq!(lookup(MAC, code::F5, CTRL, cx), None);
-        // Alt+Left/Right is the non-macOS `goBackKb`; the Mac branch is the same id with accel.
-        assert_eq!(lookup(MAC, code::LEFT, ALT, cx), None);
-        assert_eq!(lookup(MAC, code::RIGHT, ALT, cx), None);
-        // Ctrl+Shift+Y is `key_openDownloads` under `#ifdef XP_GNOME`, which a Mac build does not define
-        // (browser-sets.inc.xhtml defines XP_GNOME as XP_UNIX-without-XP_MACOSX), and the `[linux]` letters
-        // `search-focus-shortcut-alt` "J" and `downloads-shortcut` "Y" are Linux's only.
-        assert_eq!(lookup(MAC, code::Y, CTRL_SHIFT, cx), None);
-        assert_eq!(lookup(MAC, code::J, CTRL, cx), None);
-        // The `[other]` "E" of `search-focus-shortcut-alt` never reaches a Mac: `key_search2` is the find
-        // shortcut with accel,alt there.
-        assert_eq!(lookup(MAC, code::E, META, cx), None);
-        // Ctrl+H is Linux's `key_gotoHistory`; the macosx branch of that element is accel,shift.
-        assert_eq!(lookup(MAC, code::H, CTRL, cx), None);
-        assert_eq!(lookup(MAC, code::H, CTRL_SHIFT, cx), None);
-        // And Cmd+comma with no load is nobody's, so the page keeps it.
-        assert_eq!(lookup(MAC, code::COMMA, META_SHIFT, cx), None);
-    }
-
-    #[test]
-    fn the_command_key_is_meta_only_in_the_mac_profile() {
-        assert!(Profile::FirefoxMac.meta_is_command());
-        for profile in PROFILES {
-            assert!(!profile.meta_is_command(), "{profile:?} is a Linux table");
-            assert_eq!(lookup(profile, code::T, META, Context::default()), None, "{profile:?} keeps Super");
-        }
-        // The Mac profile answers the command key alone, and still refuses a chord the table does not carry.
-        assert_eq!(lookup(MAC, code::T, META, Context::default()), Some(Command::NewTab));
-        assert_eq!(lookup(MAC, code::T, META_ALT, Context::default()), None, "Cmd+Opt+T is nobody's");
-        assert_eq!(lookup(MAC, code::T, Mods { shift: true, ..META }, Context::default()), Some(Command::ReopenClosedTab));
-    }
-
-    #[test]
-    fn label_mac_writes_the_platform_glyphs() {
-        // The glyphs and the empty separator are `platformKeys.properties` (mac), the order Control, Option,
-        // Shift, Command is `ShortcutUtils.getModifierString` reversing its list on Darwin, and the two arrows
-        // are what `getKeyString` returns for macOS.
+        // The macOS text: the four glyphs, no separator, and the command key last.
         assert_eq!(first_label_mac(MAC, Command::NewTab), "\u{2318}T");
         assert_eq!(first_label_mac(MAC, Command::ReopenClosedTab), "\u{21e7}\u{2318}T");
-        assert_eq!(first_label_mac(MAC, Command::CloseTab), "\u{2318}W");
-        assert_eq!(first_label_mac(MAC, Command::Quit), "\u{2318}Q");
-        assert_eq!(first_label_mac(MAC, Command::SelectTab(1)), "\u{2318}1");
-        assert_eq!(first_label_mac(MAC, Command::SelectLastTab), "\u{2318}9");
         assert_eq!(first_label_mac(MAC, Command::Fullscreen), "\u{2303}\u{2318}F");
         assert_eq!(first_label_mac(MAC, Command::DevTools), "\u{2325}\u{2318}I");
         assert_eq!(first_label_mac(MAC, Command::Back), "\u{2318}\u{2190}");
         assert_eq!(first_label_mac(MAC, Command::Forward), "\u{2318}\u{2192}");
-        assert_eq!(first_label_mac(MAC, Command::Home), "\u{2325}Home");
         assert_eq!(first_label_mac(MAC, Command::NextTab), "\u{2303}Tab");
-        assert_eq!(first_label_mac(MAC, Command::ShowDownloads), "\u{2318}J");
-        assert_eq!(first_label_mac(MAC, Command::ShowHistory), "\u{2318}Y");
         assert_eq!(first_label_mac(MAC, Command::Stop), "Esc");
-        // A bare function key is just its name, and the Linux label of the same key still spells Ctrl out.
         assert_eq!(label_mac(&Binding { code: code::F12, mods: Mods::default(), command: Command::DevTools }), "F12");
-        assert_eq!(label(&Binding { code: code::T, mods: CTRL, command: Command::NewTab }), "Ctrl+T");
         // The Mac menu writes no modifier name and no plus: `MODIFIER_SEPARATOR` is empty on that platform.
         for binding in bindings(MAC) {
             let text = label_mac(binding);

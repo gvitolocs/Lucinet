@@ -4,7 +4,7 @@ The browser's own keyboard shortcuts, as data, plus the match from a key press t
 Firefox's and Chromium's Linux defaults and Firefox's macOS defaults, read from their sources at the pinned
 revisions; nothing here is written from memory of what a browser "usually" does.
 
-Base: Lucinet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: MPL-2.0.
+Base: LucinaNet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: MPL-2.0.
 
 ## Revisions read
 
@@ -13,7 +13,7 @@ Base: Lucinet `main` at `58acc9f`. Toolchain 1.99.1, edition 2024. Our licence: 
 | Firefox | `raw.githubusercontent.com/mozilla-firefox/firefox` | `33abb900fc1646fef2e5ffed2d6b22e806ae10c1` |
 | Chromium | `raw.githubusercontent.com/chromium/chromium` | `e9a46735de970a8e31217f2233efa3a47a1c337d` |
 | Linux kernel | `raw.githubusercontent.com/torvalds/linux` | `master`, fetched 2026-11-11 |
-| Servo (servoshell) | local `/home/nez/Projects/Lucina/LucinaNet-servo` | `b26a7d92` pin |
+| Servo (servoshell) | local `/home/user/Projects/Lucina/LucinaNet-servo` | `b26a7d92` pin |
 
 Both pinned shas answered HTTP 200 for every path the brief listed, with one exception: the brief's
 `browser/locales/en-US/browser/menu.ftl`-style location of the shortcut *characters* has moved. At `33abb90` a
@@ -209,16 +209,16 @@ an en-US build; a localized build can move a letter, which is a wiring question 
 table), and no execution of a command — that is `browser.rs`/`desktop.rs`, which will replace `tab_key` and the
 `KEY_L` branch and run these.
 
-Still not ported after LN-C150: **Windows** (Firefox's `XP_WIN` arms, `key_quitApplication`'s menu-item variant,
+Still not ported after **Windows** (Firefox's `XP_WIN` arms, `key_quitApplication`'s menu-item variant,
 Chromium's `kWindowsAcceleratorMap`) and **Chromium's macOS table** — Juno has no Windows build, and the brief's
 scope was the Firefox macOS profile. Firefox's *macOS* branches, which this file used to list as unported, are
 `static FIREFOX_MAC` now.
 
-**The macOS table is not the table any build reads yet, and that is the lead's decision (LN-R197), not an
+**The macOS table is not the table any build reads yet, and that is the lead's decision, not an
 oversight.** `crates/lucinanet-ui/src/keymap.rs` has `profile_for(macos) -> Profile` — the one line that answers
 which Firefox a build follows — and nothing calls it with `true`: `PROFILE` stays `Profile::Firefox` on every
 host. The reason is on the press side, outside this crate. `crates/lucinanet-ui/src/desktop.rs:156`
-(`mods_for`) folds a Mac's Cmd into `ctrl` and clears `meta` (CO-C020; it is what carries ⌘V to the page as
+(`mods_for`) folds a Mac's Cmd into `ctrl` and clears `meta` (it is what carries ⌘V to the page as
 Ctrl+V), so a Mac build that switched to `Profile::FirefoxMac` today would reach none of that profile's 67
 command-key rows (of 78) while losing the Ctrl rows its folded Cmd answers to now — Cmd+T, Cmd+W, Cmd+L, Cmd+R
 would stop being the browser's. Selecting the macOS table is therefore gated on that fold being lifted, which is

@@ -37,8 +37,8 @@
 #       3 another run in progress.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-B=/home/nez/scratch/lucinanet-ci
-P=/home/nez/Projects/Lucina
+B=/home/user/scratch/lucinanet-ci
+P=/home/user/Projects/Lucina
 MAIN=$B/mono-mac
 ASM=$HERE/assemble-proto.sh
 MARKER=.assembled-by-refresh-mac

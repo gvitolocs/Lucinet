@@ -2,8 +2,8 @@
 # lucinanet's checks before handover: the accessibility tree is not built when off, and the compositor
 # animation fast path survives. Runs anim.html 8 s three ways and takes two frames of each.
 set -u
-out=/home/nez/scratch/stage-f/proof/out/anim; mkdir -p "$out"
-page=file:///home/nez/scratch/lucinanet/bench/anim/anim.html
+out=/home/user/scratch/stage-f/proof/out/anim; mkdir -p "$out"
+page=file:///home/user/scratch/lucinanet/bench/anim/anim.html
 run() { # name binary ax(0/1)
   local name=$1 bin=$2 ax=$3 env=(LUCINANET_LAYOUT_PHASES=1 LUCINANET_DEBUG=accessibility-tree)
   [ "$ax" = 1 ] && env+=(LUCINANET_AX=/run/user/$(id -u)/stage-f/anim-ax.sock)
@@ -13,6 +13,6 @@ run() { # name binary ax(0/1)
     "$(grep -c 'ran ReflowPhasesRun(0x0)' $out/$name.log)" "$(grep -c -E 'RootWebArea|root_web_area' $out/$name.log)" \
     "$(compare -metric AE $out/$name-a.png $out/$name-b.png null: 2>&1)"
 }
-run baseline /home/nez/scratch/lucinanet/target/probe/lucinanet-servo 0
-run ax-off /home/nez/scratch/stage-f/target-net/probe/lucinanet-servo 0
-run ax-on /home/nez/scratch/stage-f/target-net/probe/lucinanet-servo 1
+run baseline /home/user/scratch/lucinanet/target/probe/lucinanet-servo 0
+run ax-off /home/user/scratch/stage-f/target-net/probe/lucinanet-servo 0
+run ax-on /home/user/scratch/stage-f/target-net/probe/lucinanet-servo 1

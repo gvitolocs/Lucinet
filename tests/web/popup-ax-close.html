@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Popup AX parent</title>
+<!--
+  LN-C163 bug 1: the page a pop-up is opened from. tests/web/popup-ax-close.sh turns the accessibility tree on here, asks
+  this page to open tests/web/popup-ax-close-child.html with window.open, and then closes that pop-up twice - once from
+  its own script and once through `lucinet-ctl tabs close`. Closing the shown tab runs Browser::switched for the tab shown
+  again, and that calls WebView::set_accessibility_active, which hands two trees back to the delegate before it returns.
+  Holding PageAx's lock across the call parked the engine thread and every later socket reply timed out. The words below
+  are what the tree has to still carry afterwards.
+-->
+<script>
+console.log('POPUP-AX parent ready');
+</script>
+<h1>Popup AX parent</h1>
+<p>The tab strip still has to answer while this page is shown, and again after the pop-up opened from it closes.</p>
+<button type="button">Parent button</button>

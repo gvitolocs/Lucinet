@@ -34,7 +34,7 @@
 # Exit: 0 as expected for the mode, 2 bad invocation.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-bin=${1:-${LUCINANET_BIN:-/home/nez/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}}
+bin=${1:-${LUCINANET_BIN:-/home/user/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}}
 mode=${MODE:-verify}
 port=${PORT:-8137}          # any free port; 8097-8099 belong to other harnesses
 out=$(mktemp -d "${TMPDIR:-/tmp}/csp-origin.$$XXXXXX")

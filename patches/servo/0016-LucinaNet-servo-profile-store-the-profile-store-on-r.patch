@@ -483,7 +483,7 @@ index 000000000..ef6b54998
 +//! its bytes. Nothing in a record says what its fields are; each table reads them in the order it
 +//! wrote them, and a record with bytes left over, or too few, is corrupt.
 +//!
-+//! The bounds are in `bounds.rs`, which Verus checks (D-011): where a field may lie in a record of
++//! The bounds are in `bounds.rs`, which Verus checks: where a field may lie in a record of
 +//! a given length, and how long a record may grow. This file only reads and writes bytes at the
 +//! places those functions return.
 +
@@ -702,7 +702,7 @@ index 000000000..0eca24668
 +++ b/components/profile_store/rules/bounds.rs
 @@ -0,0 +1,53 @@
 +// Where a field may lie in a record, and how long a record may grow (record.rs). Verus checks this very file: `//@` lines hold the
-+// proof, see LucinaNet scripts/verify-shipped.sh (D-011).
++// proof, see LucinaNet scripts/verify-shipped.sh.
 +//
 +// Proved: a span returned lies inside the record and starts where the field does, a length prefix that says more than is left is
 +// refused, as is one above MAX_FIELD, and no sum here overflows. Not proved: the byte reads and copies around these calls (record.rs
@@ -761,7 +761,7 @@ index 000000000..2dd450a7d
 +++ b/components/profile_store/rules/evict.rs
 @@ -0,0 +1,55 @@
 +// Which entries of the HTTP disk cache go when it is over its size (net/disk_cache.rs). Verus checks this very file: `//@` lines hold
-+// the proof, see LucinaNet scripts/verify-shipped.sh (D-011).
++// the proof, see LucinaNet scripts/verify-shipped.sh.
 +//
 +// Servo's loop (`delete_until_cache_size`) popped entries while the total was over the limit: with no entries left and a total still
 +// over (a size read back from the file that disagreed with the list) it never ended, and `size -= entry.size` could underflow. This
@@ -825,7 +825,7 @@ index 000000000..3216567aa
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 +
-+//! What must hold whatever is in a file or a page: Verus checks these files themselves (D-011),
++//! What must hold whatever is in a file or a page: Verus checks these files themselves,
 +//! their proof being in `//@` lines; LucinaNet `scripts/verify-shipped.sh` runs it, and
 +//! `verification/*/mutants.sh` plants bugs that it must refuse.
 +

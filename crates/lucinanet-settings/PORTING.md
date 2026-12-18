@@ -5,7 +5,7 @@ and what changed between two settings. Nothing in this crate reads a file, the
 environment, the clock or the network; the wiring owns `prefs.json` in the profile
 directory and this crate only moves between a string and a [`Settings`].
 
-Sources were fetched with `curl` into `~/scratch/lucinanet/batch1/src/st/` on nezopt,
+Sources were fetched with `curl` into `~/scratch/lucinanet/batch1/src/st/` on the build host,
 never into the repo:
 
 | Scratch file | Upstream path | Revision | Licence |
@@ -57,32 +57,32 @@ the same thing there; no Chromium text is in this crate, so no NOTICE entry is n
 ## Table: setting → pref → value → source
 
 The value column is the value the original ships and the value `src/schema.rs` uses, except in the rows marked
-*Lucinet*, where the row says what we chose and why. `PORTING.md` deviations are listed after the table.
+*LucinaNet*, where the row says what we chose and why. `PORTING.md` deviations are listed after the table.
 
 | Setting (field) | Pref name | Value | Source file:line |
 | --- | --- | --- | --- |
-| `general.startup` = `home_page` | `browser.startup.page` | 1 (homepage); **Lucinet**: the preference is stored but startup does not read it yet, a window with no address starts on the built-in start page `about:home` (`start_url`, `crates/lucinanet-ui/src/address.rs`) | `firefox.js:340` |
-| `general.home_page` | `browser.startup.homepage` | Firefox `"about:home"`; **Lucinet** `"about:blank"` | `firefox.js:341` |
-| `general.accept_languages` | `intl.accept_languages` | static value `"und"`, read through `Services.locale.acceptLanguages`; **Lucinet** ships the en-US expansion `["en-US","en"]` | `all.js:1457-1459` |
-| `general.log_keep_sessions` = 20 | — | **Lucinet**: Firefox keeps no session log to rotate. The rule is `logrotate(8)`'s `rotate N` — keep the newest N and drop the rest. Twenty covers three weeks of daily starts, and the ceiling below is what bites first. The floor is 1 because the run doing the pruning is itself writing one of them; the ceiling is 1000, past which nobody scrolls through the folder | this crate, `crates/lucinanet-ui/src/session.rs` |
-| `general.log_keep_mb` = 100 | — | **Lucinet**: `logrotate(8)`'s `maxsize`, the other half — the newest logs stay until together they pass the ceiling, whatever their count. 100 MiB is under the 237 MB the owner's folder had grown to (`LOG-ISSUES.md` #43) and over an ordinary week by a mile, because one flooded session can be 120 MB on its own (#42). The log this run is writing is exempt. Bounds 1..=10240 MiB | this crate, `crates/lucinanet-ui/src/session.rs` |
-| `search.default_engine` = `duckduckgo` | — | **Lucinet**: the DuckDuckGo endpoint built in `crates/lucinanet-settings/src/schema.rs` (`Engine::builtin`), the only place the code names an engine | this crate |
-| `search.suggest_remote` | `browser.search.suggest.enabled` (+ `browser.urlbar.suggest.searches`) | **Lucinet**: false (Firefox: true; deviation 1) | `all.js:3441`, `firefox.js:500` |
+| `general.startup` = `home_page` | `browser.startup.page` | 1 (homepage); **LucinaNet**: the preference is stored but startup does not read it yet, a window with no address starts on the built-in start page `about:home` (`start_url`, `crates/lucinanet-ui/src/address.rs`) | `firefox.js:340` |
+| `general.home_page` | `browser.startup.homepage` | Firefox `"about:home"`; **LucinaNet** `"about:blank"` | `firefox.js:341` |
+| `general.accept_languages` | `intl.accept_languages` | static value `"und"`, read through `Services.locale.acceptLanguages`; **LucinaNet** ships the en-US expansion `["en-US","en"]` | `all.js:1457-1459` |
+| `general.log_keep_sessions` = 20 | — | **LucinaNet**: Firefox keeps no session log to rotate. The rule is `logrotate(8)`'s `rotate N` — keep the newest N and drop the rest. Twenty covers three weeks of daily starts, and the ceiling below is what bites first. The floor is 1 because the run doing the pruning is itself writing one of them; the ceiling is 1000, past which nobody scrolls through the folder | this crate, `crates/lucinanet-ui/src/session.rs` |
+| `general.log_keep_mb` = 100 | — | **LucinaNet**: `logrotate(8)`'s `maxsize`, the other half — the newest logs stay until together they pass the ceiling, whatever their count. 100 MiB is under the 237 MB the owner's folder had grown to (`LOG-ISSUES.md` #43) and over an ordinary week by a mile, because one flooded session can be 120 MB on its own (#42). The log this run is writing is exempt. Bounds 1..=10240 MiB | this crate, `crates/lucinanet-ui/src/session.rs` |
+| `search.default_engine` = `duckduckgo` | — | **LucinaNet**: the DuckDuckGo endpoint built in `crates/lucinanet-settings/src/schema.rs` (`Engine::builtin`), the only place the code names an engine | this crate |
+| `search.suggest_remote` | `browser.search.suggest.enabled` (+ `browser.urlbar.suggest.searches`) | **LucinaNet**: false (Firefox: true; deviation 1) | `all.js:3441`, `firefox.js:500` |
 | `search.suggest_history` | `browser.urlbar.suggest.history` | true | `firefox.js:497` |
 | `search.suggest_bookmarks` | `browser.urlbar.suggest.bookmark` | true | `firefox.js:495` |
 | `privacy.do_not_track` = false | `privacy.donottrackheader.enabled` | false | `StaticPrefList.yaml:18630` |
 | `privacy.cookies` = `block_third_party_trackers` | `network.cookie.cookieBehavior` | 5 | `firefox.js:2703` |
-| `privacy.content_blocking` = true | — | **Lucinet**: on, because this build carries its own ruleset in `lucinanet-blocklist` and so has something to apply on a first run. Firefox's `permissions.policy.*` and uBlock's switch are not read here; there is no `docs/specs/privacy.md` to point at | this crate, `lucinanet-blocklist` |
+| `privacy.content_blocking` = true | — | **LucinaNet**: on, because this build carries its own ruleset in `lucinanet-blocklist` and so has something to apply on a first run. Firefox's `permissions.policy.*` and uBlock's switch are not read here; there is no `docs/specs/privacy.md` to point at | this crate, `lucinanet-blocklist` |
 | `privacy.clear_on_exit.*` = false | `privacy.sanitize.sanitizeOnShutdown` | false | `StaticPrefList.yaml:18905` |
 | `downloads.directory` = null | `browser.download.dir` | no directory shipped; the wiring resolves one | `docs/specs/downloads.md` step 4 |
 | `downloads.ask_where` = false | `browser.download.useDownloadDir` | true (take the folder, do not ask); Chromium: `download.prompt_for_download` false | `firefox.js:936`, `download_prefs.cc:356` |
-| `appearance.theme` = `dark` | `layout.css.prefers-color-scheme.content-override` | **Lucinet**: `dark` (Firefox: 2 = auto (system); deviation 14) | `StaticPrefList.yaml:11534-11539` |
+| `appearance.theme` = `dark` | `layout.css.prefers-color-scheme.content-override` | **LucinaNet**: `dark` (Firefox: 2 = auto (system); deviation 14) | `StaticPrefList.yaml:11534-11539` |
 | `appearance.default_zoom_percent` = 100 | the `1` step of `toolkit.zoomManager.zoomValues`; Chromium's `kPresetBrowserZoomFactors` holds the same `1.0` | 100 % | `all.js:3028`, `page_zoom.cc:13-17` |
 | `appearance.minimum_font_size` = 0 | `font.minimum-size.*` | 0 for all 33 script entries (`ar` at `:1899` through `x-math`); only `th` is raised to 10 or 13 in three locale blocks (`:2178`, `:2457`, `:2709`) | `all.js:1899` |
 | `appearance.show_bookmarks_bar` = `new_tab_only` | `browser.toolbars.bookmarks.visibility` | `"newtab"` | `firefox.js:3192` |
 | `tabs.open_links_in_new_tab` = true | `browser.link.open_newwindow` | 3 = new tab | `firefox.js:1110` |
 | `tabs.confirm_close_multiple` = false | `browser.tabs.warnOnClose` | false | `firefox.js:1153` |
-| `tabs.new_tab_page` = `blank` | — | **Lucinet**: no new-tab page exists to show | this crate |
+| `tabs.new_tab_page` = `blank` | — | **LucinaNet**: no new-tab page exists to show | this crate |
 
 ### The zoom range
 
@@ -136,13 +136,13 @@ The warning the clamp writes (`Clamped`, with the value it found) is what tells 
 The rule is that the original wins and the difference is written down. These are those differences.
 
 1. **`search.suggest_remote` is `false`; Firefox ships `true`.** Firefox has `browser.search.suggest.enabled` true
-   (`all.js:3441`) with `browser.urlbar.suggest.searches` true behind the same checkbox (`firefox.js:500`). Lucinet
+   (`all.js:3441`) with `browser.urlbar.suggest.searches` true behind the same checkbox (`firefox.js:500`). LucinaNet
    follows the owner rule that no request leaves the machine that the person did not cause, and a request to the
-   engine on every keystroke is one. An explicit `true` in a settings file still loads (LN-C103).
+   engine on every keystroke is one. An explicit `true` in a settings file still loads.
 2. **`tabs.confirm_close_multiple` is `false`, not `true`.** Same reasoning: `browser.tabs.warnOnClose` is false
    (`firefox.js:1153`). Chromium warns; Firefox is the source, and the difference is also in the table above.
 3. **`general.home_page` is `"about:blank"`, Firefox's is `"about:home"`** (`firefox.js:341`). The brief names this
-   as a Lucinet choice (there is no branded start page to show), so it is followed, and the original's value is
+   as a LucinaNet choice (there is no branded start page to show), so it is followed, and the original's value is
    recorded in the table.
 4. **The zoom clamp is 20..=500, not the spec's 30..=500.** The spec's bottom came from reading Firefox's menu as
    starting at 30; the shipped table and `zoom.minPercent` start at 20 (`all.js:3028`, `StaticPrefList.yaml:22022`),
@@ -177,7 +177,7 @@ The rule is that the original wins and the difference is written down. These are
     re-reads it.
 14. **`appearance.theme` ships `dark` (Night Mode); Firefox's default is the system.** Firefox leaves
     `layout.css.prefers-color-scheme.content-override` at 2, which is the system's own scheme unless a theme
-    overrides it (`StaticPrefList.yaml:11534-11539`). Lucinet ships dark: the row above records Firefox's value,
+    overrides it (`StaticPrefList.yaml:11534-11539`). LucinaNet ships dark: the row above records Firefox's value,
     and `auto` and `light` are still both loadable, still both written by `to_json` and still both reachable from
     the v0 flat file — the change moved which value a file with no `theme` key gets, not what the field can hold.
     A file that says `auto` keeps saying `auto`.
@@ -264,7 +264,7 @@ it as an unknown top-level key. Keys the chain does not know are never dropped.
 ## Checks
 
 ```
-export CARGO_TARGET_DIR=/home/nez/scratch/lucinanet/target-batch1
+export CARGO_TARGET_DIR=/home/user/scratch/lucinanet/target-batch1
 cargo test -p lucinanet-settings --offline
 cargo clippy -p lucinanet-settings --offline --all-targets -- -D warnings
 ```

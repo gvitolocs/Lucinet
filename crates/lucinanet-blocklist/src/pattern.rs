@@ -183,8 +183,10 @@ mod tests {
         Pattern::parse(p, false).is_match(url.as_bytes(), host)
     }
 
+    /// The anchors, the wildcards and the separator: `||` at the host or after a dot inside it, `|` pinning an end,
+    /// `^` matching a separator or the end of the text, and segments matched leftmost in order.
     #[test]
-    fn anchors_and_wildcards() {
+    fn anchors_wildcards_and_the_separator() {
         assert!(m("||a.test^", "https://a.test/"));
         assert!(m("|https://a|", "https://a"));
         assert!(!m("|https://a|", "https://ab"));
@@ -194,10 +196,7 @@ mod tests {
         assert!(m("", "anything"));
         assert!(m("a^", "xa"));
         assert!(!m("a^", "xab"));
-    }
-
-    #[test]
-    fn end_anchor_with_multiple_segments() {
+        // The end anchor with more than one segment.
         assert!(m("a*b|", "a--b"));
         assert!(!m("a*b|", "a--bx"));
         assert!(m("a*^|", "a--"));

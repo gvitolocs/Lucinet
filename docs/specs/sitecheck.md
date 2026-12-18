@@ -1,12 +1,12 @@
 # Spec: `tools/sitecheck`, the daily-sites table from `lucinanet --render` logs
 
-Work in `/home/nez/Projects/.worktrees/LucinaNet/sitecheck` (branch `sitecheck`). Commit there; do not merge or push. Do not touch
+Work in `/home/user/Projects/.worktrees/LucinaNet/sitecheck` (branch `sitecheck`). Commit there; do not merge or push. Do not touch
 any other directory.
 
 ## What
 
 A small standalone Rust tool (like `tools/sitejs`: its own `Cargo.toml` with an empty `[workspace]` table, not a member of the
-Lucinet workspace) that turns the stderr logs of `lucinanet --render` runs into a per-site pass/fail table. It only parses text: it
+LucinaNet workspace) that turns the stderr logs of `lucinanet --render` runs into a per-site pass/fail table. It only parses text: it
 never runs the browser itself, so it needs no Servo and builds in seconds. It must build for x86-64 and for
 `aarch64-unknown-linux-musl` (std only plus at most `serde`/`serde_json`; no C dependencies, no network crates).
 

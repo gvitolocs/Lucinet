@@ -10,7 +10,7 @@ use std::net::SocketAddrV4;
 /// started by `lubmi-resi` and one started here are the same thing to an engine.
 pub(crate) const PROXY_HOST: &str = "127.0.0.1";
 
-/// The port `cmvpn-proxy.service` on `lubmipc` (`10.200.0.2:18999`) reaches nezopt's own loopback on:
+/// The port `cmvpn-proxy.service` on `lubmipc` (`10.200.0.2:18999`) reaches the build host's own loopback on:
 /// the far end of a jump forward, where `lubmi-resi up` has already put the residential proxy.
 pub(crate) const REMOTE_PROXY_PORT: u16 = 18888;
 
@@ -18,7 +18,7 @@ pub(crate) const REMOTE_PROXY_PORT: u16 = 18888;
 const DEFAULT_LOCAL_PORT: u16 = 18888;
 
 /// Lubmi's box on the LAN, as `user@address`.
-const DEFAULT_LUBMI_HOST: &str = "lubmi@192.168.178.32";
+const DEFAULT_LUBMI_HOST: &str = "lubmi@192.168.1.32";
 
 /// The same box by its tailnet name, as `lubmipc` answers to it under MagicDNS. The LAN address above only
 /// answers on the LAN, and this is what makes the residential exit reachable from anywhere the tailnet is.
@@ -54,7 +54,7 @@ impl Default for LubmiConfig {
                 DEFAULT_LUBMI_TAILSCALE_HOST.into(),
             ],
             remote_target: DEFAULT_REMOTE_TARGET.into(),
-            jump_hosts: vec!["nezopt".into(), "nezopt-remote".into()],
+            jump_hosts: vec!["the build host".into(), "buildhost-remote".into()],
         }
     }
 }

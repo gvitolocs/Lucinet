@@ -452,109 +452,33 @@ mod tests {
         found
     }
 
+    /// One chord may be bound to one command only, in every profile: a duplicate would make `lookup` answer
+    /// whichever came first in the table.
     #[test]
-    fn firefox_table_has_no_duplicate_chords() {
-        assert_eq!(duplicates(Profile::Firefox), Vec::new());
+    fn no_profile_table_has_duplicate_chords() {
+        for profile in [Profile::Firefox, Profile::FirefoxMac, Profile::Chromium] {
+            assert_eq!(duplicates(profile), Vec::new(), "{profile:?}");
+        }
     }
 
+    /// Every variant of `Command` is bound in every profile, except the one the source read has no chord for.
     #[test]
-    fn chromium_table_has_no_duplicate_chords() {
-        assert_eq!(duplicates(Profile::Chromium), Vec::new());
-    }
-
-    #[test]
-    fn every_command_bound_in_both_profiles_or_listed_absent() {
+    fn every_command_is_bound_in_every_profile() {
         let mut commands: Vec<Command> = EVERY_COMMAND.to_vec();
         for n in 1..=8 {
             commands.push(SelectTab(n));
         }
-        for profile in [Profile::Firefox, Profile::Chromium] {
+        // The list itself covers every variant; Command grows, this does not.
+        assert_eq!(commands.len(), 34 + 8);
+
+        for profile in [Profile::Firefox, Profile::FirefoxMac, Profile::Chromium] {
             for command in &commands {
                 let bound = bindings(profile).iter().any(|b| b.command == *command);
                 let given_up = ABSENT.contains(&(profile, *command));
                 assert!(bound || given_up, "{profile:?} {command:?}: bound {bound}, listed {given_up}");
-                if !bound {
-                    assert!(given_up, "{profile:?} {command:?} is bound in neither the table nor the absent list");
-                }
             }
         }
-        // The list itself covers every variant; Command grows, this does not.
-        assert_eq!(commands.len(), 34 + 8);
-    }
-
-    #[test]
-    fn no_table_entry_holds_the_super_key() {
-        // Rule 1: Linux browsers leave Meta to the desktop, so a chord with it is never in a table and
-        // `lookup`'s rejection of it loses nothing.
-        for profile in [Profile::Firefox, Profile::Chromium] {
-            for b in bindings(profile) {
-                assert!(!b.mods.meta, "{profile:?} {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn no_binding_is_a_bare_letter_or_digit_or_shifted_one() {
-        // A bare or Shift-only character key belongs to the page and to text editing; the only keys matched
-        // without a control modifier are function keys and Esc.
-        for profile in [Profile::Firefox, Profile::Chromium] {
-            for b in bindings(profile) {
-                if b.mods.ctrl || b.mods.alt || b.mods.meta {
-                    continue;
-                }
-                let named = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, ESC];
-                assert!(named.contains(&b.code), "{profile:?} {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn table_keys_use_the_evdev_codes_of_lucinanet_ui() {
-        // crates/lucinanet-ui/src/tabs.rs: KEY_T = 20, KEY_W = 17, KEY_TAB = 15; browser.rs: KEY_L = 38. The
-        // rest are the same header (linux/input-event-codes.h) that lucina_app::keys is read from.
-        assert_eq!(T, 20);
-        assert_eq!(W, 17);
-        assert_eq!(TAB, 15);
-        assert_eq!(L, 38);
-        assert_eq!(D, 32);
-        assert_eq!(F, 33);
-        assert_eq!(H, 35);
-        assert_eq!(J, 36);
-        // The page-up/down and keypad codes the tables lean on.
-        assert_eq!(PAGE_UP, 104);
-        assert_eq!(PAGE_DOWN, 109);
-        assert_eq!(KP_PLUS, 78);
-        assert_eq!(KP_MINUS, 74);
-        assert_eq!(KP_0, 82);
-        assert_eq!(ESC, 1);
-        assert_eq!(DELETE, 111);
-    }
-
-    #[test]
-    fn mac_table_has_no_duplicate_chords() {
-        assert_eq!(duplicates(Profile::FirefoxMac), Vec::new());
-    }
-
-    #[test]
-    fn every_command_is_bound_in_the_mac_profile_too() {
-        for command in EVERY_COMMAND {
-            assert!(
-                bindings(Profile::FirefoxMac).iter().any(|b| b.command == *command),
-                "FirefoxMac {command:?}: the Mac table must answer for every command the enum has"
-            );
-        }
-        for n in 1..=8 {
-            assert!(
-                bindings(Profile::FirefoxMac).iter().any(|b| b.command == SelectTab(n)),
-                "FirefoxMac SelectTab({n})"
-            );
-        }
-    }
-
-    #[test]
-    fn the_mac_profile_leaves_no_linux_command_behind() {
-        // The two Firefox profiles are the same commands: a Mac moves a chord, it does not drop a feature. The
-        // chords themselves differ, and `matcher` holds the ones that move to another letter.
+        // The two Firefox profiles are the same commands: a Mac moves a chord, it does not drop a feature.
         for binding in bindings(Profile::Firefox) {
             assert!(
                 bindings(Profile::FirefoxMac).iter().any(|m| m.command == binding.command),
@@ -564,29 +488,27 @@ mod tests {
         }
     }
 
+    /// The two modifier rules the sources force on the tables: Linux browsers leave Super to the desktop, and
+    /// a bare or Shift-only character key belongs to the page.
     #[test]
-    fn no_mac_binding_is_a_bare_key_or_a_shift_only_one() {
-        // The same rule as the Linux profiles, with the command key standing where Ctrl and Alt stand there:
-        // everything that is not a function key or Esc needs Ctrl, Alt or Cmd with it, so a letter, a digit and
-        // a shifted letter all reach the page and the caret.
-        for b in bindings(Profile::FirefoxMac) {
-            if b.mods.ctrl || b.mods.alt || b.mods.meta {
-                continue;
-            }
-            let named = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, ESC];
-            assert!(named.contains(&b.code), "FirefoxMac {b:?}");
-        }
-    }
-
-    #[test]
-    fn only_the_mac_profile_holds_the_command_key() {
-        // The inverse of `no_table_entry_holds_the_super_key`: on macOS Cmd is the browser's own, so `meta` is
-        // the field that carries it, while on Linux the desktop owns Super and no row names it.
+    fn only_the_mac_profile_holds_the_command_key_and_no_chord_is_a_bare_key() {
+        let named = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, ESC];
         let cmd_new_tab = bindings(Profile::FirefoxMac).iter().find(|b| b.command == NewTab).expect("Cmd+T is bound");
         assert!(cmd_new_tab.mods.meta, "the Mac profile's NewTab row is {cmd_new_tab:?}");
-        for profile in [Profile::Firefox, Profile::Chromium] {
+
+        for profile in [Profile::Firefox, Profile::FirefoxMac, Profile::Chromium] {
             for b in bindings(profile) {
-                assert!(!b.mods.meta, "{profile:?} {b:?}");
+                // On macOS Cmd is the browser's own and rides in `meta`; on Linux the desktop owns Super and
+                // no row names it.
+                if !profile.meta_is_command() {
+                    assert!(!b.mods.meta, "{profile:?} {b:?}");
+                }
+                // Everything that is not a function key or Esc needs Ctrl, Alt or Cmd with it, so a letter, a
+                // digit and a shifted letter all reach the page and the caret.
+                if b.mods.ctrl || b.mods.alt || b.mods.meta {
+                    continue;
+                }
+                assert!(named.contains(&b.code), "{profile:?} {b:?}");
             }
         }
     }

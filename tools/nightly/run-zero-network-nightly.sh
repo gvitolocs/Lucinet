@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# LN-C115: the LucinaNet nightly on nezopt - pinned main, built, then the zero-network test.
+# the LucinaNet nightly on the build host - pinned main, built, then the zero-network test.
 #
 # This is the job the user-level timer lucinanet-zero-network.timer fires daily at 03:30 UTC. It is the
-# scheduler entry LN-C111 left to the coordinator: one nightly run of
+# scheduler entry LN-C111 left to the project lead: one nightly run of
 #     tests/zero-network/run.sh all --record $HOME/scratch/lucinanet/nightly/zero-network.log
 # against the Linux desktop binary the nightly builds itself, so that
 #     tests/zero-network/release-check.sh <log> <commit>
@@ -18,7 +18,7 @@
 #   3 worktree: a throwaway, detached, clean worktree of the pinned main commit under
 #           $ROOT/work/<sha> (created and removed by this script; the main checkout is never touched).
 #   4 build: the desktop binary exactly as tests/zero-network/README.md says the nightly obtains it -
-#           flock "$BUILD_LOCK" bq run --class long -- env JOBS=4 tools/release/build-linux-desktop.sh "$BUILD_OUT"
+#           flock "$BUILD_LOCK" env JOBS=4 tools/release/build-linux-desktop.sh "$BUILD_OUT"
 #           (env because bq execs its command instead of running a shell, so a bare "JOBS=4" prefix
 #           would be taken for the program name; the README writes the same recipe in shell form).
 #           Debian 12, --release --offline --locked -p lucinanet-servo --features desktop,media.
@@ -151,8 +151,8 @@ fi
 # ---- 3 the pinned main commit, as a throwaway worktree ------------------------------------------
 [ -d "$MAIN_REPO/.git" ] || [ -f "$MAIN_REPO/.git" ] || bail "main-checkout-missing-at-$MAIN_REPO"
 if [ -z "$REF" ]; then
-  # a real remote-tracking main wins when the checkout has one; nezopt's LucinaNet has no remote, so
-  # this falls through to the local main branch, which is what the coordinator pins.
+  # a real remote-tracking main wins when the checkout has one; the build host's LucinaNet has no remote, so
+  # this falls through to the local main branch, which is what the project lead pins.
   REF=$(git -C "$MAIN_REPO" rev-parse --verify -q refs/remotes/origin/main || true)
   [ -n "$REF" ] || REF=main
 fi

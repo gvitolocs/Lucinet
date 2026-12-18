@@ -79,7 +79,7 @@ fn shipped_engine() -> SearchEngine {
     SearchEngine {
         name: "DuckDuckGo".to_owned(),
         keyword: Some("ddg".to_owned()),
-        template: "https://duckduckgo.com/html/?q={searchTerms}".to_owned(),
+        template: "https://duckduckgo.com/?q={searchTerms}&kae=d".to_owned(),
     }
 }
 

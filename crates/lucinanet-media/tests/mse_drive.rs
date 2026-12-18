@@ -275,8 +275,11 @@ fn exact_frames_as(dump: &Path, reference: &str, width: usize, height: usize, sh
     (same, ours.len() / frame)
 }
 
+/// The page's pattern - one SourceBuffer for pictures, one for sound - and YouTube's WebM: VP9 pictures in one buffer, Opus
+/// sound (itags 249-251) in another, an initialization segment and then one Cluster at a time. Every picture shown must equal
+/// FFmpeg's for the same frames.
 #[test]
-fn two_source_buffers_as_youtube_play_frame_exact() {
+fn two_source_buffers_and_your_webm_play_frame_exact() {
     let (events, shown, took, dump) = play(
         &[("frag-v.mp4", "video/mp4; codecs=\"avc1.64001e\""), ("frag-a.mp4", "audio/mp4; codecs=\"mp4a.40.2\"")],
         None,
@@ -286,15 +289,34 @@ fn two_source_buffers_as_youtube_play_frame_exact() {
     assert!(shown >= 90, "{shown} shown");
     let (same, all) = exact_frames(&dump);
     assert_eq!(same, all, "every picture shown equal to FFmpeg's");
+
+    let (events, shown, took, dump, _buffered) = play_full(
+        &[("frag-v-vp9.webm", "video/webm; codecs=\"vp9\""), ("frag-a-opus.webm", "audio/webm; codecs=\"opus\"")],
+        None,
+    );
+    assert!(events.iter().any(|e| e == "MetadataUpdated"), "{events:?}");
+    assert!((3.5..6.0).contains(&took.as_secs_f64()), "{took:?}");
+    assert!(shown >= 90, "{shown} shown");
+    // WebM keeps its timestamps, so no shift as with the fragmented MP4.
+    let (same, all) = exact_frames_as(&dump, "frag-v-vp9.framemd5", 640, 360, 0);
+    assert_eq!(same, all, "every picture shown equal to FFmpeg's");
 }
 
+/// One muxed SourceBuffer plays and seeks, and Opus alone in a SourceBuffer - no pictures at all - has the sound clock drive
+/// the stream to its end.
 #[test]
-fn one_muxed_source_buffer_plays_and_seeks() {
+fn one_muxed_source_buffer_plays_and_seeks_and_opus_alone_runs_to_its_end() {
     let (events, shown, _took, dump) = play(&[("frag-av.mp4", "video/mp4; codecs=\"avc1.64001e, mp4a.40.2\"")], Some(3.0));
     assert!(events.iter().any(|e| e == "SeekDone"), "{events:?}");
     assert!(shown >= 40, "{shown} shown");
     let (same, all) = exact_frames(&dump);
     assert_eq!(same, all);
+
+    let (_events, _shown, took, dump, buffered) = play_full(&[("frag-a-opus.webm", "audio/webm; codecs=\"opus\"")], None);
+    assert!(buffered[0].iter().any(|r| r.start <= 0.1 && r.end >= 3.9), "buffered {buffered:?}");
+    assert!((3.5..6.0).contains(&took.as_secs_f64()), "{took:?}");
+    let _ = std::fs::remove_file(&dump);
+    let _ = std::fs::remove_file(dump.with_extension("pts"));
 }
 
 #[test]
@@ -310,33 +332,7 @@ fn a_type_this_cannot_play_is_refused_and_garbage_is_a_decode_error() {
     assert!(player.mse_append(id, segs[1].clone(), 0.0).is_err());
 }
 
-/// YouTube's WebM: VP9 pictures in one SourceBuffer, Opus sound (itags 249-251) in another, an initialization segment and then
-/// one Cluster at a time. Every picture shown must equal FFmpeg's for frag-v-vp9.webm.
-#[test]
-fn vp9_and_opus_webm_as_youtube_play_frame_exact() {
-    let (events, shown, took, dump, _buffered) = play_full(
-        &[("frag-v-vp9.webm", "video/webm; codecs=\"vp9\""), ("frag-a-opus.webm", "audio/webm; codecs=\"opus\"")],
-        None,
-    );
-    assert!(events.iter().any(|e| e == "MetadataUpdated"), "{events:?}");
-    assert!((3.5..6.0).contains(&took.as_secs_f64()), "{took:?}");
-    assert!(shown >= 90, "{shown} shown");
-    // WebM keeps its timestamps, so no shift as with the fragmented MP4.
-    let (same, all) = exact_frames_as(&dump, "frag-v-vp9.framemd5", 640, 360, 0);
-    assert_eq!(same, all, "every picture shown equal to FFmpeg's");
-}
-
-/// Opus alone in a SourceBuffer: no pictures, the sound clock drives the stream to its end.
-#[test]
-fn opus_only_webm_plays_to_the_end() {
-    let (_events, _shown, took, dump, buffered) = play_full(&[("frag-a-opus.webm", "audio/webm; codecs=\"opus\"")], None);
-    assert!(buffered[0].iter().any(|r| r.start <= 0.1 && r.end >= 3.9), "buffered {buffered:?}");
-    assert!((3.5..6.0).contains(&took.as_secs_f64()), "{took:?}");
-    let _ = std::fs::remove_file(&dump);
-    let _ = std::fs::remove_file(dump.with_extension("pts"));
-}
-
-/// NAV-05: a seek reaches the player as `seek(t)`, which lands some time later, and a `pause()` that arrives while it is in
+/// a seek reaches the player as `seek(t)`, which lands some time later, and a `pause()` that arrives while it is in
 /// flight — the plumbing's, not the page's, which sees no `pause` event and so never calls `play()` to answer it. A pause that
 /// survives its own seek leaves the mixer stream not-playing, which is never mixed: the 1 s ring fills, the producer parks, the
 /// sound stops reporting a position and the clock freezes with the whole clip still buffered. Two buffers, as the page: the seek

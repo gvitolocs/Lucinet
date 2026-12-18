@@ -1,6 +1,6 @@
 # Release checklist
 
-The ordered steps to take Lucinet from a tree to something that is pushed publicly or installed
+The ordered steps to take LucinaNet from a tree to something that is pushed publicly or installed
 on a machine. Every step below is either an existing procedure in this repository (the file that
 documents it is cited) or, for step 2, the LN-C111 nightly gate added by that change, or, for steps 0
 and 3's name check, the CO-C125 visible-names gate added by CO-R273. Nothing here invents a
@@ -24,7 +24,7 @@ literals, plist `<string>` elements, HTML text and `manifest.app` values, and fa
 
 ## 1. Build the desktop binary
 
-Linux, on nezopt as the build user (never root, never `--privileged`):
+Linux, on the build host as the build user (never root, never `--privileged`):
 
 ```sh
 tools/release/build-linux-desktop.sh [OUT_DIR]   # default OUT_DIR=$HOME/scratch/lucinanet/public-release/linux-build
@@ -32,7 +32,7 @@ tools/release/build-linux-desktop.sh [OUT_DIR]   # default OUT_DIR=$HOME/scratch
 
 This runs `cargo build --release --offline --locked -j "$JOBS" -p lucinanet-servo --features
 desktop,media` inside the Debian 12 image and prints the glibc floor. Details and the mount rules are
-in `tools/release/build-linux-desktop.sh` (LN-C068) and `tools/release/Dockerfile.linux-desktop`.
+in `tools/release/build-linux-desktop.sh` and `tools/release/Dockerfile.linux-desktop`.
 The binary the nightly (step 2) and the packager (step 3) consume is the one this produces.
 
 The shipped binary is built **without** the cargo feature `harness` (the test and measurement doors, `docs/harness-doors.md`).
@@ -125,13 +125,13 @@ which an existing test's expectation makes CO's to change rather than this gate'
 Say both in the notes, in these words (`tools/release/README.md`, "Known issues for the next build", holds the evidence):
 
 * **WebGPU buffer mapping panics the page's pipeline at unmap** until the engine pays the free owner at detach (follow-ups C2, C3 of
-  the H2 review: GLUE-06/GLUE-07; Servo `datablock.rs`). WebGPU is off by default in our builds and `navigator.gpu` is not exposed to
+  the H2 review: panic containment; Servo `datablock.rs`). WebGPU is off by default in our builds and `navigator.gpu` is not exposed to
   an ordinary page, so no page reached by normal browsing hits this.
 * **Memory: the JS heap starts at 256 MB on desktop.** The glue defaults the engine's minimum heap to 256 MB on macOS and Linux
   x86_64 (elsewhere, and for a context with a parent runtime, the engine's 64 MB). It is reserved, not committed: the pages become
   resident only as the heap is used. A memory complaint after an install should first check this default;
   `LUCINANET_JS_MIN_HEAP_MB=64` restores the old figure only when the engine binary (`lucinanet-servo`, or the bootstrap
   `lucinanet-bin`) is started directly, not through the launcher or the app bundle: the launchers scrub every `LUCINA*` and
-  `LUCINANET_*` variable out of the environment before starting the engine (LN-C116). For a normally started app the heap minimum is
+  `LUCINANET_*` variable out of the environment before starting the engine. For a normally started app the heap minimum is
   known, not adjustable from the app. A real setting for it is planned (the settings wiring of the Search-study item 1);
   no date is promised.

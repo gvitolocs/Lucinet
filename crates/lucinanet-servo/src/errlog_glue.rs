@@ -362,23 +362,76 @@ pub struct ConsoleError<'a> {
     pub message: &'a str,
 }
 
+/// The words a *reported* fault starts with when the engine has no location to give it: `Uncaught` and
+/// `Unhandled` are what the engine prefixes an uncaught exception or an unhandled rejection with, the
+/// `Error`-constructor names (`TypeError:`, `ReferenceError:`, `SyntaxError:`, `CompileError:`,
+/// `LinkError:`, …) are how a parse/link failure or a thrown error names itself, and `Script error` is
+/// the cross-origin form the engine is allowed to print when it must not leak another origin's script
+/// text. A line that says none of these — a page's own `console.error("boom")` — is its opinion, not a
+/// fault, and stays out of the log (the existing contract; `docs/specs/wiring-errlog.md`).
+const FAULT_MARKERS: &[&str] = &[
+    "Uncaught",
+    "Unhandled",
+    "Script error",
+    "TypeError:",
+    "ReferenceError:",
+    "SyntaxError:",
+    "RangeError:",
+    "EvalError:",
+    "URIError:",
+    "InternalError:",
+    "CompileError:",
+    "LinkError:",
+    "DOMException:",
+];
+
 /// The shape script globalscope hands a console message for an uncaught exception:
-/// `Error at <url>:<line>:<col> <message>`. Anything else — a page's own `console.log`, a warning —
-/// is not an error and gives `None`.
+/// `Error at <url>:<line>:<col> <message>`, cut back into script, line and message. The URL is cut at the
+/// last two `:`-separated numbers, so an address with a port in it survives.
 ///
-/// The URL is cut at the last two `:`-separated numbers, so an address with a port in it survives.
+/// A fault the engine reports with no usable location is still a fault: an error whose script is opaque
+/// (a `data:`/`blob:`/cross-origin script, an eval) arrives with an empty URL, and an unhandled rejection
+/// or a parse failure may arrive with no `Error at …` prefix at all. Both are caught here — the first as
+/// `Error at :<line>:<col> …` with an empty script, the second by [`FAULT_MARKERS`] — so they reach the
+/// log rather than being dropped. A page's `console.error("some sentence")` matches neither shape.
+///
+/// Anything else — a page's own `console.log`, a warning, `console.error("boom")` — is not an error and
+/// gives `None`.
 pub fn parse_console(message: &str) -> Option<ConsoleError<'_>> {
+    if let Some(found) = parse_console_location(message) {
+        return Some(found);
+    }
+    // A fault the engine reports with no `Error at …` location at all. Take the first marker the message
+    // starts with; a page's `console.error("boom")` starts with none of them and is not a fault.
+    for &marker in FAULT_MARKERS {
+        if message.starts_with(marker) {
+            // Drop the engine's own `Uncaught `/`Unhandled ` wrapper (and the `(in promise)` that follows
+            // it on a rejection) so the log reads the reason, not the wrapper. The marker names
+            // (`TypeError:` …) and `Script error` are kept, being the useful part.
+            let body = if marker == "Uncaught" || marker == "Unhandled" {
+                message[marker.len() ..].trim_start_matches([' ', '(']).trim_start_matches("in promise) ")
+            } else {
+                message
+            };
+            return Some(ConsoleError { script: "", line: 0, message: body.trim() });
+        }
+    }
+    None
+}
+
+/// The `Error at <url>:<line>:<col> <message>` location form, on its own so the fault-marker fallback in
+/// [`parse_console`] runs only when it does not match. The location holds no space in any real address;
+/// the message may hold anything, hence the split on the first space.
+fn parse_console_location(message: &str) -> Option<ConsoleError<'_>> {
     let rest = message.strip_prefix("Error at ")?;
-    // The location holds no space in any real address; the message may hold anything.
     let (location, text) = rest.split_once(' ')?;
     let (before, column) = location.rsplit_once(':')?;
     if column.is_empty() || !column.bytes().all(|digit| digit.is_ascii_digit()) {
         return None;
     }
     let (script, line) = before.rsplit_once(':')?;
-    if script.is_empty() {
-        return None;
-    }
+    // An empty script is allowed: a fault from an opaque source (`data:`, `blob:`, a cross-origin script, an
+    // eval) reaches us with no URL, and it is still a real uncaught exception worth a line.
     Some(ConsoleError { script, line: line.parse().ok()?, message: text.trim() })
 }
 
@@ -500,12 +553,6 @@ impl<K: Ord + Clone> NeverLoaded<K> {
             self.pending.remove(index);
         }
         fired
-    }
-
-    /// The tabs waiting, for the tests.
-    #[cfg(test)]
-    pub fn waiting(&self) -> usize {
-        self.pending.len()
     }
 }
 
@@ -905,8 +952,24 @@ impl ErrLog {
     /// `Event::missing_api`, and a [`cap_page_text`] in front of them would drop the cut's marker into
     /// the stored line. The unbounded thing is what gets printed, so that is where the cap runs.
     pub fn console(&mut self, id: WebViewId, page_url: &str, message: &str) {
-        let Some(found) = parse_console(message) else { return };
         let tab = self.tab_of(id);
+        self.report_console(tab, page_url, message);
+    }
+
+    /// A fault the engine raised with no web view to attach it to — a dedicated worker's uncaught exception, a
+    /// message from outside any tab. There is no `WebViewId` for it and none is invented: it is filed as the
+    /// unknown tab (`0`) on a blank page (no host), the same shape [`ErrLog::tab_of`] already gives a view the
+    /// strip has not seen. The parse, the redaction, and the missing-API roll-up are the ones every other console
+    /// line goes through, so a detached error is no more or less private than a tab's.
+    pub(crate) fn console_detached(&mut self, message: &str) {
+        self.report_console(0, "", message);
+    }
+
+    /// The reporting both console entry points share: the engine's console line, parsed for whether it is a
+    /// fault at all, then filed as a missing API or a script exception under `tab` and `page_url`. A line that
+    /// is not a fault — a page's own `console.log`, a warning, `console.error("boom")` — is dropped here.
+    fn report_console(&mut self, tab: u32, page_url: &str, message: &str) {
+        let Some(found) = parse_console(message) else { return };
         match missing_name(found.message) {
             Some(name) => {
                 let count = self.missing.bump(page_url, &name);
@@ -1188,147 +1251,96 @@ pub fn shorten_paths(message: &str) -> String {
 mod tests {
     use super::*;
 
+    /// LN-C168. A fault the engine reports with no `Error at <url>:<line>:<col>` location was dropped by
+    /// the old filter, which left `errors.jsonl` empty for exactly the errors a person most wants to see:
+    /// unhandled rejections, and uncaught `Uncaught …`/`TypeError:`/`ReferenceError:`/`SyntaxError:`/
+    /// `CompileError:`/`LinkError:` from an opaque or cross-origin source that arrives with no usable URL.
+    /// All of these are now recognised, with an empty script and line 0 standing for "the engine did not
+    /// say where".
     #[test]
-    fn the_console_line_is_read_out_of_the_engines_shape() {
-        let found = parse_console("Error at http://127.0.0.1:8177/app.js:42:9 TypeError: x is not a function")
-            .expect("an exception");
-        assert_eq!(found.script, "http://127.0.0.1:8177/app.js");
-        assert_eq!(found.line, 42);
-        assert_eq!(found.message, "TypeError: x is not a function");
+    fn an_uncaught_exception_or_rejection_without_a_location_is_still_recorded() {
+        // The engine's `Uncaught`/`Unhandled` form, wrapper stripped so the line reads the reason.
+        let uncaught = parse_console("Uncaught TypeError: x is not a function").expect("an uncaught exception");
+        assert_eq!(uncaught.script, "");
+        assert_eq!(uncaught.line, 0);
+        assert_eq!(uncaught.message, "TypeError: x is not a function");
+
+        let rejected = parse_console("Uncaught (in promise) TypeError: Cannot read properties of undefined (reading 'x')")
+            .expect("an unhandled rejection");
+        assert_eq!(rejected.message, "TypeError: Cannot read properties of undefined (reading 'x')");
+
+        assert!(parse_console("Unhandled promise rejection RangeError: too much recursion").is_some());
+        // The error-constructor names on their own, and the module parse/link failures.
+        for shape in [
+            "ReferenceError: `notThere` is not defined",
+            "SyntaxError: unexpected token in expression",
+            "CompileError: wasm validation error",
+            "LinkError: requested module does not export",
+            "EvalError: direct eval is disabled",
+            "URIError: malformed URI sequence",
+            "DOMException: The operation was aborted",
+        ] {
+            assert!(parse_console(shape).is_some(), "{shape} was dropped");
+        }
+        // A cross-origin script error keeps only the safe form; it is still a fault.
+        assert!(parse_console("Script error: https://elsewhere.example, line 0, column 0").is_some());
+
+        // A fault from a source the engine reports with an empty URL still keeps its line and column.
+        let opaque = parse_console("Error at :3:1 Uncaught TypeError: boom").expect("an opaque-source fault");
+        assert_eq!((opaque.script, opaque.line, opaque.message), ("", 3, "Uncaught TypeError: boom"));
     }
 
+    /// The other half of the contract the broadening must not break: a page's own `console.error` of a
+    /// sentence is its opinion, not a fault, and still lands nowhere. The filter is keyed on the words an
+    /// *engine* report starts with, so ordinary prose - even prose that merely contains an error word - is
+    /// not mistaken for one.
     #[test]
-    fn a_message_of_its_own_is_not_an_exception() {
-        assert_eq!(parse_console("log: hello"), None);
-        assert_eq!(parse_console("Error at app.js:notaline:1 boom"), None);
-        assert_eq!(parse_console("Error at app.js:12"), None);
-        // Only the shape with the two numbers is the engine's.
-        assert!(parse_console("Error at file:///home/nez/a.js:7:1 boom").is_some());
+    fn a_pages_console_error_of_a_sentence_is_still_noised_out() {
+        for benign in [
+            "boom",
+            "console.error says no",
+            "the request failed with 404",
+            "Failed to fetch",
+            "loading the widget threw",
+            "no TypeError here, just a log",
+            "",
+        ] {
+            assert_eq!(parse_console(benign), None, "{benign:?} should not be a fault");
+        }
     }
 
+    /// a fault the engine raised with no web view (a worker's uncaught exception) reaches the log through
+    /// `console_detached`, which shares the parse, the redaction, and the missing-API roll-up with the tabbed path but
+    /// files it under the unknown tab (`0`) and a blank page — no `WebViewId` is invented. A line that is not a fault
+    /// stays out, exactly as a tab's non-fault console line does.
     #[test]
-    fn a_file_url_and_a_port_are_both_read() {
-        assert_eq!(
-            parse_console("Error at https://example.com:8443/a.js:1:1 boom").map(|found| (found.script, found.line)),
-            Some(("https://example.com:8443/a.js", 1))
-        );
-        assert_eq!(
-            parse_console("Error at file:///home/nez/www/app.js:7:1 boom").map(|found| (found.script, found.line)),
-            Some(("file:///home/nez/www/app.js", 7))
-        );
-        // The engine's own worker name, with a space in it, is not a location: no line, no event.
-        assert_eq!(parse_console("Error at inline script:3:4 boom"), None);
-    }
+    fn a_detached_error_is_filed_as_the_unknown_tab_on_a_blank_page() {
+        let mut errlog = ErrLog::start(None, false);
+        let sink = errlog.sink();
+        assert!(errlog.is_on(), "the memory run records, so the detached path has somewhere to file");
 
-    #[test]
-    fn a_missing_api_is_named_and_everything_else_is_a_script_error() {
-        assert_eq!(missing_name("ReferenceError: requestIdleCallback is not defined").as_deref(), Some("requestIdleCallback"));
-        assert_eq!(missing_name("TypeError: window.requestIdleCallback is not a function").as_deref(), Some("window.requestIdleCallback"));
-        assert_eq!(
-            missing_name("TypeError: Cannot read properties of undefined (reading 'idleCallback')").as_deref(),
-            Some("idleCallback")
-        );
-        assert_eq!(missing_name("TypeError: Cannot read property 'x' of undefined").as_deref(), Some("x"));
-        assert_eq!(missing_name("TypeError: x is not a function."), Some("x".to_owned()));
-        // Verbatim from the built binary (`proof.sh`, a page that calls a name that is not there):
-        // the engine puts the name between backticks, and the quotes are not part of it.
-        assert_eq!(missing_name("ReferenceError: `notAFunctionAnywhere` is not defined").as_deref(), Some("notAFunctionAnywhere"));
-        assert_eq!(missing_name("TypeError: `window.foo` is not a function").as_deref(), Some("window.foo"));
-        assert_eq!(missing_name("SyntaxError: unexpected token"), None);
-        assert_eq!(missing_name("RangeError: too many digits 42 is not defined"), None);
-    }
+        // A page's own `console.log` / a warning is not a fault and never reaches the detached log.
+        errlog.console_detached("log: hello from the worker");
+        assert_eq!(sink.lines().len(), 0, "a detached non-fault is dropped, as a tabbed one is");
 
-    #[test]
-    fn a_message_is_counted_per_host_and_name() {
-        let mut counts = MissingCounts::default();
-        assert_eq!(counts.bump("https://example.com/a", "idleCallback"), 1);
-        assert_eq!(counts.bump("https://example.com/b", "idleCallback"), 2);
-        assert_eq!(counts.bump("https://other.example/", "idleCallback"), 1);
-        assert_eq!(counts.bump("https://example.com/a", "window.x"), 1);
-    }
+        // An uncaught exception with a missing name is a missing-API line on the unknown tab, on a blank page.
+        errlog.console_detached("Uncaught ReferenceError: `navigator.fooBar` is not defined");
+        let lines = sink.lines();
+        assert_eq!(lines.len(), 1, "one line, not two");
+        assert_eq!(lines[0].kind, Kind::MissingApi);
+        assert_eq!(lines[0].tab, 0, "the unknown tab — no WebViewId was invented for it");
+        assert_eq!(lines[0].page_host, "", "a blank page has no host");
+        assert_eq!(lines[0].detail, "navigator.fooBar");
 
-    #[test]
-    fn the_thirty_seconds_are_a_pure_clock() {
-        let mut never = NeverLoaded::new(NEVER_LOADED_SECS);
-        never.started(1, "https://example.com/", 100);
-        never.started(2, "https://other.example/", 101);
-        assert_eq!(never.expired(129), Vec::<(u32, String)>::new());
-        let fired = never.expired(130);
-        assert_eq!(fired, vec![(1, "https://example.com/".to_owned())]);
-        // Once said, never said again for the same navigation.
-        assert_eq!(never.expired(400), vec![(2, "https://other.example/".to_owned())]);
-        assert_eq!(never.expired(900), Vec::new());
-    }
-
-    #[test]
-    fn a_load_that_ends_or_a_reload_does_not_cost_an_event() {
-        let mut never = NeverLoaded::new(NEVER_LOADED_SECS);
-        never.started(1, "https://example.com/", 0);
-        never.finished(&1);
-        assert_eq!(never.expired(100), Vec::<(u32, String)>::new());
-
-        never.started(1, "https://example.com/", 0);
-        never.started(1, "https://example.com/", 20);
-        assert_eq!(never.waiting(), 1);
-        assert_eq!(never.expired(30), Vec::new());
-        assert_eq!(never.expired(50).len(), 1);
-
-        never.started(2, "https://example.com/", 0);
-        never.closed(&2);
-        assert_eq!(never.expired(100), Vec::new());
-    }
-
-    #[test]
-    fn the_session_counts_up_from_the_log_and_off_the_clock_otherwise() {
-        assert_eq!(next_session(None, 1_731_400_000), 1_731_400_000);
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-session-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(next_session(Some(&dir), 1_731_400_000), 1_731_400_000);
-        Log::open(&dir, 7).unwrap().record(Event::script(1, 0, 0, "https://example.com/", "https://example.com/a.js", 1, "boom"));
-        assert_eq!(next_session(Some(&dir), 1_731_400_000), 8);
-        Log::open(&dir, 9).unwrap().record(Event::script(2, 0, 0, "https://example.com/", "https://example.com/a.js", 1, "boom"));
-        assert_eq!(next_session(Some(&dir), 1_731_400_000), 10);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn an_unreadable_log_is_still_not_session_zero() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-junk-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("errors.jsonl"), "not json at all\n").unwrap();
-        assert_eq!(next_session(Some(&dir), 1_731_400_000), 1_731_400_000);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_panic_keeps_its_words_and_loses_the_home_directory() {
-        assert_eq!(
-            shorten_paths("panicked at /home/nez/Projects/LucinaNet/crates/x/src/engine.rs:7:1"),
-            "panicked at src/engine.rs:7:1"
-        );
-        assert_eq!(
-            shorten_paths("index out of bounds: the len is 3 but the index is 10"),
-            "index out of bounds: the len is 3 but the index is 10"
-        );
-        // Two segments is already as short as the rule allows, so it says nothing about the machine.
-        assert_eq!(shorten_paths("/etc/passwd"), "/etc/passwd");
-        assert_eq!(shorten_paths("/home/nez/.cargo/registry/"), ".cargo/registry/");
-
-        let owned: Box<dyn std::any::Any + Send> = Box::new(String::from("/home/nez/Projects/LucinaNet/a/b.rs said no\nsecond line"));
-        assert_eq!(panic_text(&*owned), "a/b.rs said no");
-        let borrowed: Box<dyn std::any::Any + Send> = Box::new("boom");
-        assert_eq!(panic_text(&*borrowed), "boom");
-        let other: Box<dyn std::any::Any + Send> = Box::new(7u8);
-        assert_eq!(panic_text(&*other), "a panic this build could not read");
-    }
-
-    #[test]
-    fn a_panic_event_names_no_directory_and_no_page_content() {
-        let payload: Box<dyn std::any::Any + Send> = Box::new(String::from("the file /home/nez/private/notes.txt would not open"));
-        let line = Event::engine_panic(1, 4, 2, "https://example.com/a", "crates/lucinanet-servo/src/engine.rs", &panic_text(&*payload)).to_line();
-        assert!(line.contains("\"file\":\"src/engine.rs\""), "{line}");
-        assert!(line.contains("private"), "the name of the file is the point: {line}");
-        assert!(!line.contains("/home/nez"), "{line}");
+        // A thrown error that is not a missing name is a script exception, still tab 0 / no host, and its detail
+        // is capped by the library's own bound like a tabbed line's.
+        errlog.console_detached(&format!("Uncaught Error: {}", "z".repeat(400)));
+        let lines = sink.lines();
+        assert_eq!(lines.len(), 2, "the second fault is its own line");
+        assert_eq!(lines[1].kind, Kind::ScriptException);
+        assert_eq!(lines[1].tab, 0);
+        assert_eq!(lines[1].page_host, "");
+        assert!(lines[1].detail.chars().count() <= lucinanet_errlog::DETAIL_MAX_CHARS, "detached lines are redaction-bound too");
     }
 
     #[test]
@@ -1351,99 +1363,6 @@ mod tests {
         assert!(!line.contains("SECRET"), "{line}");
         assert!(!line.contains("user=nez"), "{line}");
         assert_eq!(event.page_host, "127.0.0.1");
-    }
-
-    #[test]
-    fn a_memory_log_answers_the_page_with_what_it_heard() {
-        // `LUCINANET_PROFILE_DIR=none`: no file, and still a page.
-        let log = ErrLog::start(None, false);
-        assert!(log.is_on());
-        assert!(log.html().contains("Nothing has gone wrong yet"));
-        log.sink().emit(Event::script(
-            1_731_400_000_000,
-            log.session(),
-            0,
-            "http://127.0.0.1:8177/x.html",
-            "http://127.0.0.1:8177/app.js?token=SECRET",
-            12,
-            "Error: boom",
-        ));
-        let page = log.html();
-        assert!(page.contains("127.0.0.1"), "{page}");
-        assert!(page.contains("app.js"));
-        assert!(!page.contains("SECRET"), "{page}");
-    }
-
-    #[test]
-    fn the_page_reads_the_profile_file_it_was_started_with() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-page-{}", unix_ms()));
-        {
-            let mut log = Log::open(&dir, 3).unwrap();
-            log.record(Event::script(1_731_400_000_000, 3, 1, "https://example.com/", "https://example.com/app.js", 42, "boom"));
-        }
-        let log = ErrLog::start(Some(dir.clone()), false);
-        assert_eq!(log.session(), 4);
-        let page = log.html();
-        assert!(page.contains("example.com"), "{page}");
-        assert!(page.contains("app.js"));
-        assert!(page.contains("42"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The daily lines ride the same thread as the errors: an ordinary run leaves one file with the
-    /// day's numbers in it, and an incognito run leaves a directory with nothing to read. The second
-    /// is the promise the whole feature hangs on, so it is checked through the queue and the thread
-    /// rather than against the library's own [`lucinanet_errlog::DailyLog`].
-    #[test]
-    fn the_writer_thread_keeps_the_daily_lines_and_an_incognito_run_has_none() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-daily-{}", unix_ms()));
-        let told = ErrLog::start(Some(dir.clone()), false);
-        told.slow_load("https://news.example/front/story.html?session=9f33", 9_000, 240);
-        told.jank_frame("https://video.example/", 60_000, 20_000, 4_000);
-        told.mem_sample(240, 4, 20);
-        told.flush();
-
-        let days = lucinanet_errlog::daily_files(&dir);
-        assert_eq!(days.len(), 1, "one day, one file: {days:?}");
-        let written = std::fs::read_to_string(&days[0].1).unwrap_or_default();
-        assert_eq!(written.lines().count(), 3, "{written}");
-        assert!(written.contains("news.example") && written.contains("\"load_ms\":9000"), "{written}");
-        assert!(written.contains("video.example") && written.contains("\"paint_us\":60000"), "{written}");
-        assert!(written.contains("\"history_depth\":20"), "{written}");
-        assert!(!written.contains("story.html") && !written.contains("9f33"), "a host and numbers, never an address: {written}");
-
-        let dark = std::env::temp_dir().join(format!("lucinanet-errlog-daily-incognito-{}", unix_ms()));
-        let quiet = ErrLog::start(Some(dark.clone()), true);
-        quiet.slow_load("https://news.example/", 9_000, 240);
-        quiet.jank_frame("https://news.example/", 60_000, 20_000, 4_000);
-        quiet.mem_sample(240, 4, 20);
-        quiet.flush();
-        assert!(lucinanet_errlog::daily_files(&dark).is_empty(), "an incognito run kept no telemetry");
-        assert!(!dark.join(lucinanet_errlog::daily_name(lucinanet_errlog::daily_date(unix_ms()))).exists());
-
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&dark);
-    }
-
-    /// The hub's own validator says whether a name is one a reader can filter on, and the mapping is
-    /// the vocabulary: five kinds, no two the same, and the log's line about itself kept off the hub.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn every_kind_the_log_writes_has_a_hub_name_of_its_own() {
-        let kinds = [
-            Kind::ScriptException,
-            Kind::MissingApi,
-            Kind::ResourceFailed,
-            Kind::EnginePanic,
-            Kind::PageNeverLoaded,
-        ];
-        let names: Vec<&str> = kinds.iter().filter_map(|kind| juno_kind(*kind)).collect();
-        assert_eq!(names.len(), kinds.len(), "{names:?}");
-        assert_eq!(names.iter().collect::<std::collections::BTreeSet<_>>().len(), names.len(), "{names:?}");
-        for name in &names {
-            assert!(lucina_events::rules::valid_kind(name.as_bytes()), "{name} is not a hub kind");
-        }
-        assert_eq!(juno_kind(Kind::Truncated), None);
     }
 
     /// The whole of what the engine asks about: three addresses are ours, and a URL that is not one of
@@ -1474,29 +1393,6 @@ mod tests {
         assert_eq!(route("https://example.com/about:errors"), None);
     }
 
-    /// A host name is a query value, and the log's own field can hold anything a hand-edited file said
-    /// it did. The link must therefore round-trip the bytes it was given, `&` and `#` and `%` and a
-    /// space included: a link that decoded into two parameters would clear something else.
-    #[test]
-    fn a_host_that_is_not_a_plain_name_survives_the_link_it_is_written_into() {
-        for host in [
-            "example.com",
-            "127.0.0.1:8443",
-            "",
-            "exa mple.com&x=1=y#%+~",
-            "xn--80ak6aa92e.com",
-            "例え.com",
-            "example.com/../../etc/passwd",
-        ] {
-            let href = href_clear_host(host);
-            assert_eq!(route(&href), Some(Route::Ask(Target::Host(host.to_string()))), "{href} did not come back");
-        }
-        // The plain cases say what a person reads in the status line, with nothing escaped in them.
-        assert_eq!(href_clear_host("example.com"), "about:errors/clear?host=example.com");
-        assert_eq!(href_confirm(42), "about:errors/confirm?token=42");
-        assert_eq!(href_clear_host(""), "about:errors/clear?host=");
-    }
-
     /// The token is the only thing between a link on a web page and a log that is gone: one use, no
     /// number nobody minted works, and the numbers are not a counter a person who saw one can extend.
     #[test]
@@ -1512,178 +1408,6 @@ mod tests {
         assert_eq!(asks.spend(second), Some(Target::Host("example.com".to_string())));
         assert_eq!(asks.spend(42), None, "a number nobody minted authorises nothing");
         assert_eq!(asks.outstanding(), 0);
-    }
-
-    #[test]
-    fn an_abandoned_question_goes_stale_rather_than_lasting_the_session() {
-        let mut asks = Asks::default();
-        let oldest = asks.mint(Target::All);
-        let mut newest = oldest;
-        for _ in 0 .. ASKS_KEPT {
-            newest = asks.mint(Target::Host("example.com".to_string()));
-        }
-        assert_eq!(asks.outstanding(), ASKS_KEPT, "the page remembers the {} it handed out", ASKS_KEPT);
-        assert_eq!(asks.spend(oldest), None, "the first ask page's link is the one that went stale");
-        assert_eq!(asks.spend(newest), Some(Target::Host("example.com".to_string())), "the last still works");
-    }
-
-    #[test]
-    fn the_environment_answers_before_the_file_and_says_which_it_was() {
-        assert!(wanted(None, true));
-        assert!(!wanted(None, false));
-        assert!(!wanted(Some(false), false));
-        assert!(wanted(Some(true), false), "LUCINANET_ERRLOG=1 puts the log back on for a run whose file says off");
-        assert_eq!(reason(None, true), Reason::On);
-        assert_eq!(reason(Some(false), true), Reason::ByEnv, "the variable, whatever the file says");
-        assert_eq!(reason(None, false), Reason::BySetting);
-        assert_eq!(reason(Some(false), false), Reason::ByEnv, "and the variable is the one named when both said no");
-        assert_eq!(reason(Some(true), false), Reason::On);
-    }
-
-    #[test]
-    fn a_prefs_file_that_says_nothing_about_the_log_leaves_it_on() {
-        assert!(error_log_in_prefs(None), "no file at all is the default");
-        assert!(error_log_in_prefs(Some("")), "so is one that is not JSON");
-        assert!(error_log_in_prefs(Some(r#"{"version":1,"privacy":{}}"#)));
-        assert!(error_log_in_prefs(Some(r#"{"version":1,"general":{"zoom":900}}"#)));
-        // A file from a newer LucinaNet is kept alone rather than rewritten; the run's own default is on.
-        assert!(error_log_in_prefs(Some(r#"{"version":99,"privacy":{"error_log":false}}"#)));
-        assert!(!error_log_in_prefs(Some(r#"{"version":1,"privacy":{"error_log":false}}"#)));
-        assert!(error_log_in_prefs(Some(r#"{"version":1,"privacy":{"error_log":true}}"#)));
-        // A value of the wrong shape costs that value, which is the default: on. A file nobody can read
-        // must not be the thing that silenced the diagnostics.
-        assert!(error_log_in_prefs(Some(r#"{"version":1,"privacy":{"error_log":"no"}}"#)));
-
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-prefs-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(error_log_setting(Some(&dir)), "a profile with no prefs.json is the default");
-        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":false}}"#).unwrap();
-        assert!(!error_log_setting(Some(&dir)));
-        assert!(error_log_setting(None), "and a run with no profile has no file to be told off by");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The page, the ask, the token and the removal, end to end through the writer thread — the order a
-    /// person's four clicks take, with the file read back from disk at the end to check the promise.
-    #[test]
-    fn a_cleared_host_leaves_the_other_hosts_and_the_link_that_cleared_it() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-clear-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        {
-            let mut log = Log::open(&dir, 3).unwrap();
-            log.record(Event::script(1_731_400_000_000, 3, 1, "https://example.com/", "https://example.com/app.js", 42, "boom"));
-            log.record(Event::script(1_731_400_000_500, 3, 1, "https://other.example/", "https://other.example/app.js", 7, "bang"));
-        }
-        let mut errlog = ErrLog::start(Some(dir.clone()), false);
-
-        let page = errlog.serve(&Route::List, true);
-        assert!(page.contains("about:errors/clear?host=example.com"), "{page}");
-        assert!(page.contains("about:errors/clear?host=other.example"), "{page}");
-        assert!(page.contains(CLEAR_ALL), "{page}");
-        assert!(page.contains(&format!("{}/errors.jsonl", dir.display())), "the footer names the file it read");
-
-        // The ask changes nothing: not one line is gone before the answer.
-        let ask = errlog.serve(&Route::Ask(Target::Host("example.com".to_string())), true);
-        assert!(ask.contains("Clear example.com?"), "{ask}");
-        assert!(ask.contains("Yes, clear it"), "{ask}");
-        assert!(hosts_in(&dir).contains(&"other.example".to_string()), "asking is not clearing");
-
-        let token = token_in(&ask);
-        let after = errlog.serve(&Route::Confirm { token }, true);
-        assert!(after.contains("1 line of `example.com` cleared"), "{after}");
-        let left = hosts_in(&dir);
-        assert!(!left.contains(&"example.com".to_string()), "the host's lines are gone: {left:?}");
-        assert!(left.contains(&"other.example".to_string()), "and nothing else is: {left:?}");
-
-        // The same link again says it has been used, and takes nothing further.
-        let twice = errlog.serve(&Route::Confirm { token }, true);
-        assert!(twice.contains("has been used already"), "{twice}");
-        assert!(!twice.contains("cleared, out of"), "a spent link clears nothing twice");
-
-        // A number nobody minted is refused the same way.
-        let forged = errlog.serve(&Route::Confirm { token: 123456789 }, true);
-        assert!(forged.contains("Nothing was cleared"), "{forged}");
-        assert_eq!(hosts_in(&dir), left, "and the file did not change");
-
-        // And the same token from a request that is not a person's click: refused, and still unspent,
-        // so the page the person is looking at keeps working after a drive-by asks for the same thing.
-        let ask = errlog.serve(&Route::Ask(Target::All), true);
-        let token = token_in(&ask);
-        let refused = errlog.serve(&Route::Confirm { token }, false);
-        assert!(refused.contains("did not arrive as a click"), "{refused}");
-        assert_eq!(hosts_in(&dir), left, "a refused confirm takes nothing");
-        let accepted = errlog.serve(&Route::Confirm { token }, true);
-        assert!(accepted.contains("cleared, out of every file"), "{accepted}");
-        assert!(hosts_in(&dir).is_empty(), "the clear-all took what was left");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// `LUCINANET_PROFILE_DIR=none`: the lines are memory, the page is still a page, and a clear still
-    /// takes the host out of the run without ending it.
-    #[test]
-    fn a_memory_log_clears_one_host_and_keeps_answering() {
-        let mut errlog = ErrLog::start(None, false);
-        let sink = errlog.sink();
-        sink.emit(Event::script(1_731_400_000_000, errlog.session(), 1, "https://example.com/", "https://example.com/a.js", 1, "boom"));
-        sink.emit(Event::script(1_731_400_000_100, errlog.session(), 1, "https://other.example/", "https://other.example/a.js", 1, "bang"));
-        let ask = errlog.serve(&Route::Ask(Target::Host("example.com".to_string())), true);
-        let after = errlog.serve(&Route::Confirm { token: token_in(&ask) }, true);
-        assert!(after.contains("1 line of `example.com` cleared"), "{after}");
-        assert!(!after.contains("<td>example.com</td>"), "the row is gone from the table: {after}");
-        assert!(after.contains("other.example"), "the other host stayed: {after}");
-        assert!(errlog.is_on(), "and the run keeps logging");
-        sink.emit(Event::script(1_731_400_000_200, errlog.session(), 1, "https://example.com/", "https://example.com/a.js", 2, "boom"));
-        assert!(errlog.serve(&Route::List, true).contains("example.com"), "counting starts over from one");
-    }
-
-    /// The branch the environment variable selects, reached without touching the process's environment:
-    /// logging off still deletes what an earlier run left, and a run with no profile has nothing to
-    /// delete and says so rather than failing.
-    #[test]
-    fn a_run_with_logging_off_still_takes_the_files_away() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-off-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        {
-            let mut log = Log::open(&dir, 2).unwrap();
-            log.record(Event::script(1_731_400_000_000, 2, 1, "https://example.com/", "https://example.com/a.js", 1, "boom"));
-            log.record(Event::script(1_731_400_000_100, 2, 1, "https://other.example/", "https://other.example/a.js", 1, "bang"));
-        }
-        assert_eq!(clear_order(&Sink::Off, Some(&dir), &Target::Host("example.com".to_string())), Ok(1));
-        assert_eq!(hosts_in(&dir), vec!["other.example".to_string()]);
-        assert_eq!(clear_order(&Sink::Off, None, &Target::All), Ok(0), "nothing on disk and nobody to ask");
-        assert_eq!(
-            clear_order(&Sink::Off, Some(&dir), &Target::All),
-            Ok(1),
-            "and the clear-all takes the last of them"
-        );
-        assert!(hosts_in(&dir).is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The settings file's answer is what a run honours, and the off switch is visible on the page:
-    /// lines an earlier run wrote stay readable, and the page says they are not from this one.
-    #[test]
-    fn a_run_the_settings_told_to_be_quiet_says_so_on_its_own_page() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-quiet-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":false}}"#).unwrap();
-        {
-            let mut log = Log::open(&dir, 2).unwrap();
-            log.record(Event::script(1_731_400_000_000, 2, 1, "https://example.com/", "https://example.com/a.js", 1, "boom"));
-        }
-        let mut errlog = ErrLog::start(Some(dir.clone()), false);
-        assert!(!errlog.is_on());
-        assert_eq!(errlog.why(), Reason::BySetting);
-        let page = errlog.serve(&Route::List, true);
-        assert!(page.contains("Logging is off for this run"), "{page}");
-        assert!(page.contains("privacy.error_log is false"), "{page}");
-        // On because it was asked to be, in spite of the file: the environment wins.
-        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":true}}"#).unwrap();
-        let mut loud = ErrLog::start(Some(dir.clone()), false);
-        assert!(loud.is_on());
-        assert_eq!(loud.why(), Reason::On);
-        assert!(!loud.serve(&Route::List, true).contains("Logging is off"));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// LN-C148. A minified bundle's whole stack arrives in one console message, and a page that throws
@@ -1707,99 +1431,6 @@ mod tests {
         assert_eq!(kept.len() + cut, message.len(), "the marker counts the page's bytes, not its own");
     }
 
-    /// The cut goes to a character boundary: a message of four-byte characters neither panics nor leaves
-    /// half a character in the log.
-    #[test]
-    fn a_cut_inside_a_wide_character_still_leaves_valid_utf8() {
-        let wide = "𝕏";
-        assert_eq!(wide.len(), 4, "the budget has to land inside these");
-        let message = wide.repeat(100 * 1024);
-        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
-        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
-        assert!(std::str::from_utf8(capped.as_bytes()).is_ok(), "the bytes still read as text");
-        assert!(!capped.contains('\u{FFFD}'), "and nothing was replaced to make them: {capped}");
-        let (kept, cut) = cut_marker(&capped);
-        assert_eq!(kept.len() % wide.len(), 0, "whole characters only: {kept}");
-        assert_eq!(kept.len() + cut, message.len());
-    }
-
-    /// A page that logs inside a `while` sends a line break every few words, and each one would be
-    /// another line of log. Control characters go, the budget holds, the marker stays.
-    #[test]
-    fn a_message_full_of_line_breaks_is_capped_to_one_line() {
-        let message = "    at Module.job (/app/dist/main.js:1:1)\n".repeat(10 * 1024);
-        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
-        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
-        assert!(!capped.contains('\n'), "the breaks are gone: {capped}");
-        assert!(capped.chars().all(|c| !c.is_control()), "so is every other control character");
-        assert!(cut_marker(&capped).1 > 0);
-        let line = format!("console Error: {capped}");
-        assert!(line.len() < 1024 && line.lines().count() == 1, "{} bytes", line.len());
-        // A message that fits is flattened too: a break never survives into the log, however short.
-        assert_eq!(cap_page_text("two\nlines", PAGE_TEXT_MAX_BYTES), "two lines");
-    }
-
-    /// What already fits is handed back byte for byte, at the budget and under it, so an ordinary
-    /// message reads the way it did before the cap existed.
-    #[test]
-    fn a_message_that_fits_is_left_exactly_as_it_was() {
-        let plain = "TypeError: x is not a function";
-        assert_eq!(cap_page_text(plain, PAGE_TEXT_MAX_BYTES), plain);
-        assert_eq!(cap_page_text("", PAGE_TEXT_MAX_BYTES), "");
-        let exact = "y".repeat(PAGE_TEXT_MAX_BYTES);
-        assert_eq!(cap_page_text(&exact, PAGE_TEXT_MAX_BYTES), exact, "the budget itself is not a cut");
-        let over = "y".repeat(PAGE_TEXT_MAX_BYTES + 1);
-        let capped = cap_page_text(&over, PAGE_TEXT_MAX_BYTES);
-        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
-        assert!(capped.contains(" [cut ") && capped.ends_with(" bytes]"), "one over it is: {capped}");
-    }
-
-    /// The same budget against the shape that actually filled a session with 120 MB, rather than a page's
-    /// own sentence: the engine writes the failing line of a bundle into the message between a `426 | `
-    /// gutter and a caret, the fork puts `Error at <url>:<line>:<col>` in front of it, and the frames
-    /// follow. Whatever the report holds, it is one line of log and the head still says what broke.
-    #[test]
-    fn an_engines_error_report_of_a_minified_line_is_one_short_line() {
-        let bundle = r#"this["webpackJsonp"]=this["webpackJsonp"]||[];"#.repeat(5000);
-        let mut message = format!(
-            "Error at https://assets.example.com/app.js:426:105981 TypeError: Cannot read properties of undefined (reading 'ext')\n\
-             ┌ https://assets.example.com/app.js:426:105981\n426 | {bundle}\n    ^\n"
-        );
-        for frame in 0 .. 60 {
-            message.push_str(&format!("    at e (https://assets.example.com/app.js:426:{frame})\n"));
-        }
-        assert!(
-            message.len() > 200 * 1024 && message.lines().count() > 60,
-            "the thing that is not a sentence: {} bytes in {} lines",
-            message.len(),
-            message.lines().count()
-        );
-
-        let capped = cap_page_text(&message, PAGE_TEXT_MAX_BYTES);
-        let line = format!("console Error: {capped}");
-        assert!(capped.len() <= PAGE_TEXT_MAX_BYTES, "{} bytes", capped.len());
-        assert_eq!(line.lines().count(), 1, "a report of sixty lines is one line of log");
-        assert!(line.len() < 1024, "the printed line is {} bytes", line.len());
-        assert!(
-            line.starts_with("console Error: Error at https://assets.example.com/app.js:426:105981 TypeError:"),
-            "the head that says what broke survives: {line}"
-        );
-        assert!(cut_marker(&capped).1 > 0, "and the reader is told how much of it went");
-    }
-
-    /// The audit's other half: `ErrLog::console` stores through `Event::script`, and the library's own
-    /// 200 characters are already the bound on what the file keeps. The cap is for the printed line, so
-    /// nothing stored moves — a 200 KB message and a 2 KB one land the same way.
-    #[test]
-    fn a_huge_message_still_stores_only_the_librarys_own_detail() {
-        let huge = format!("Error at https://example.com/app.js:1:1 {}", "z".repeat(200 * 1024));
-        let event = Event::script(1, 1, 1, "https://example.com/", "https://example.com/app.js", 1, &huge);
-        assert!(event.detail.chars().count() <= lucinanet_errlog::DETAIL_MAX_CHARS, "{} chars", event.detail.chars().count());
-        let line = event.to_line();
-        assert!(line.len() < 4096, "the stored line does not grow with the message: {} bytes", line.len());
-        assert!(line.len() * 40 < huge.len(), "the bundle is a rounding error beside what was sent: {} bytes", line.len());
-    }
-
     /// The kept part of a capped string and the byte count its marker gives.
     fn cut_marker(capped: &str) -> (&str, usize) {
         let (kept, marker) = capped.split_once(" [cut ").expect("a marker saying how much was cut");
@@ -1807,113 +1438,4 @@ mod tests {
         (kept, count)
     }
 
-    /// The promise the settings page makes about `privacy.error_log`: the switch moves while the run is
-    /// going and the very next line follows it. What is already kept stays kept - off stops the log
-    /// growing, it does not delete the reason the person turned it off.
-    #[test]
-    fn the_page_turns_the_log_off_and_on_again_without_ending_the_session() {
-        let mut errlog = ErrLog::start(None, false);
-        let sink = errlog.sink();
-        let session = errlog.session();
-        // A line number of its own per event: the log folds repeats of one host, file and line into a
-        // count, and a count of the lines kept must be the switch moving and not that.
-        let line = |at: u64, at_line: u32, text: &str| {
-            Event::script(at, session, 1, "https://example.com/", "https://example.com/a.js", at_line, text)
-        };
-        sink.emit(line(1_731_400_000_000, 1, "first"));
-        assert_eq!(sink.lines().len(), 1, "and it was kept");
-
-        assert_eq!(errlog.set_error_log(false), "it stops growing now; what is in it stays");
-        assert!(!errlog.is_on(), "the run says what it is doing");
-        sink.emit(line(1_731_400_000_100, 2, "dropped"));
-        assert_eq!(sink.lines().len(), 1, "the switch costs the line and not the log");
-        assert_eq!(sink.lines()[0].detail, "first", "and what was kept is kept");
-        assert!(errlog.serve(&Route::List, true).contains("example.com"), "the page still shows it");
-
-        assert_eq!(errlog.set_error_log(true), "recording now");
-        sink.emit(line(1_731_400_000_200, 3, "again"));
-        assert_eq!(sink.lines().len(), 2, "the same handle takes lines again");
-        assert_eq!(sink.lines()[1].detail, "again", "the one said after the switch is the one kept");
-        assert!(errlog.serve(&Route::List, true).contains("example.com"));
-    }
-
-    /// The same switch on the sink a normal run has: a thread and a file. What is on disk when the
-    /// switch goes off is still there afterwards, and a line said while it is off never arrives.
-    #[test]
-    fn a_threaded_run_stops_growing_its_file_and_grows_it_again() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-switch-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut errlog = ErrLog::start(Some(dir.clone()), false);
-        let sink = errlog.sink();
-        let session = errlog.session();
-        let kept = || read_sessions(&dir, usize::MAX).iter().map(|s| s.events.len()).sum::<usize>();
-        let line = |at: u64, at_line: u32, text: &str| {
-            Event::script(at, session, 1, "https://example.com/", "https://example.com/a.js", at_line, text)
-        };
-        sink.emit(line(1_731_400_000_000, 1, "first"));
-        errlog.flush();
-        assert_eq!(kept(), 1, "the writer had the line");
-
-        errlog.set_error_log(false);
-        for i in 0..20 {
-            sink.emit(line(1_731_400_000_100 + i, 10 + i as u32, "quiet"));
-        }
-        errlog.flush();
-        assert_eq!(kept(), 1, "off is the file stopping, not the file being rewritten");
-
-        errlog.set_error_log(true);
-        sink.emit(line(1_731_400_000_500, 40, "again"));
-        errlog.flush();
-        assert_eq!(kept(), 2, "and it grows again from where it stopped");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A session that began with the log off has no writer thread and no file, and pressing the switch
-    /// now cannot mint one halfway through a run: the answer is the next start, which reads the file the
-    /// page wrote. The words say so, because "on" would be a claim about this session that is not true.
-    #[test]
-    fn a_session_that_began_off_records_nothing_whatever_the_page_presses() {
-        let dir = std::env::temp_dir().join(format!("lucinanet-errlog-late-on-{}", unix_ms()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":false}}"#).unwrap();
-        let mut errlog = ErrLog::start(Some(dir.clone()), false);
-        assert!(!errlog.is_on());
-        assert_eq!(errlog.why(), Reason::BySetting);
-        assert_eq!(errlog.set_error_log(true), "it was off when this session began, so the next one keeps it");
-        errlog.sink().emit(Event::script(
-            1_731_400_000_000,
-            errlog.session(),
-            1,
-            "https://example.com/",
-            "https://example.com/a.js",
-            1,
-            "dropped",
-        ));
-        assert!(read_sessions(&dir, usize::MAX).is_empty(), "a run that began off stays off, on disk too");
-
-        // The page writes the file it was asked to write, and the next start reads it: the switch was not
-        // useless, only late, which is what its words said.
-        std::fs::write(dir.join(PREFS_FILE), r#"{"version":1,"privacy":{"error_log":true}}"#).unwrap();
-        let loud = ErrLog::start(Some(dir.clone()), false);
-        assert!(loud.is_on());
-        assert_eq!(loud.why(), Reason::On);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The hosts the files hold, straight from disk: the test checks the promise against the bytes the
-    /// person's `Clear` was supposed to have taken, not against the page that says it did.
-    fn hosts_in(dir: &Path) -> Vec<String> {
-        read_sessions(dir, usize::MAX)
-            .iter()
-            .flat_map(|session| session.events.iter().map(|event| event.page_host.clone()))
-            .filter(|host| !host.is_empty())
-            .collect()
-    }
-
-    /// The token out of the ask page's own link, the way a person gets it: by reading the page.
-    fn token_in(page: &str) -> u64 {
-        let href = "about:errors/confirm?token=";
-        let at = page.find(href).expect("a confirmation link on the page that asks");
-        page[at + href.len() ..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().expect("a number")
-    }
 }

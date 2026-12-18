@@ -1,6 +1,6 @@
 //! The raw network probes of the `harness` build: `lucinanet --netprobe <host>`, `--dnsprobe`, `--dnsparallel`, `--asyncprobe`,
 //! `--udpdns`, `--udpconnect`, `--libcdns` and `--pollgap`. Diagnostics for measuring name lookups and connects on a device,
-//! with no browser in sight; none is in the shipped binary (LN-C116, docs/harness-doors.md).
+//! with no browser in sight; none is in the shipped binary (docs/harness-doors.md).
 
 /// One probe: it reads its own arguments from the command line (`args[1]` is the flag).
 type Probe = fn(&[String]);

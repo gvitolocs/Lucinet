@@ -31,16 +31,16 @@ codegen-units = 16
 strip = true
 
 [patch.crates-io]
-webrender = { git = "file:///home/nez/Projects/Lucina/LucinaNet-webrender", rev = "29c07a6da20eac5e993f87f5994a8c6d62028313" }
+webrender = { git = "file:///home/user/Projects/Lucina/LucinaNet-webrender", rev = "29c07a6da20eac5e993f87f5994a8c6d62028313" }
 swgl = { path = "swgl" }
 # WebRender's glyph rasterizer on skrifa outlines and zeno coverage instead of FreeType.
-wr_glyph_rasterizer = { git = "file:///home/nez/Projects/Lucina/LucinaNet-wr-glyph-rasterizer", rev = "d2cc636fe889400da6864498c66ab2f5f3ef9eb6" }
+wr_glyph_rasterizer = { git = "file:///home/user/Projects/Lucina/LucinaNet-wr-glyph-rasterizer", rev = "d2cc636fe889400da6864498c66ab2f5f3ef9eb6" }
 # The Rust JavaScript engine (LucinaNet-js docs/brimstone-backend.md) on our Brimstone fork, pinned for the full-Rust tree.
 # Pinned by rev in the local fork repos: glue 9eeee2103b (the LucinaJS main merge of its pin commit 12c4e30; 39 commits over
 # the previous glue pin 8d73eb3d8e, which stays an ancestor, so nothing it carried is dropped) and the engine it pins,
-# Brimstone fork main 981659ce, 49 commits over e95b06e1b0. What the new half carries for a page: VM-01, a dynamic reference
+# Brimstone fork main 981659ce, 49 commits over e95b06e1b0. What the new half carries for a page: dynamic-ref-operands, a dynamic reference
 # handler read its bytecode operands after the allocating scope lookup, so a collection in between left them stale - they are
-# read first now; structured clone of an ordinary object of any prototype; and the CLONE-01 depth cap, values nested deeper
+# read first now; structured clone of an ordinary object of any prototype; and the clone-depth-cap depth cap, values nested deeper
 # than MAX_CLONE_DEPTH (128, the fallback when the context has no native stack quota, else the quota itself) are refused as
 # "nested too deeply", a DataCloneError, instead of walking off the stack.
 # The rest of this block is the history of the pin this one replaces, glue 8d73eb3d8e on engine e95b06e1b0 - all of it still
@@ -73,7 +73,7 @@ wr_glyph_rasterizer = { git = "file:///home/nez/Projects/Lucina/LucinaNet-wr-gly
 # 40c0ff93cec46c2b962dac7273f75fa6b2f0e7e3 (LucinaNet merge 46d287a319, which removed the interim compat.js shim at the same
 # time). It is an object, not undefined: `typeof document.all` reads "undefined", it is falsy and `document.all == null` is
 # true, but `document.all === undefined` is FALSE and `document.all.length` and `document.all(0)` work
-# (flaw fl-ed0dce73, docs/compat-shims.md). The weak-slot repair that keeps its shapes alive now lives in weak_rules.rs, so
+# (flaw a tracked flaw, docs/compat-shims.md). The weak-slot repair that keeps its shapes alive now lives in weak_rules.rs, so
 # this pin's GC story is regression-only: the document.all pages and the two sites re-run through the verifier and the stress
 # window must stay 20 of 20 rc 0, abort-free - which is exactly what the pin before this one bought the tree.
 # WHAT THE GLUE ALSO CARRIES, from its own history and unchanged here: the call/construct trap of a proxy handler gets a
@@ -94,14 +94,14 @@ wr_glyph_rasterizer = { git = "file:///home/nez/Projects/Lucina/LucinaNet-wr-gly
 # baseline has no DateTimeFormat and no narrow entries to move, so a confirmation run on the merge is the honest check.
 # pokoin.com/marketplace does not mount without the Intl half of this: its bundle runs `new Intl.Collator` at module load and
 # calls `localeCompare` in its sort; Pokoin's prices are the currency half.
-# glue d4b6752 (LN-C120): the function cache directory comes from mozjs_sys::engine::cx::set_function_cache_config only; the environment names are behind the glue feature env-config, which no LucinaNet build enables. Before it, glue main 020a3527a6: the edge wrap, the failure values, the GC hook token (engine f899c97e9a) and the JobQueue layout fix (the engine and the glue agree on a 48-byte queue)
-# glue b891b11 (CO-C020): the Date time-zone fix (VM-05). Two pins and three lock source lines, nothing else moves; the rev is not in this host's cargo cache, so it resolved nowhere here and `cargo metadata --offline --locked` still has to be seen on the build host.
-# glue d23e051 (LN-R033): repins brimstone to c3331ec0f0, the 200-char minified-JS error truncation. The lock moves seven source lines and nothing else: mozjs and mozjs_sys to this glue rev, the four brimstone crates to c3331ec0f0. Neither rev is in this host's cargo cache and the fork checkout is not on this host, so the lock refresh and `cargo metadata --offline --locked` are for the build host after the merge.
-# glue f9e5f2b (LN-C155): the engine's own console is off (skip_builtin_console), so the full console Servo adds through its resolve hook is the one pages see (`console.assert`, `table`, `group`, `time`: Speedometer, WEBAPI-01); brimstone 0d2c9e604e. The lock moves the mozjs and mozjs_sys source lines and the four brimstone crates.
-# glue 138b8c5 (CO-R240, CO-C148): structured clone records a transfer per transferable, whatever its kind, so a transferred MessagePort reaches writeTransfer (mozjs-sys/src/engine/clone.rs, the fix for `Cannot set properties of undefined (setting onmessage)` on accounts.google.com); the range is five commits, the fix plus its tests (mozjs/tests/co_c086_port_transfer.rs); brimstone stays 0d2c9e604e, so the lock moves the mozjs and mozjs_sys source lines only.
-# glue aaf39a8 (CO-R248, CO-C149): out of JS heap memory poisons the context instead of unwinding the engine thread (the exhausted heap is logged once, GetNonCCWObjectGlobal answers on a poisoned context, a microtask checkpoint ends cleanly), with its tests; the range is eleven commits over 138b8c5 and repins brimstone to 2bb0a575890fb025f02d847c22cd5682f9a3efbc, so the lock moves the mozjs, mozjs_sys and engine shim source lines and the brimstone crates.
-mozjs = { git = "file:///home/nez/Projects/Lucina/LucinaNet-js", rev = "d2749c6991d1a0b5d7e5a7013931f25ec75e1095" }
-mozjs_sys = { git = "file:///home/nez/Projects/Lucina/LucinaNet-js", rev = "d2749c6991d1a0b5d7e5a7013931f25ec75e1095" }
+# glue d4b6752: the function cache directory comes from mozjs_sys::engine::cx::set_function_cache_config only; the environment names are behind the glue feature env-config, which no LucinaNet build enables. Before it, glue main 020a3527a6: the edge wrap, the failure values, the GC hook token (engine f899c97e9a) and the JobQueue layout fix (the engine and the glue agree on a 48-byte queue)
+# glue b891b11: the Date time-zone fix. Two pins and three lock source lines, nothing else moves; the rev is not in this host's cargo cache, so it resolved nowhere here and `cargo metadata --offline --locked` still has to be seen on the build host.
+# glue d23e051: repins brimstone to c3331ec0f0, the 200-char minified-JS error truncation. The lock moves seven source lines and nothing else: mozjs and mozjs_sys to this glue rev, the four brimstone crates to c3331ec0f0. Neither rev is in this host's cargo cache and the fork checkout is not on this host, so the lock refresh and `cargo metadata --offline --locked` are for the build host after the merge.
+# glue f9e5f2b: the engine's own console is off (skip_builtin_console), so the full console Servo adds through its resolve hook is the one pages see (`console.assert`, `table`, `group`, `time`: Speedometer, WEBAPI-01); brimstone 0d2c9e604e. The lock moves the mozjs and mozjs_sys source lines and the four brimstone crates.
+# glue 138b8c5: structured clone records a transfer per transferable, whatever its kind, so a transferred MessagePort reaches writeTransfer (mozjs-sys/src/engine/clone.rs, the fix for `Cannot set properties of undefined (setting onmessage)` on accounts.google.com); the range is five commits, the fix plus its tests (mozjs/tests/co_c086_port_transfer.rs); brimstone stays 0d2c9e604e, so the lock moves the mozjs and mozjs_sys source lines only.
+# glue aaf39a8: out of JS heap memory poisons the context instead of unwinding the engine thread (the exhausted heap is logged once, GetNonCCWObjectGlobal answers on a poisoned context, a microtask checkpoint ends cleanly), with its tests; the range is eleven commits over 138b8c5 and repins brimstone to 2bb0a575890fb025f02d847c22cd5682f9a3efbc, so the lock moves the mozjs, mozjs_sys and engine shim source lines and the brimstone crates.
+mozjs = { git = "file:///home/user/Projects/Lucina/LucinaNet-js", rev = "ca53a582a47d3a34ed65a251d718df98e88f2e7b" }
+mozjs_sys = { git = "file:///home/user/Projects/Lucina/LucinaNet-js", rev = "ca53a582a47d3a34ed65a251d718df98e88f2e7b" }
 indexmap-allocator-api = { git = "https://github.com/Hans-Halverson/indexmap-allocator-api.git", rev = "36852f985c01fb9f58f2d9e510655ca1dbb1f4d0" }
 # Upstream zune-jpeg 0.5.16-rc3 (MIT OR Apache-2.0 OR Zlib): fixes non-interleaved multi-scan baseline JPEGs
 # that 0.5.15 decodes with green stripes (Cb/Cr scans dropped). Remove once 0.5.16 stable ships on crates.io.
@@ -135,7 +135,7 @@ opt-level = 3
 [profile.juno.package.mozjs_sys]
 opt-level = 3
 
-# LN-C157: the same overrides for `--release`, the profile a desktop build is actually made with
+# the same overrides for `--release`, the profile a desktop build is actually made with
 # (`tools/release/build-linux-desktop.sh:38`, `tools/build-harness.sh --profile release`). `release` is already
 # `opt-level = 3` everywhere, so what these lines buy today is the rasterizer's single codegen unit — the one that lets
 # the lane ops, samplers and blend code inline into the shaders (raster/PERF.md) — and they keep the two profiles' pins

@@ -1,4 +1,4 @@
-# font-tofu-check (LN-C024, FONT-01)
+# font-tofu-check
 
 Reads the PNG an engine rendered of `tests/fonts/cjk-emoji.html` and says, per block of characters, how many cells drew
 as tofu (the notdef box) and how many drew nothing. Its own Cargo workspace, like `tools/wpt-reftest` and
@@ -35,5 +35,5 @@ Exit codes: 0 table printed; 1 `--max-tofu` exceeded; 2 an error (arguments, fil
 Dependencies: `image` (png feature only) and `serde_json`, both already locked in `tools/wpt-reftest/Cargo.lock`; this
 tool's `Cargo.lock` is that file with the root package replaced.
 
-Build: `cargo build --release --locked --manifest-path tools/font-tofu-check/Cargo.toml` (on nezopt through `bq`);
+Build: `cargo build --release --locked --manifest-path tools/font-tofu-check/Cargo.toml` (on the build host through `bq`);
 tests: `cargo test --locked --manifest-path tools/font-tofu-check/Cargo.toml`.

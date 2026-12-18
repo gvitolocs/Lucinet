@@ -1,6 +1,6 @@
 # Faster JavaScript on Brimstone: plan
 
-Written 2026-11-05, after Lucinet rendered example.com, Hacker News and Wikipedia on the Rust engine (branch js-rust,
+Written 2026-11-05, after LucinaNet rendered example.com, Hacker News and Wikipedia on the Rust engine (branch js-rust,
 `evidence/js-rust/`). **This is a plan; no code for it exists yet.** Statements about run-time behaviour cite a log or a
 document; everything else is labelled as an estimate. It builds on [js-engine-plan.md](js-engine-plan.md) § "Native code: a
 later step" (Cranelift compile cost, Juno's kernel support for executable pages, security) and does not repeat those tables.
@@ -52,9 +52,9 @@ Measured with the in-engine sampling profiler (`LUCINANET_JS_PROFILE=<prefix>`, 
 requests an interrupt every 1 ms; Brimstone answers at the next loop back edge or function entry and the glue records the stack,
 weighted by the time since the request. A sample that waited more than three intervals is *delayed*: the engine was outside JS
 (parsing and compiling a script, the DOM, layout, or idle between scripts). Delayed time is reported as one total and kept out of
-the per-script tables. `perf` is not available to unprivileged users on nezopt (`perf_event_paranoid` 4).
+the per-script tables. `perf` is not available to unprivileged users on the build host (`perf_event_paranoid` 4).
 
-Brimstone builds of 2026-11-07 (LucinaNet-js `8da0b5b`, fork `a4022507` with lazy generation), nezopt x86-64 at Tctl 94-96 °C,
+Brimstone builds of 2026-11-07 (LucinaNet-js `8da0b5b`, fork `a4022507` with lazy generation), the build host x86-64 at Tctl 94-96 °C,
 single runs:
 
 | Page | Render | Sampled inside JS | Delayed (outside JS) | Functions never compiled |
@@ -74,7 +74,7 @@ these renders; load-time conversion (this section) and the DOM come first. The J
 
 ## Next work item: near-instant load-time conversion
 
-Big sites ship one or two huge scripts. Phase by phase, measured on the captured scripts with `tools/parsebench` (nezopt, Ryzen 5
+Big sites ship one or two huge scripts. Phase by phase, measured on the captured scripts with `tools/parsebench` (the build host, Ryzen 5
 7600 at Tctl ~95 °C, best of 3-5):
 
 | Script | Source | Parse | Scope analysis | Bytecode generation | Total eager | Total lazy (fork `a4022507`) |
@@ -130,10 +130,10 @@ direct-eval path already analyses code against runtime scopes (`analyze_for_eval
 **Until stage B: a budget, trimmed at idle (done 2026-11-07).** Fork `4a891951` tracks the parse arenas pending stubs keep alive
 (`embed::retained_parse_bytes`) and `embed::trim_lazy_programs(budget, deadline)` generates the stubs of the largest program until
 they fit, in time slices. The glue (`mozjs_sys::engine::lazy_trim::idle_trim`, LucinaNet-js `fe5e3a8`) runs one slice against
-`LUCINANET_JS_PARSE_BUDGET_MB` (default 64); Lucinet calls it in the script thread's idle time after the load event, so the
+`LUCINANET_JS_PARSE_BUDGET_MB` (default 64); LucinaNet calls it in the script thread's idle time after the load event, so the
 load does not pay, and `JS_MaybeGC` (a suspended window) runs one too. Measured on kevlar + base.js kept compiled: lazy 361 MB
 RSS, after a full trim 132 MB (214 MB after the next GC; eager 176 MB); the trim generated 60,657 stubs in 808 ms of slices on
-nezopt, about twice eager generation's cost, which is the price of not paying it during the load.
+the build host, about twice eager generation's cost, which is the price of not paying it during the load.
 
 ### Step 4: a per-function cache that survives new releases
 
@@ -224,7 +224,7 @@ shapes for minified variants) and bind its hot entry points to Rust natives. Rul
 
 For the libraries on the measured shortlist, translate the JavaScript to Rust at build time instead of rewriting it by hand.
 
-Prior art (researched by the coordinator): no usable open-source JavaScript-to-Rust translator exists, only paid AI converters.
+Prior art (researched by the project lead): no usable open-source JavaScript-to-Rust translator exists, only paid AI converters.
 The nearest ahead-of-time compilers for JavaScript are Porffor (JavaScript to Wasm or C) and Static Hermes (typed JavaScript to
 native code, with an interpreter fallback for `eval`); both measure themselves on test262. depyler (Python to Rust) checks
 equivalence with property-based tests. The best recorded method comes from C to Rust: C2Rust translates mechanically, then an AI
@@ -246,18 +246,18 @@ Design:
   original JavaScript on any mismatch.
 - The first candidate library and its measured speed-up get named here once a prototype exists.
 
-#### Optimising the translated code (owner, 2026-11-05)
+#### Optimising the translated code (2026-11-05)
 
 Translating JavaScript naively into calls on Brimstone's generic object operations saves only the interpreter's dispatch: every
 property access still walks a shape, every `+` still checks tags, every call still builds a frame. How well the output is
 optimised decides whether the translator pays. The design follows the prior art below; every technique is measured on one
 shortlisted library before the next is added, and the gain of each is reported separately.
 
-Prior art (gathered by the coordinator; the figures are the authors' own and not yet re-measured here):
+Prior art (gathered by the project lead; the figures are the authors' own and not yet re-measured here):
 
 | Project | What it is | Lesson for us | Verdict |
 |---|---|---|---|
-| Perry (PerryTS/perry, MIT) | TypeScript to native, written in Rust on SWC and LLVM | measured on nezopt (Lucinet main 656656c9d1, `docs/research/perry-vs-brimstone.md`): Richards/DeltaBlue 260-329 against Brimstone's 948, because 759 property sites stay on generic helpers; 2.9x slower than Brimstone on a lodash workload, with a wrong result; 1.7-2.8x faster only on plain number and string kernels (base64, MD5, JSON); minutes to hours to compile page-sized scripts. Worth taking: whole-program value-flow facts with guarded fast paths and complete generic fallbacks, a ledger naming every site left generic and why, and the rule that a declared type is never a representation proof | **reference**, not a base: the lesson is that a translator without shapes and inline caches in its output loses to the interpreter on object-heavy code |
+| Perry (PerryTS/perry, MIT) | TypeScript to native, written in Rust on SWC and LLVM | measured on the build host (LucinaNet main 656656c9d1, `docs/research/perry-vs-brimstone.md`): Richards/DeltaBlue 260-329 against Brimstone's 948, because 759 property sites stay on generic helpers; 2.9x slower than Brimstone on a lodash workload, with a wrong result; 1.7-2.8x faster only on plain number and string kernels (base64, MD5, JSON); minutes to hours to compile page-sized scripts. Worth taking: whole-program value-flow facts with guarded fast paths and complete generic fallbacks, a ledger naming every site left generic and why, and the rule that a declared type is never a representation proof | **reference**, not a base: the lesson is that a translator without shapes and inline caches in its output loses to the interpreter on object-heavy code |
 | Hopc (Manuel Serrano) | JavaScript to C ahead of time | type inference plus inline caches compiled into the C, including caches for property names unknown at compile time (CC 2020, Serrano and Findler); sealed classes, up to 56% faster (ECOOP 2022); "The False Lead of Optimizing Inline Caches" (arXiv 2502.20547): IC tuning alone is not where the time is | **reference**: the design closest to ours |
 | Static Hermes / Hermes V1 | typed JavaScript to native code, interpreter fallback for `eval` | fallback to an interpreter keeps full semantics; types make the fast code | reference |
 | Porffor | JavaScript to Wasm or C | measures itself on test262 | reference for the test method |
@@ -323,7 +323,7 @@ measurement, not by preference:
 
 1. **Measure Cranelift on Brimstone's own functions** on the laptop's A55 and A76 cores: compile time per bytecode op for the
    functions the profiles mark hot, with `single_pass` and `backtracking` register allocation. js-engine-plan.md measured
-   23-111 µs per simulated op on nezopt; a function that runs fewer than a few thousand times does not repay that.
+   23-111 µs per simulated op on the build host; a function that runs fewer than a few thousand times does not repay that.
 2. **If Cranelift repays on hot functions** (expected for loops and the hottest few hundred functions per page): a Cranelift
    baseline that keeps the interpreter's frame layout, as Sparkplug does. GC roots, exceptions and stack traces stay as they are;
    no stack maps, no deoptimisation. Most opcodes call the existing Rust helpers; about 20-30 get inline fast paths (int32
@@ -341,7 +341,7 @@ Security: Cranelift had an arm64 miscompile (CVE-2026-34971, fixed in Wasmtime 3
 advisories. Mask index loads (Spectre). Constant blinding is expensive (NDSS 2015/2017) and stays off unless a threat model asks
 for it. Rust does not make generated code safe.
 
-Size (estimate, unmeasured): 4-8 weeks of agent time for step 2, arm64 first, x86-64 for development on nezopt.
+Size (estimate, unmeasured): 4-8 weeks of agent time for step 2, arm64 first, x86-64 for development on the build host.
 
 ### What Verus can cover
 
@@ -371,14 +371,14 @@ Both layers run on the same runtime, so nothing is converted at their boundary:
   2026-11-05). DOM methods are natives with JIT info (fork round 4), so a later tier can call them without the generic path.
 - **Work here that helps both layers first** (js-engine-plan.md): lazy function compilation, a bytecode cache keyed by script
   hash on `/data`, and GC tuning. These come before the JIT if the profiles say parse and GC time dominate.
-- **A compiled-code cache (owner, 2026-11-05): the first cheap win.** Scripts arrive as source on every load, usually with their
+- **A compiled-code cache (2026-11-05): the first cheap win.** Scripts arrive as source on every load, usually with their
   libraries bundled into the same file, and Brimstone parses and generates bytecode for every function each time (a search of its parser,
   bytecode generator and VM finds no lazy compilation; "lazy" appears only for function names). A cache of the generated bytecode keyed by the script's content hash, on `/data`, as Chrome's code cache does,
   skips both on a repeat visit. `brimstone_serialized_heap` (the fork's heap serializer, used for its own startup snapshot) is the
   starting point for writing bytecode objects out and mapping them back.
 
   Measured parse and bytecode-generation time per load, unique scripts of each site as captured on 2026-11-04 (tool:
-  `~/scratch/lucinanet/js-engine/tools/compilebench`, best of 3, nezopt x86-64 at Tctl 96 °C with other builds running; the
+  `~/scratch/lucinanet/js-engine/tools/compilebench`, best of 3, the build host x86-64 at Tctl 96 °C with other builds running; the
   laptop's cores are slower):
 
   | Site | Unique scripts | Source | Parse + analysis | Bytecode generation | Total per load | Largest |
@@ -388,7 +388,7 @@ Both layers run on the same runtime, so nothing is converted at their boundary:
   | GitHub | 127 ES modules | 5.3 MB | (modules timed together) | | 606 ms | code-view 909 KB, 112 ms; primer-react 72 ms; react-core 57 ms |
   | discord.com | 351 | 18.1 MB | 1,100 ms | 1,270 ms | **2,370 ms** | web bundle 12.9 MB, 1,843 ms |
 
-  So on a repeat visit a cache can save up to about 2.4 s on Discord and 0.6 s on GitHub per load on nezopt, less the time to
+  So on a repeat visit a cache can save up to about 2.4 s on Discord and 0.6 s on GitHub per load on the build host, less the time to
   read and validate the cached bytecode (not yet measured; it is a memory map plus pointer fix-ups). Discord's render takes
   2.0 s on SpiderMonkey, which compiles lazily: lazy function compilation (generate bytecode for a function on its first call)
   attacks the same cost on first visits and should be measured next to the cache. Both come before the JIT.

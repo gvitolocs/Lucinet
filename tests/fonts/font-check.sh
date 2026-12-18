@@ -1,7 +1,7 @@
 #!/bin/sh
 # font-check.sh: how many characters of tests/fonts/cjk-emoji.html (Chinese, Japanese, Korean, emoji, plus Latin,
 # Cyrillic, Greek, Arabic and Devanagari as controls) this machine's LucinaNet draws as tofu, from one headless
-# render. Change LN-C024 (FONT-01).
+# render. 
 #
 # What a person in the room notices: nothing. No sound (nothing on the page plays; LUCINANET_MEDIA_SINK=none),
 # no window and no focus change (--render is headless), about 10 seconds of one core, no network (a file: page,
@@ -10,7 +10,7 @@
 # Usage: tests/fonts/font-check.sh [--bin PATH] [--tool PATH] [--out DIR] [--max-tofu N] [--system-fonts]
 #   --bin      the engine binary (default $HOME/scratch/lucinanet/target/probe/lucinanet-servo, or $LUCINANET_BIN)
 #   --tool     the built font-tofu-check (default $FONT_TOFU_CHECK, else tools/font-tofu-check/target/release/
-#              font-tofu-check, built with cargo if that is missing and cargo is on PATH; on nezopt build it through bq
+#              font-tofu-check, built with cargo if that is missing and cargo is on PATH; on the build host build it through bq
 #              first and pass --tool)
 #   --out      where the render, its log and the table go (default $HOME/scratch/lucinanet/font-test-page)
 #   --max-tofu PASS when the non-control cells that drew as tofu are at most N, else FAIL (exit 1);

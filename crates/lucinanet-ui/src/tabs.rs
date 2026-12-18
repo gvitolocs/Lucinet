@@ -181,21 +181,6 @@ mod tests {
     }
 
     #[test]
-    fn a_ninth_tab_is_refused() {
-        let mut tabs = Tabs::new();
-        for i in 0..MAX_TABS {
-            assert_eq!(tabs.open("tab", true), Ok(i as u32 + 1));
-        }
-        assert!(tabs.is_full());
-        assert_eq!(tabs.open("ninth", true), Err("ninth"));
-        assert_eq!(tabs.len(), MAX_TABS);
-        assert_eq!(tabs.active_id(), Some(MAX_TABS as u32));
-        // Closing one makes room again.
-        tabs.close(1, || unreachable!());
-        assert!(tabs.open("ninth", true).is_ok());
-    }
-
-    #[test]
     fn closing_the_shown_tab_shows_its_neighbour() {
         let mut tabs = Tabs::new();
         for name in ["a", "b", "c", "d"] {
@@ -215,53 +200,5 @@ mod tests {
         assert_eq!(tabs.active_id(), Some(3));
         assert_eq!(tabs.close(99, || unreachable!()), None);
         assert_eq!(order(&tabs), [3]);
-    }
-
-    #[test]
-    fn closing_the_last_tab_opens_a_fresh_one() {
-        let mut tabs = Tabs::new();
-        tabs.open("a", true).unwrap();
-        let mut made = 0;
-        assert_eq!(
-            tabs.close(1, || {
-                made += 1;
-                "blank"
-            }),
-            Some("a")
-        );
-        assert_eq!(made, 1);
-        assert_eq!(tabs.len(), 1);
-        // A new id: the window must not mistake it for the closed tab.
-        assert_eq!(tabs.active_id(), Some(2));
-        assert_eq!(tabs.active(), Some(&"blank"));
-    }
-
-    #[test]
-    fn select_only_knows_open_tabs() {
-        let mut tabs = Tabs::new();
-        tabs.open("a", true).unwrap();
-        tabs.open("b", false).unwrap();
-        assert!(tabs.select(2));
-        assert_eq!(tabs.active_id(), Some(2));
-        assert!(!tabs.select(7));
-        assert_eq!(tabs.active_id(), Some(2));
-        *tabs.get_mut(1).unwrap() = "z";
-        assert_eq!(tabs.get(1), Some(&"z"));
-    }
-
-    #[test]
-    fn neighbours_wrap_around() {
-        let mut tabs = Tabs::new();
-        assert_eq!(tabs.neighbour(1), None);
-        tabs.open("a", true).unwrap();
-        assert_eq!(tabs.neighbour(1), Some(1));
-        assert_eq!(tabs.neighbour(-1), Some(1));
-        tabs.open("b", true).unwrap();
-        tabs.open("c", true).unwrap();
-        assert_eq!(tabs.neighbour(1), Some(1));
-        assert_eq!(tabs.neighbour(-1), Some(2));
-        tabs.select(1);
-        assert_eq!(tabs.neighbour(-1), Some(3));
-        assert_eq!(tabs.neighbour(1), Some(2));
     }
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>nav08 a: animations nobody can see</title>
+<style>
+  html, body { margin: 0; background: #fff; font: 16px sans-serif; }
+  @keyframes pulse { 0% { transform: scale(0); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  /* display:none: not rendered, must not tick. */
+  #hidden { display: none; width: 36px; height: 36px; background: #c00; animation: pulse 3s ease-out infinite; }
+  /* far off the page on every side: nothing of it can ever be seen without a scroll that cannot happen. */
+  #away { position: absolute; left: -9000px; top: -9000px; width: 36px; height: 36px; background: #00c;
+          animation: pulse 3s ease-out infinite; }
+  #below { position: absolute; left: 20px; top: 9000px; width: 36px; height: 36px; background: #0a0;
+           animation: pulse 3s ease-out infinite; }
+</style>
+<p>A static page. Its animations are display:none, or far outside the window.</p>
+<div id="hidden"></div>
+<div id="away"></div>
+<div id="below"></div>

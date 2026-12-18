@@ -45,7 +45,7 @@ fn compare(trace: &Path) -> std::collections::BTreeMap<String, usize> {
 /// capture script writes).
 fn page_trace(page: &str) -> PathBuf {
     let root = std::env::var_os("GLTRACE_TRACES").map_or_else(
-        || PathBuf::from("/home/nez/scratch/lucinanet-raster/traces"),
+        || PathBuf::from("/home/user/scratch/lucinanet-raster/traces"),
         PathBuf::from,
     );
     let dir = root.join(page);

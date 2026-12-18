@@ -70,25 +70,22 @@ fn starts_with_port(rest: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Every form the fix-up repairs — a missing or doubled separator, the `file:` triple slash, and the scheme typos
+    /// Firefox repairs — and every form it must leave alone.
     #[test]
-    fn single_slash_and_missing_slashes_are_repaired() {
+    fn scheme_typos_are_repaired_and_nothing_else_is() {
         assert_eq!(fix_scheme_typos("http:/example.com").as_deref(), Some("http://example.com"));
         assert_eq!(fix_scheme_typos("http:example.com").as_deref(), Some("http://example.com"));
         assert_eq!(fix_scheme_typos("https//x.org").as_deref(), Some("https://x.org"));
         assert_eq!(fix_scheme_typos("HTTPS:/x.org/a?b").as_deref(), Some("https://x.org/a?b"));
         assert_eq!(fix_scheme_typos("http;//x.org").as_deref(), Some("http://x.org"));
         assert_eq!(fix_scheme_typos("ftp:files.org").as_deref(), Some("ftp://files.org"));
-    }
 
-    #[test]
-    fn file_forms() {
         assert_eq!(fix_scheme_typos("file:/etc/hosts").as_deref(), Some("file:///etc/hosts"));
         assert_eq!(fix_scheme_typos("file//etc/hosts").as_deref(), Some("file://etc/hosts"));
         assert_eq!(fix_scheme_typos("file:///etc/hosts"), None);
-    }
 
-    #[test]
-    fn scheme_name_typos_need_double_slash() {
+        // The typos are only repaired when `//` follows: "ps:aux" is far more likely a search than a typo.
         assert_eq!(fix_scheme_typos("ttp://a.b").as_deref(), Some("http://a.b"));
         assert_eq!(fix_scheme_typos("htp://a.b").as_deref(), Some("http://a.b"));
         assert_eq!(fix_scheme_typos("htps://a.b/x").as_deref(), Some("https://a.b/x"));
@@ -96,10 +93,7 @@ mod tests {
         assert_eq!(fix_scheme_typos("ps://a.b").as_deref(), Some("https://a.b"));
         assert_eq!(fix_scheme_typos("ile://a").as_deref(), Some("file://a"));
         assert_eq!(fix_scheme_typos("ps:aux"), None);
-    }
 
-    #[test]
-    fn nothing_to_fix() {
         for text in ["http://ok.com", "example.com", "http:8080", "http:8080/x", "http", "http://", "", "  ", "mailto:a@b.c", "1http://x"] {
             assert_eq!(fix_scheme_typos(text), None, "{text}");
         }

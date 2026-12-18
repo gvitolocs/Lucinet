@@ -33,7 +33,7 @@ A visit is recorded when a top-level load **completes** (`LoadStatus::Complete`)
 - Not the same address again (reload, `pushState` to the same URL): no second visit.
 - Not a load that never completed (the person navigated away first).
 - Sub-frames never reach `notify_url_changed`: the delegate hears only the top-level web view. A pop-up is a tab of its own
-  and is a visit like any other tab's page. An incognito session is no visit at all (LN-C014): the window starts its engine
+  and is a visit like any other tab's page. An incognito session is no visit at all: the window starts its engine
   with `Starting::incognito` and can change it later with `Cmd::SetIncognito`, and the engine answers by switching
   `Visits::set_recording` off, so neither the address nor the title of those tabs reaches `history.json`. Its profile is a
   temp directory removed at exit (`engine.rs` `ephemeral_profile_dir`), not the persistent one, so the HTTP cache and the

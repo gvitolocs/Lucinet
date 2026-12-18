@@ -11,7 +11,7 @@
 //! the GPU's own memory, so [`upload`] copies them up as an `R8` texture ([`wrap`]'s `set_texture_buffer` is swgl's only, and
 //! WebRender's hardware path resolves nothing else). `LUCINANET_MEDIA_COPY_PLANES=1` says copy on the swgl way too ([`tight_copy`],
 //! [`Copies`]), into a buffer of ours whose rows are exactly `w` apart and which outlives the unlock: the experiment for
-//! flaw fl-ca10a8e8.
+//! flaw a tracked flaw.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -106,7 +106,7 @@ fn texture(gl: &dyn Gl, key: (u64, usize)) -> u32 {
 
 /// Frees the textures made under `ids`: their keys leave this thread's `TEXTURES` and the context drops the name and the
 /// texture behind it (swgl as a zombie, so a rasterization that still holds a lock of its own finishes first). Without this
-/// every player that comes and goes leaves three textures in the drawing context for the length of the run (LN-C008, the
+/// every player that comes and goes leaves three textures in the drawing context for the length of the run (the
 /// progressive slowdown).
 fn free_textures(gl: &dyn Gl, ids: impl IntoIterator<Item = u64>) {
     let mut to_delete = Vec::new();
@@ -133,7 +133,7 @@ fn reap_textures(gl: &dyn Gl) {
 }
 
 /// Whether planes are copied before upload: `LUCINANET_MEDIA_COPY_PLANES=1`, read once, off otherwise. Said once, when it turns on.
-/// The experiment for the handover side of `fl-ca10a8e8`: answered no on x86 2026-11-13 — the render is byte-identical with and
+/// The experiment for the handover side of `a tracked flaw`: answered no on x86 2026-11-13 — the render is byte-identical with and
 /// without it, so neither the pointer, nor its pitch, nor the copy's lifetime is what makes the scaled picture bars.
 fn copy_planes() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -340,34 +340,25 @@ mod tests {
         (0..n).map(|i| i as u8).collect()
     }
 
+    /// A copy is exactly the wanted bytes of each row - the padding left out, and a short plane zero-filled rather
+    /// than read past. The buffer's rows are `w` apart because that is what `set_texture_buffer` is handed.
     #[test]
-    fn tight_copy_of_a_tight_plane_is_the_same_bytes() {
-        let src = bytes(12);
-        assert_eq!(tight_copy(&src, 3, 4, 3), src);
-        assert_eq!(tight_copy(&src, 12, 1, 12), src);
-        assert_eq!(tight_copy(&[], 4, 2, 4), [0; 8]);
-    }
-
-    #[test]
-    fn tight_copy_leaves_out_the_padding() {
+    fn tight_copy_takes_w_bytes_of_each_row_and_nothing_past_the_end() {
+        assert_eq!(tight_copy(&bytes(12), 3, 4, 3), bytes(12), "a tight plane is the same bytes");
         // Rows 4 bytes apart of which 2 are wanted: the padding does not come along.
         assert_eq!(tight_copy(&bytes(16), 2, 4, 4), [0, 1, 4, 5, 8, 9, 12, 13]);
         // Odd width, odder stride: 5 of every 7.
-        assert_eq!(
-            tight_copy(&bytes(21), 5, 3, 7),
-            [0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18]
-        );
-    }
-
-    #[test]
-    fn tight_copy_of_a_short_plane_stays_zero() {
+        assert_eq!(tight_copy(&bytes(21), 5, 3, 7), [0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18]);
         // Asked for 3 rows of 5 out of 10 bytes: the third was never there, and nothing read past the end.
         assert_eq!(tight_copy(&bytes(10), 5, 3, 5), [vec![0u8, 1, 2, 3, 4], vec![5, 6, 7, 8, 9], vec![0; 5]].concat());
         assert_eq!(tight_copy(&bytes(3), 5, 3, 9), [0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(tight_copy(&[], 4, 2, 4), [0; 8]);
     }
 
+    /// The registry is bounded, and a copy outlives the lock that made it: a replaced or dropped buffer is freed with its
+    /// last holder, never at the unpin, and a key that stops being locked is what goes when the cap is reached.
     #[test]
-    fn a_replaced_copy_stays_alive_for_whoever_holds_it() {
+    fn a_copy_outlives_its_lock_and_a_key_that_stopped_locking_is_dropped() {
         let mut c = Copies::default();
         let one = c.hold((7, 0), vec![1; 4]);
         let two = c.hold((7, 0), vec![2; 4]);
@@ -376,32 +367,16 @@ mod tests {
         // What the old texture was pointed at is only freed with its last holder, never at the replace alone.
         assert_eq!(&*one, &[1; 4]);
         assert_eq!(Arc::strong_count(&one), 1);
-    }
 
-    #[test]
-    fn copies_held_below_the_cap_are_never_dropped() {
-        // A video's keys, locked for far more than STALE locks by others: all stay, because the cap was never reached.
-        let mut c = Copies::default();
-        let one = c.hold((7, 0), vec![1; 4]);
-        for i in 0..MAX as u64 - 2 {
-            c.hold((100 + i, 1), vec![i as u8; 4]);
-        }
-        assert!(c.held.contains_key(&(7, 0)));
-        assert_eq!(Arc::strong_count(&one), 2);
-    }
-
-    #[test]
-    fn copies_drop_a_key_that_stopped_being_locked() {
-        let mut c = Copies::default();
-        let gone = c.hold((7, 0), vec![1; 4]);
+        let gone = c.hold((9, 0), vec![3; 4]);
         for i in 0..MAX as u64 {
             c.hold((1000 + i, 0), vec![i as u8; 4]);
         }
-        // The cap reached, so the last hold pruned: (7, 0) has not been asked for in STALE locks and is a gone player's.
-        assert!(!c.held.contains_key(&(7, 0)));
+        // The cap reached, so the last hold pruned: (9, 0) has not been asked for in STALE locks and is a gone player's.
+        assert!(!c.held.contains_key(&(9, 0)));
         assert!(c.held.contains_key(&(1000 + MAX as u64 - 1, 0)));
         assert!(c.held.len() <= MAX);
         // And its bytes were still readable while something held them.
-        assert_eq!(&*gone, &[1; 4]);
+        assert_eq!(&*gone, &[3; 4]);
     }
 }

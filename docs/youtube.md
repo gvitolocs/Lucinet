@@ -1,6 +1,6 @@
-# YouTube in Lucinet
+# YouTube in LucinaNet
 
-Goal (owner, 2026-11-07): a YouTube video plays with sound in the full-Rust Lucinet on Juno, at a frame rate and start time
+Goal (2026-11-07): a YouTube video plays with sound in the full-Rust LucinaNet on Juno, at a frame rate and start time
 he can use every day. YouTube's own code runs as in any browser: its player JS, its SABR streaming client and its BotGuard
 challenge. Nothing is forged, replayed or bypassed.
 
@@ -26,7 +26,7 @@ unless the player's SABR client runs (POSTs to googlevideo, UMP/protobuf respons
 | 1b | Brimstone: `Unsupported structured clone data version.` 104 times (errors and rejections) from ~1 s | lucinanet-rust-js-2 | **fixed** in LucinaNet-js 5488ab1: the reader took Servo's API version (8) for its own byte format (1) | yt/fr2.log: 0 |
 | 1c | Brimstone uses more memory on the watch page: RSS 684 MB against 396 MB for SpiderMonkey + media | lucinanet-rust-js-2 | in progress: parse-tree budget with idle trim (LucinaNet-js fe5e3a8, fork 4a891951) wired into the script thread (Servo `brimstone` feature, `lazy_trim_idle.rs`); trim keeps 127 KiB after load | yt/fr2.log, smm2.log |
 | 1d | That build (fe5e3a8 / 4a891951) segfaults in 4 of 6 runs, 0.5-3 s after load, with or without lazy compilation and with the idle hook off | lucinanet-rust-js-2 | **fixed** in LucinaNet-js 092fd43 (post-write barriers were no-ops, so a timer callback's `Heap<*mut JSObject>` missed a nursery move): 6/6 runs clean | yt/fr-gc, gc-1..6.log |
-| 2 | Builds without `--features media`: "Your browser can't play this video" (no `MediaSource`) | lucinanet / lucinanet-media | fixed by building with `media` (patches/servo 0050-0054) | nezopt ~/scratch/lucinanet/yt/sm.png |
+| 2 | Builds without `--features media`: "Your browser can't play this video" (no `MediaSource`) | lucinanet / lucinanet-media | fixed by building with `media` (patches/servo 0050-0054) | the build host ~/scratch/lucinanet/yt/sm.png |
 | 3 | Fresh profile: the cookie dialog pauses the video at ~3 s | none (page behaviour) | answered once by the owner; harness clicks "Reject all" | yt/smm.png vs smm2.png |
 | 4 | `DataError: Provided data is inadequate.` (unhandled rejection) ~5 s after load | lucinanet | open, playback continues; which API throws it is not known yet | yt/smm2.log |
 | 5 | GET 403 from a second googlevideo host (rr2---sn-q4fl6nsk) six times at 2.7-4.1 s | lucinanet | open, playback continues; looks like YouTube's own fallback probe | yt/smm2.log |
@@ -39,11 +39,11 @@ unless the player's SABR client runs (POSTs to googlevideo, UMP/protobuf respons
 
 | where | engine | result | details |
 |---|---|---|---|
-| nezopt x86, 2026-11-07 | SpiderMonkey + media (lucinanet-media's probe build of main) | **plays** | Opus + AV1 854x480 through MSE; YouTube's SABR client fetched (POST 200) and buffered 0-75.7 s; time advanced 3.6 -> 29.6 s in 30 s; picture correct (yt/smm2.png); RSS 396 MB |
-| nezopt x86, 2026-11-07 | Brimstone (full-Rust, LucinaNet-js 4f9150e) | starts, stalls, no UI | blockers 1, 1a, 1b; RSS 428 MB |
-| nezopt x86, 2026-11-07 | **Brimstone (full-Rust, LucinaNet-js 8989334, fork ce235b3a) + media** | **plays** | full UI and picture (yt/fr2.png); time 2.64 -> 28.81 s in 26 s; buffer to 79.4 s; no engine errors; RSS 684 MB |
+| the build host x86, 2026-11-07 | SpiderMonkey + media (lucinanet-media's probe build of main) | **plays** | Opus + AV1 854x480 through MSE; YouTube's SABR client fetched (POST 200) and buffered 0-75.7 s; time advanced 3.6 -> 29.6 s in 30 s; picture correct (yt/smm2.png); RSS 396 MB |
+| the build host x86, 2026-11-07 | Brimstone (full-Rust, LucinaNet-js 4f9150e) | starts, stalls, no UI | blockers 1, 1a, 1b; RSS 428 MB |
+| the build host x86, 2026-11-07 | **Brimstone (full-Rust, LucinaNet-js 8989334, fork ce235b3a) + media** | **plays** | full UI and picture (yt/fr2.png); time 2.64 -> 28.81 s in 26 s; buffer to 79.4 s; no engine errors; RSS 684 MB |
 
-### x86 nezopt, two engines, 2026-11-07 ~19:05 UTC
+### x86 the build host, two engines, 2026-11-07 ~19:05 UTC
 
 `yt/bench-x86.sh`: SpiderMonkey + media (`sm-media`) against Brimstone full-Rust + media (`fr-gc`, LucinaNet-js 092fd43, fork 4a891951),
 same media code (lucinanet branch, BGRA path), profile none, 40 s hold, CPUQuota 400%, two rounds of cold/warm. First frame = the
@@ -63,7 +63,7 @@ Brimstone's first frame is 0.1-0.9 s later; its CPU is 8% higher (AV1 decode dom
 Laptop numbers (Enter to first frame cold and warm, dropped frames at 720p30 and 1080p, CPU and RSS): to come. There is no Chrome-on-Debian
 YouTube measurement on this laptop in the docs to compare with.
 
-## Platform identity (LN-C110)
+## Platform identity
 
 The User-Agent's platform token and `navigator.platform` come from one table keyed by the build target
 (`crates/lucinanet-ui/src/platform.rs`, `platform_identity(os, arch)`); the engine copies both into the preferences

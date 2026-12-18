@@ -2,7 +2,7 @@ From d2cc636fe889400da6864498c66ab2f5f3ef9eb6 Mon Sep 17 00:00:00 2001
 From: LucinaNet <lucinanet@localhost>
 Date: Wed, 4 Nov 2026 19:58:21 +0000
 Subject: [PATCH 3/3] unix font: preset_bitmap calls lucina-ftcompat's proved
- one (D-011 wave 2, part 5)
+ one (the rule wave 2, part 5)
 
 The arithmetic moved to lucina_ftcompat::preset_bitmap (Verus-proved there); this keeps a wrapper
 mapping PixelMode (Bgra sized as Gray, as before). The old code stays in the tests as the oracle:

@@ -2,7 +2,7 @@
 //! `target_arch`), read by the User-Agent and by the fork's `navigator.platform` (preference `navigator_platform`,
 //! set in `lucinanet-servo`'s `engine.rs`). Nothing else in the tree may spell a platform token (the scan test below).
 //!
-//! The User-Agent keeps Chromium's shape ("Mozilla/5.0 (<token>) AppleWebKit/537.36 ... Safari/537.36 LucinaNet/0.1");
+//! The User-Agent keeps Chromium's standard form ("Mozilla/5.0 (<token>) AppleWebKit/537.36 ... Safari/537.36");
 //! only the token is the machine's own. macOS uses Chromium's frozen macOS conventions ("Macintosh; Intel Mac OS X
 //! 10_15_7", platform "MacIntel"), which describe macOS on both Intel and Apple silicon; Linux gives the arch.
 //! A target not in the table gets a truthful fallback built from its own os and arch names, never "Mac" or "Linux".
@@ -44,7 +44,7 @@ pub fn platform_identity(os: &str, arch: &str) -> PlatformIdentity {
 /// The User-Agent for `os`/`arch`.
 pub fn user_agent_for(os: &str, arch: &str) -> String {
     let id = platform_identity(os, arch);
-    format!("Mozilla/5.0 ({}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 LucinaNet/0.1", id.ua_token)
+    format!("Mozilla/5.0 ({}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36", id.ua_token)
 }
 
 /// This build's identity.

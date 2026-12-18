@@ -21,7 +21,7 @@ startup (`chrome::Settings::from_env`). If the owner's review of the PNGs says t
 - `crates/lucinanet-ui/src/shot.rs`: `LUCINANET_CHROME_SHOT=<png>` for `--render` writes the window with its bars (plain
   `--render` writes only the page).
 - Pin: `lucina-app` and `lucina-glass` at LucinaOS main `55a684805d40` (commit `6b9f9bc`; the widgets branch `glass-browser-widgets`
-  at `bad51316ae6f` merged, so the re-pin the coordinator owed is done). **Dev-only**: an unreleased pin, it must become a release
+  at `bad51316ae6f` merged, so the re-pin the project lead owed is done). **Dev-only**: an unreleased pin, it must become a release
   before this ships. Compiling and testing against it showed no API drift from what this slice was written to.
 - The `lib.rs` `browser::to_url` call (E0603 since `to_url` moved to `address.rs`) is fixed: `address::to_url`.
 
@@ -103,7 +103,7 @@ See the commit messages and the final report for the test counts, the `cargo che
 ## Unknowns
 
 - Draw times on Juno's CPU and on the Mac M4; the 12 ms budget is a guess until measured there.
-- `lucina-glass` on `aarch64-apple-darwin` (not installed on nezopt, unverified).
+- `lucina-glass` on `aarch64-apple-darwin` (not installed on the build host, unverified).
 - Whether the toolkit's dirty tracking resends the whole band for a caret blink.
 - Non-Latin page titles: the kit's text is Lato, with no CJK or Arabic fallback.
 - Hover and pressed states of the glass controls are not drawn (the toolkit's hover would need a redraw per move).

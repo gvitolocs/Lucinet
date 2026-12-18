@@ -1,5 +1,5 @@
 #!/bin/sh
-# console-api (LN-C155): a page sees the full standard console, not the engine's five-method one.
+# console-api: a page sees the full standard console, not the engine's five-method one.
 #   tests/web/console-api.sh [--bin PATH]
 #
 # Loads tests/web/console-api.html offscreen (`--render`, a HARNESS build: tools/build-harness.sh). The page prints one line to

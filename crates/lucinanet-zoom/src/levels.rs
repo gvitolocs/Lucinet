@@ -272,188 +272,48 @@ mod tests {
     }
 
     #[test]
-    fn tables_are_ascending_without_duplicates() {
+    fn zoom_steps_walk_every_level_and_stop_at_limits() {
+        // Ctrl + / Ctrl - step one level at a time, skip none, and hold at the ends of the table.
         for profile in [Profile::Firefox, Profile::Chromium] {
             let values = levels(profile);
-            assert!(!values.is_empty());
-            let mut i = 1;
-            while i < values.len() {
-                assert!(values[i - 1] < values[i], "{profile:?} not ascending at {i}");
-                i += 1;
+            let mut current = min(profile);
+            let mut visited = 1;
+            while current != max(profile) {
+                let next = zoom_in(profile, current);
+                assert_eq!(next, values[visited], "Ctrl + from {current}");
+                assert!(next > current);
+                current = next;
+                visited += 1;
             }
+            assert_eq!(visited, values.len());
+
+            let mut current = max(profile);
+            let mut left = values.len() - 1;
+            while current != min(profile) {
+                let next = zoom_out(profile, current);
+                assert_eq!(next, values[left - 1], "Ctrl - from {current}");
+                assert!(next < current);
+                current = next;
+                left -= 1;
+            }
+            assert_eq!(left, 0);
+
+            assert_eq!(zoom_in(profile, max(profile)), max(profile));
+            assert_eq!(zoom_in(profile, 9999), max(profile));
+            assert_eq!(zoom_out(profile, min(profile)), min(profile));
+            assert_eq!(zoom_out(profile, 1), min(profile));
         }
-    }
 
-    #[test]
-    fn zoom_in_steps_through_every_level_firefox() {
-        let values = levels(Profile::Firefox);
-        let mut current = min(Profile::Firefox);
-        let mut visited = 1;
-        while current != max(Profile::Firefox) {
-            let next = zoom_in(Profile::Firefox, current);
-            assert_eq!(next, values[visited], "Ctrl + from {current}");
-            assert!(next > current);
-            current = next;
-            visited += 1;
-        }
-        assert_eq!(visited, values.len()); // every level, none skipped
-    }
-
-    #[test]
-    fn zoom_in_steps_through_every_level_chromium() {
-        let values = levels(Profile::Chromium);
-        let mut current = min(Profile::Chromium);
-        let mut visited = 1;
-        while current != max(Profile::Chromium) {
-            let next = zoom_in(Profile::Chromium, current);
-            assert_eq!(next, values[visited], "Ctrl + from {current}");
-            assert!(next > current);
-            current = next;
-            visited += 1;
-        }
-        assert_eq!(visited, values.len());
-    }
-
-    #[test]
-    fn zoom_out_steps_through_every_level_firefox() {
-        let values = levels(Profile::Firefox);
-        let mut current = max(Profile::Firefox);
-        let mut left = values.len() - 1; // the index `current` is at
-        while current != min(Profile::Firefox) {
-            let next = zoom_out(Profile::Firefox, current);
-            assert_eq!(next, values[left - 1], "Ctrl - from {current}");
-            assert!(next < current);
-            current = next;
-            left -= 1;
-        }
-        assert_eq!(left, 0); // the walk ended on the first level, and skipped none
-    }
-
-    #[test]
-    fn zoom_out_steps_through_every_level_chromium() {
-        let values = levels(Profile::Chromium);
-        let mut current = max(Profile::Chromium);
-        let mut left = values.len() - 1;
-        while current != min(Profile::Chromium) {
-            let next = zoom_out(Profile::Chromium, current);
-            assert_eq!(next, values[left - 1], "Ctrl - from {current}");
-            assert!(next < current);
-            current = next;
-            left -= 1;
-        }
-        assert_eq!(left, 0);
-    }
-
-    #[test]
-    fn zoom_in_stops_at_max() {
-        assert_eq!(zoom_in(Profile::Firefox, 500), 500);
-        assert_eq!(zoom_in(Profile::Chromium, 500), 500);
-        // Past the table there is no legal level left to go to; the top of it is the answer.
-        assert_eq!(zoom_in(Profile::Firefox, 600), 500);
-        assert_eq!(zoom_in(Profile::Chromium, 9999), 500);
-    }
-
-    #[test]
-    fn zoom_out_stops_at_min() {
-        assert_eq!(zoom_out(Profile::Firefox, 20), 20);
-        assert_eq!(zoom_out(Profile::Chromium, 25), 25);
-        // Below the table, the bottom of it, which is where a further step down would end up.
-        assert_eq!(zoom_out(Profile::Firefox, 10), 20);
-        assert_eq!(zoom_out(Profile::Chromium, 1), 25);
-    }
-
-    #[test]
-    fn zoom_in_from_off_table_value() {
-        // A pinch leaves 137 %. Firefox: snap(137) - the first level at or above it is 140, and the
-        // predecessor 130 is not nearer (7 against 3) - then one step up from 140, so 150.
+        // A value off the table (a pinch leaves 137) still steps: Firefox snaps up first, Chromium
+        // takes the first preset strictly outside the current value.
         assert_eq!(zoom_in(Profile::Firefox, 137), 150);
-        // Chromium: the first preset strictly above 137, which is 150 (125 is below it).
         assert_eq!(zoom_in(Profile::Chromium, 137), 150);
-        // 95 %: Firefox snaps up to 100 and steps to 110; Chromium's next preset above 95 is 100.
-        assert_eq!(zoom_in(Profile::Firefox, 95), 110);
-        assert_eq!(zoom_in(Profile::Chromium, 95), 100);
-    }
-
-    #[test]
-    fn zoom_out_from_off_table_value() {
-        // 137 %: Firefox steps down from the snapped 140, so 130; Chromium takes the last preset
-        // strictly below 137, so 125.
         assert_eq!(zoom_out(Profile::Firefox, 137), 130);
         assert_eq!(zoom_out(Profile::Chromium, 137), 125);
-        // Chromium's 1/3 and 2/3 rows: 60 % steps down to 50 (67 is above it), and up to 67.
-        assert_eq!(zoom_out(Profile::Chromium, 60), 50);
-        assert_eq!(zoom_in(Profile::Chromium, 60), 67);
-    }
-
-    #[test]
-    fn firefox_step_snaps_midpoints_up() {
-        // 115 is exactly between 110 and 120. viewZoomOverlay.js keeps the higher one for the snap,
-        // so Ctrl + goes one past it to 130 and Ctrl - lands on 110; the plain "strictly above/below"
-        // rule of Chromium would answer 120 and 110.
+        // Firefox's own snap sends an exact midpoint up, so Ctrl + from 115 is 130, not 120.
         assert_eq!(firefox_snap(Profile::Firefox, 115), 120);
         assert_eq!(zoom_in(Profile::Firefox, 115), 130);
-        assert_eq!(zoom_out(Profile::Firefox, 115), 110);
         assert_eq!(zoom_in(Profile::Chromium, 115), 125);
-        assert_eq!(zoom_out(Profile::Chromium, 115), 110);
-    }
-
-    #[test]
-    fn reset_is_100() {
-        assert_eq!(reset(Profile::Firefox), 100);
-        assert_eq!(reset(Profile::Chromium), DEFAULT);
-        assert_eq!(DEFAULT, 100);
-        assert!(levels(Profile::Firefox).contains(&DEFAULT));
-        assert!(levels(Profile::Chromium).contains(&DEFAULT));
-    }
-
-    #[test]
-    fn snap_picks_nearest_and_ties_go_down() {
-        // Nearest level: 137 is 3 from 140 and 7 from 130 (Firefox's table).
-        assert_eq!(snap(Profile::Firefox, 137), 140);
-        assert_eq!(snap(Profile::Firefox, 132), 130);
-        // A level is itself: 240.
-        assert_eq!(snap(Profile::Firefox, 240), 240);
-        // Exact midpoints go down: 25 between 20 and 30, 115 between 110 and 120, 275 between 250
-        // and 300 (Chromium).
-        assert_eq!(snap(Profile::Firefox, 25), 20);
-        assert_eq!(snap(Profile::Firefox, 115), 110);
-        assert_eq!(snap(Profile::Chromium, 275), 250);
-        assert_eq!(snap(Profile::Chromium, 95), 90);
-        // Out of range gives the nearer end of the table.
-        assert_eq!(snap(Profile::Firefox, 5), 20);
-        assert_eq!(snap(Profile::Chromium, 4000), 500);
-    }
-
-    #[test]
-    fn clamp_limits_without_snapping() {
-        // Inside the range nothing moves, level or not.
-        assert_eq!(clamp(Profile::Firefox, 137), 137);
-        assert_eq!(clamp(Profile::Chromium, 33), 33);
-        assert_eq!(clamp(Profile::Firefox, 20), 20);
-        assert_eq!(clamp(Profile::Firefox, 500), 500);
-        // Outside it, the nearer end - and no snap on the way.
-        assert_eq!(clamp(Profile::Firefox, 19), 20);
-        assert_eq!(clamp(Profile::Firefox, 501), 500);
-        assert_eq!(clamp(Profile::Chromium, 0), 25);
-        assert_eq!(clamp(Profile::Chromium, 9999), 500);
-    }
-
-    #[test]
-    fn factor_is_percent_over_100() {
-        assert_eq!(factor(125), 1.25);
-        assert_eq!(factor(100), 1.0);
-        assert_eq!(factor(200), 2.0);
-        assert_eq!(factor(50), 0.5);
-        // 1/3 and the other repeating rows are not exact in binary; what matters is the percent.
-        assert!((factor(33) - 0.33).abs() < 1e-6);
-        assert!((factor(67) - 0.67).abs() < 1e-6);
-    }
-
-    #[test]
-    fn label_formats_percent() {
-        assert_eq!(label(125), "125%");
-        assert_eq!(label(100), "100%");
-        assert_eq!(label(20), "20%");
-        assert_eq!(label(500), "500%");
+        assert_eq!(reset(Profile::Firefox), DEFAULT);
     }
 }

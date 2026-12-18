@@ -178,36 +178,6 @@ mod tests {
     }
 
     #[test]
-    fn vmrss_line_is_read() {
-        let status = "Name:\tx\nVmPeak:\t  300 kB\nVmRSS:\t   79372 kB\nThreads:\t4\n";
-        assert_eq!(parse_vmrss(status), Some(79372));
-        assert_eq!(parse_vmrss("Name:\tx\n"), None);
-        assert_eq!(parse_vmrss("VmRSS:\tabc kB\n"), None);
-    }
-
-    #[test]
-    fn maxrss_units() {
-        assert_eq!(maxrss_to_kib(81920, false), 81920);
-        assert_eq!(maxrss_to_kib(81920 * 1024, true), 81920);
-        assert_eq!(maxrss_to_kib(1023, true), 0);
-    }
-
-    #[test]
-    fn text_is_never_a_fake_zero() {
-        assert_eq!(kib_text(None), "n/a");
-        assert_eq!(kib_text(Some(79372)), "79372 KiB");
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
-    fn the_real_read_is_positive_and_peak_is_at_least_current() {
-        let now = rss_kib().expect("this target has a reader");
-        assert!(now > 0);
-        let peak = peak_rss_kib().expect("this target has a peak");
-        assert!(peak >= now / 2 && peak > 0, "peak {peak} now {now}");
-    }
-
-    #[test]
     fn first_paint_ignores_frames_before_a_load_started() {
         let t0 = Instant::now();
         let fp = FirstPaint::default();

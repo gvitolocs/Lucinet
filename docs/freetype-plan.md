@@ -1,11 +1,11 @@
-# Replace FreeType with Rust in Lucinet's Servo: skrifa for fonts, a Rust rasterizer for glyphs
+# Replace FreeType with Rust in LucinaNet's Servo: skrifa for fonts, a Rust rasterizer for glyphs
 
 Goal: `freetype-sys` is gone from the `lucinanet-servo` binary. Everything else keeps working, and text looks and lays out as well as now. There are TWO users of FreeType and both must go.
 
 Repositories (all on this machine, nothing is pushed anywhere, no rebase or amend):
-- /home/nez/Projects/Lucina/LucinaNet-servo, branch `lucinanet`: Servo fork. `components/fonts/platform/freetype/{font.rs,freetype_face.rs,library_handle.rs,mod.rs}`. `font_list.rs` there is ours and has no FreeType in it.
-- /home/nez/Projects/Lucina/LucinaNet: the embedder and workspace. Its root Cargo.toml has `[patch.crates-io]` for local copies of `webrender` and `swgl`.
-- Make a local copy of `wr_glyph_rasterizer` 0.70.1 from ~/.cargo/registry/src/*/ at /home/nez/Projects/Lucina/LucinaNet-wr-glyph-rasterizer (own git repo, first commit is the unchanged crate), and add it to `[patch.crates-io]` the same way. Its `src/platform/unix/font.rs` (1182 lines) is WebRender's glyph rasterizer on FreeType.
+- /home/user/Projects/Lucina/LucinaNet-servo, branch `lucinanet`: Servo fork. `components/fonts/platform/freetype/{font.rs,freetype_face.rs,library_handle.rs,mod.rs}`. `font_list.rs` there is ours and has no FreeType in it.
+- /home/user/Projects/Lucina/LucinaNet: the embedder and workspace. Its root Cargo.toml has `[patch.crates-io]` for local copies of `webrender` and `swgl`.
+- Make a local copy of `wr_glyph_rasterizer` 0.70.1 from ~/.cargo/registry/src/*/ at /home/user/Projects/Lucina/LucinaNet-wr-glyph-rasterizer (own git repo, first commit is the unchanged crate), and add it to `[patch.crates-io]` the same way. Its `src/platform/unix/font.rs` (1182 lines) is WebRender's glyph rasterizer on FreeType.
 Commit each repo in small commits ending with the line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Use `git -c user.name=LucinaNet -c user.email=lucinanet@localhost commit`.
 
 ## 1. Servo's PlatformFont (components/fonts/platform/freetype)
@@ -26,12 +26,12 @@ Keep its public `FontContext` API: `new`, `add_raw_font`, `add_native_font`, `de
 Remove the `freetype` dependency from that crate for this platform, and `freetype-sys` from `components/fonts/Cargo.toml`.
 
 ## 3. Check
-- Build only with `/home/nez/scratch/lucinanet/build-x86.sh` (nice'd, one build at a time; if `~/scratch/lucinanet/logs` shows another build running, wait). Binary: /home/nez/scratch/lucinanet/target/probe/lucinanet-servo. Log in your own file under /home/nez/scratch/lucinanet/ft/; no outputs in the home folder.
-- Old binary to compare against: /home/nez/scratch/lucinanet/servo-hr.
-- `cd /home/nez/scratch/lucinanet/ft && LUCINANET_FONT_DIRS=/home/nez/scratch/lucinanet/fonts <binary> --render '<url or file:///...>' out.png 1920x1080 out.json`. out.json has text and element boxes.
-- Compare old and new on /home/nez/scratch/lucinanet/hrcmp/s.html (Latin, Arabic, Hebrew, CJK, feature settings), on https://en.wikipedia.org/wiki/Rust_(programming_language) and https://ja.wikipedia.org/wiki/Rust_(%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E), plus a page with a web font (GitHub or MDN). LOOK at the PNGs, zoomed, for weight, blur, baseline and clipped glyphs. Compare load time and RSS from the `render:` line, on `taskset -c 5`, several runs.
-- `cargo tree --target aarch64-unknown-linux-musl -e normal -p lucinanet-servo -i freetype-sys` from /home/nez/Projects/Lucina/LucinaNet must find nothing.
-- `lucina` cross build check last: `PROFILE=juno /home/nez/scratch/lucinanet/build-juno.sh`.
+- Build only with `/home/user/scratch/lucinanet/build-x86.sh` (nice'd, one build at a time; if `~/scratch/lucinanet/logs` shows another build running, wait). Binary: /home/user/scratch/lucinanet/target/probe/lucinanet-servo. Log in your own file under /home/user/scratch/lucinanet/ft/; no outputs in the home folder.
+- Old binary to compare against: /home/user/scratch/lucinanet/servo-hr.
+- `cd /home/user/scratch/lucinanet/ft && LUCINANET_FONT_DIRS=/home/user/scratch/lucinanet/fonts <binary> --render '<url or file:///...>' out.png 1920x1080 out.json`. out.json has text and element boxes.
+- Compare old and new on /home/user/scratch/lucinanet/hrcmp/s.html (Latin, Arabic, Hebrew, CJK, feature settings), on https://en.wikipedia.org/wiki/Rust_(programming_language) and https://ja.wikipedia.org/wiki/Rust_(%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E), plus a page with a web font (GitHub or MDN). LOOK at the PNGs, zoomed, for weight, blur, baseline and clipped glyphs. Compare load time and RSS from the `render:` line, on `taskset -c 5`, several runs.
+- `cargo tree --target aarch64-unknown-linux-musl -e normal -p lucinanet-servo -i freetype-sys` from /home/user/Projects/Lucina/LucinaNet must find nothing.
+- `lucina` cross build check last: `PROFILE=juno /home/user/scratch/lucinanet/build-juno.sh`.
 
 No TODO/FIXME, stubs or `unimplemented!`. Do not touch the laptop, do not touch other repositories, and leave `fontsan`, `mozjs`, `swgl`, `sqlite` and `zstd` alone.
 

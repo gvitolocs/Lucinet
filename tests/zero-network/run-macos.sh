@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C105: the zero-network start test for macOS. Same two cases, same positive control, same report shape as
+# the zero-network start test for macOS. Same two cases, same positive control, same report shape as
 # tests/zero-network/run.sh - and one documented difference, in the "what macOS can prove" section below.
 #
 # Observers on macOS:
@@ -35,7 +35,7 @@
 # should be read together with the ambiguous-band lines, not announced as "same as Linux".
 #
 # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-# ! THIS SCRIPT HAS NEVER BEEN RUN - NOT ONCE, NOT ON A REAL MAC. It was written on nezopt (Linux) and   !
+# ! THIS SCRIPT HAS NEVER BEEN RUN - NOT ONCE, NOT ON A REAL MAC. It was written on the build host (Linux) and   !
 # ! checked with `bash -n`, shellcheck, and by feeding synthetic lsof/dtruss/nettop logs to its own      !
 # ! analyzers. Everything macOS-specific is UNVERIFIED: the dtruss and nettop output formats, the        !
 # ! socklen band, BSD `nc -l` invocation, lsof column layout, the sudo path, and the window the browser  !
@@ -50,7 +50,7 @@
 # FAIL with a reason and never a skip. The last line is always
 #   RESULT zero-network-macos PASS|FAIL cases=<...> violations=<n> controls=<ok>/<total> seed=<...> observer=<...> ambiguous=<n> seconds=<n>
 #
-# LN-C116: LUCINANET_LAUNCHER=<LucinaNet.app/Contents/MacOS/lucinanet> starts every phase THROUGH the bundle launcher, the way a
+# LUCINANET_LAUNCHER=<LucinaNet.app/Contents/MacOS/lucinanet> starts every phase THROUGH the bundle launcher, the way a
 # double-click does (it adds --desktop and scrubs every LUCINA* / LUCINANET_* variable). The launcher takes the throwaway
 # profile from HOME (LUCINANET_PROFILE_DIR is scrubbed too), so each phase gets its own HOME whose "Library/Application Support/
 # LucinaNet" is the case profile. The `planted` case plants the doors' variables (docs/harness-doors.md) at files that would
@@ -535,7 +535,7 @@ listener_stop() {
 # bookmarks.json to bookmarks.json.unreadable, visits.rs prints "<path> ignored:" for an unusable
 # history.json. A write-back proof cannot exist: Saver writes only a store that is dirty (persist.rs:63), and a
 # start with no address dirties neither history nor bookmarks, whatever the signal that ends the phase. Measured
-# on nezopt 2026-11-21; the Mac has never run this script.
+# on the build host 2026-11-21; the Mac has never run this script.
 seed_read_probe() {
   local prof bad=0 log
   prof=$(mktemp -d "$SCRATCH/ln0net-mac-profile.read-probe.XXXXXX")
@@ -641,11 +641,11 @@ run_case() {
   return "$bad"
 }
 
-# ---------------------------------------------------------------- the planted case (LN-C116)
+# ---------------------------------------------------------------- the planted case
 # The variables of the former harness doors, planted at files that WOULD reach the local listener if a door were open, and
 # `--render <url> <png>` as arguments; the start must make no connect to the listener. With LUCINANET_LAUNCHER the launcher
 # scrubs the variables first; either way the non-harness binary ignores them. The ordinary control after it proves the observers.
-# UNVERIFIED on a Mac like the rest of this file (it was written and checked on nezopt: bash -n, shellcheck).
+# UNVERIFIED on a Mac like the rest of this file (it was written and checked on the build host: bash -n, shellcheck).
 # connects_to_port <phase>: lines of that phase's lsof and nettop logs naming the listener port.
 connects_to_port() {
   local a b

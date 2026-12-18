@@ -6,7 +6,7 @@
 //! [`Page`], top row first, which the screen's thread copies when it next draws.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 // `Permissions::from_mode`, for the accessibility socket's owner-only mode.
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -21,9 +21,10 @@ use servo::{
     ClipboardAction, Code, ConsoleLogLevel, CreateNewWebViewRequest, DevicePoint, DownloadId, EmbedderControl, EmbedderControlId,
     EventLoopWaker, InputEvent, JSValue, KeyState, KeyboardEvent, LoadStatus, Location, MouseButton, MouseButtonAction,
     MouseButtonEvent, MouseMoveEvent, PrefValue, Preferences, RenderingContext, SelectElementOption,
-    SelectElementOptionOrOptgroup, Servo, ServoBuilder, SimpleDialog, Theme, WebResourceLoad, WebView, WebViewBuilder,
+    SelectElementOptionOrOptgroup, Servo, ServoBuilder, ServoDelegate, SimpleDialog, Theme, WebResourceLoad, WebView, WebViewBuilder,
     WebViewDelegate, WebViewId, WheelDelta, WheelEvent, WheelMode,
 };
+use lucinanet_ax::ActionOutcome;
 use lucinanet_ui::address::home_url;
 use lucinanet_ui::browser::{VPN, VPN_ON};
 use lucinanet_ui::tabs::{MAX_TABS, Tabs};
@@ -34,6 +35,7 @@ use lucinanet_ui::{
     VpnPeerItem, Waker, ZoomStep,
 };
 use crate::errlog_glue::{self, ErrLog};
+use crate::lowmem;
 use crate::settings_page::{self, SettingsStore};
 use crate::soft::Pacing;
 use crate::marks::{Marks, Toggled};
@@ -50,7 +52,7 @@ use url::Url;
 use crate::gpu::{wants_gpu, GpuContext};
 use crate::soft::SoftContext;
 
-// LN-C170: the content blocker and Lucina Chat. They are modules of `engine` rather than siblings of `main`, so
+// the content blocker and Lucina Chat. They are modules of `engine` rather than siblings of `main`, so
 // `profile_dir` (which the chat's config file sits beside) and the crate's `News`/`Decision` are all in scope here.
 #[path = "adblock.rs"]
 mod adblock;
@@ -95,6 +97,20 @@ impl RenderBackend {
         match self {
             RenderBackend::Gpu(context) => context.damage(w, h),
             RenderBackend::Soft(context) => context.damage(w, h),
+        }
+    }
+
+    fn has_pending_pbo(&self) -> bool {
+        match self {
+            RenderBackend::Gpu(context) => context.has_pending_pbo(),
+            RenderBackend::Soft(_) => false,
+        }
+    }
+
+    fn flush_pending(&self) -> bool {
+        match self {
+            RenderBackend::Gpu(context) => context.flush_pending(),
+            RenderBackend::Soft(_) => false,
         }
     }
 
@@ -274,19 +290,19 @@ enum Event {
     SettingsChanged(Theme),
 }
 
-/// How long a press of the mouse or the keyboard counts as user activation for `window.open` (LN-C158). A moment,
+/// How long a press of the mouse or the keyboard counts as user activation for `window.open`. A moment,
 /// not a session: 1500 ms is short enough that a page opening its tabs on a timer is refused, and long enough for
 /// one that answers a click by building the window it opens.
 const POPUP_ACTIVATION_MS: u64 = 1500;
-/// Auxiliary views one activation pays for (LN-C158). The first `<a target="_blank">` a person clicks opens its
+/// Auxiliary views one activation pays for. The first `<a target="_blank">` a person clicks opens its
 /// tab; a handler that calls `window.open` in a loop - what an ad does to fill the strip behind the reading - is
 /// answered `null` from the second on.
 const POPUPS_PER_ACTIVATION: u32 = 1;
-/// Milliseconds between two "Blocked pop-up window" notes (LN-C158). The row's note is one line of a busy bar,
+/// Milliseconds between two "Blocked pop-up window" notes. The row's note is one line of a busy bar,
 /// and a page that will not stop is refused many times a second.
 const POPUP_NOTE_MS: u64 = 3000;
 
-/// Whether a `window.open` may have its tab (LN-C158): `now_ms` and `activation_ms` are milliseconds of one
+/// Whether a `window.open` may have its tab: `now_ms` and `activation_ms` are milliseconds of one
 /// clock, the latter being the last press of the mouse or the keyboard and `None` for a run nobody has touched
 /// yet; `opened` is how many views that activation already paid for. No press, a stale press or a spent one is
 /// refused, and a refusal drops the request, which is what answers the page with `null`.
@@ -298,14 +314,14 @@ fn popup_allowed(now_ms: u64, activation_ms: Option<u64>, opened: u32) -> bool {
     }
 }
 
-/// Whether to tell the person about a refused pop-up (LN-C158): the first of a burst, then one every
+/// Whether to tell the person about a refused pop-up: the first of a burst, then one every
 /// [`POPUP_NOTE_MS`] while the burst lasts.
 fn note_popup_block(now_ms: u64, last_said_ms: Option<u64>) -> bool {
     last_said_ms.is_none_or(|at| now_ms.saturating_sub(at) >= POPUP_NOTE_MS)
 }
 
 /// Microseconds the engine loop waits before it starts another paint of a page that only animates, `0` to paint
-/// now (LN-C158). `since_start_us` is the microseconds since the last paint started, `None` for a run that has
+/// now. `since_start_us` is the microseconds since the last paint started, `None` for a run that has
 /// painted nothing yet; `last_paint_us` is what that paint and its present together cost; `urgent` is whether
 /// anything is waiting on a frame - a press, a command, an agent request, or the first frame of a document.
 ///
@@ -343,10 +359,12 @@ struct Delegate {
     /// The millisecond this run began. The popup guard's windows are measured on one monotonic clock, and a
     /// wall clock that steps - which is what `now_us` is - would either free a spent activation or hold a fresh one.
     epoch: Instant,
-    /// LN-C158: the millisecond of the last press the person made, and how many auxiliary views that press has
+    /// the millisecond of the last press the person made, and how many auxiliary views that press has
     /// already been allowed to open. `window.open` with no press behind it is an ad, and Chrome blocks it.
     activated: Cell<Option<u64>>,
     popups: Cell<u32>,
+    /// Windows pages opened that have not asked for their first page yet: that first address is judged as a popup.
+    fresh_popups: RefCell<std::collections::HashSet<servo::WebViewId>>,
     /// When the last "Blocked pop-up window" note went out: a page that calls `window.open` in a loop says it once.
     popup_noted: Cell<Option<u64>>,
     events: RefCell<Vec<Event>>,
@@ -380,14 +398,6 @@ struct Delegate {
     /// The content blocker (`adblock.rs`): the built-in rules, the switch and the per-tab counts the bar's shield
     /// reports. Initialized from `privacy.content_blocking`, and the only thing that decides a request in the path.
     adblock: RefCell<adblock::AdblockState>,
-    /// LN-C174: the tabs Lucina Chat promised a YouTube search to. A tab is in here between the ask and the load that
-    /// answers it, and the promise is spent by that one load (`chat.rs`), so a page is never clicked behind a
-    /// person's back twice and a tab nobody asked for is not in here at all.
-    autoplay: RefCell<HashSet<WebViewId>>,
-    /// LN-C175: the address each tab last finished loading, so the allocator is given back what a navigation tore
-    /// down once per new document rather than on every completed load - a same-page reload, an iframe and the
-    /// `Complete` a redirect chain ends with all land where the tab already stood, and a purge is not free.
-    loaded_url: RefCell<HashMap<WebViewId, String>>,
 }
 
 /// The routes and, while one is being moved, the ways the answers come back.
@@ -730,7 +740,7 @@ impl Delegate {
         self.epoch.elapsed().as_millis() as u64
     }
 
-    /// The person pressed a button or a key (LN-C158): a fresh activation, which is the only thing that pays for
+    /// The person pressed a button or a key: a fresh activation, which is the only thing that pays for
     /// a tab under `window.open`, and the reason a frame is worth starting ahead of its pace.
     fn user_activation(&self) {
         self.activated.set(Some(self.ms()));
@@ -797,7 +807,7 @@ impl Delegate {
         if apply.theme.is_some() || apply.default_zoom.is_some() {
             self.event(Event::SettingsChanged(self.theme()));
         }
-        // LN-C170: the blocker's switch follows the file the page just wrote. It is read back from the store rather than
+        // the blocker's switch follows the file the page just wrote. It is read back from the store rather than
         // carried on `Apply`, so `prefs.json` stays the one place the switch is set and an unrelated chip press simply
         // re-applies the same value at no cost. The shown page's cosmetic rules are re-run by the caller.
         let blocking = self.settings().settings().privacy.content_blocking;
@@ -809,7 +819,7 @@ impl Delegate {
         webview.url().is_some_and(|url| self.marks().is_bookmarked(&url))
     }
 
-    /// LN-C020: the pill was pressed, so the menu is asked which routes there are to choose. The six that need no
+    /// the pill was pressed, so the menu is asked which routes there are to choose. The six that need no
     /// device and the two that ask the gateway are in the answer whatever the tailnet says; the devices come from
     /// `tailscale status --json`, which is a child process waiting on a daemon, so it is a thread and not a call —
     /// the panel must come up whether or not any route can be moved.
@@ -867,7 +877,7 @@ impl Delegate {
         }
     }
 
-    /// LN-C018, LN-C020: a row of the menu was chosen. The window says which route it asked for and nothing about
+    /// LN-C018, a row of the menu was chosen. The window says which route it asked for and nothing about
     /// which route it got: a pill that lights for a forward that never came up, or a tailnet device that refused the
     /// traffic, would be saying the bytes are somewhere they are not.
     ///
@@ -1123,7 +1133,7 @@ impl Delegate {
         intercepted.finish();
     }
 
-    /// LN-C170: the host of the page a view shows, as the blocker keys a pause on. `""` for a page with no address yet,
+    /// the host of the page a view shows, as the blocker keys a pause on. `""` for a page with no address yet,
     /// which no pause covers and no cosmetic rule is scoped to.
     fn page_host(&self, webview: &WebView) -> String {
         Url::parse(&self.url_of(webview))
@@ -1177,31 +1187,6 @@ impl Delegate {
         self.update_cosmetic(webview);
         self.report_adblock(webview);
     }
-
-    /// LN-C174: promise `webview` one click on the first video of a YouTube results page, the next time one of them
-    /// finishes loading. The promise is made when the chat sends the tab there and spent by the load that comes back.
-    fn arm_autoplay(&self, webview: &WebView) {
-        self.autoplay.borrow_mut().insert(webview.id());
-    }
-
-    /// Spend the promise, if this tab holds one and this page is the results page it was made for.
-    ///
-    /// The click cannot happen when the chat is asked: YouTube paints its results some time after the document is
-    /// done, so a link looked for at once is not there yet. Waiting for the load is also what keeps the whole thing
-    /// honest — the video is started by the page's own link, on the page's own thread, exactly as a hand on the
-    /// mouse would start it. Both reads are finished before the cell is borrowed and the script is sent, because a
-    /// Servo call made inside a borrow is a re-entrant panic.
-    fn spend_autoplay(&self, webview: &WebView) {
-        let Ok(url) = Url::parse(&self.url_of(webview)) else { return };
-        let on_results = url.host_str().is_some_and(chat::is_youtube_host) && url.path().starts_with("/results");
-        if !on_results {
-            return;
-        }
-        let armed = self.autoplay.borrow_mut().remove(&webview.id());
-        if armed {
-            webview.evaluate_javascript(YOUTUBE_AUTOPLAY_JS, |_| {});
-        }
-    }
 }
 
 impl WebViewDelegate for Delegate {
@@ -1242,6 +1227,12 @@ impl WebViewDelegate for Delegate {
         if let Some(ax) = &self.ax
             && self.is_shown(&webview)
         {
+            // The webview's own root node (the viewport and the graft of the document's tree) is not the
+            // page: Servo sends it from inside `set_accessibility_active`, before the caller has the tree
+            // id back, so the id is read from the webview, and `PageAx` is not given what it ignores.
+            if webview.accesskit_tree_id() == Some(update.tree_id) {
+                return;
+            }
             ax.lock().unwrap().apply(update);
         }
     }
@@ -1265,7 +1256,7 @@ impl WebViewDelegate for Delegate {
 
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
         self.tabs_changed.set(true);
-        // LN-C170: a document beginning is a fresh count for its tab, whatever else the load does.
+        // a document beginning is a fresh count for its tab, whatever else the load does.
         if matches!(status, LoadStatus::Started) {
             self.adblock.borrow_mut().reset_tab(webview.id());
         }
@@ -1283,7 +1274,7 @@ impl WebViewDelegate for Delegate {
             LoadStatus::Complete | LoadStatus::Stopped => self.errlog.borrow_mut().load_finished(webview.id()),
             _ => {},
         }
-        // LN-C018: a page that finished is a page the vault can be asked about — shown only, and only once its
+        // a page that finished is a page the vault can be asked about — shown only, and only once its
         // document is there, since the look runs a script to read the form and a background tab's logins are
         // nobody's to fill. What it answers with is `News::PasswordMatch`, which is what puts the row's Fill pill up.
         if matches!(status, LoadStatus::Complete) && self.is_shown(&webview) {
@@ -1295,18 +1286,15 @@ impl WebViewDelegate for Delegate {
             self.visits().completed(webview.id(), Some(title.as_str()), now_us());
             // A finished document is one the blocker can hide adverts in: its cosmetic rules go in now, shown only.
             self.update_cosmetic(&webview);
-            // LN-C174: and one the chat can act on, if it asked for a video and this is the results page it sent
-            // the tab to. Asked after the cosmetic rules, so the click finds the page as the person will see it.
-            self.spend_autoplay(&webview);
-            self.purge_after_navigation(&webview);
         }
         if !self.is_shown(&webview) {
             return;
         }
         // The socket's `wait` and `navigate` answer on this: a load that ended is the thing they wait for.
         if let Some(ax) = &self.ax {
-            // Asked before the lock, so no guard is held across a call into Servo, whose replies come back
-            // to this delegate on this thread (LN-C164).
+            // Read off the engine first: `load_status` is a call into Servo, and this is a callback from
+            // Servo already whose replies come back to this delegate on this thread, so no `PageAx` guard
+            // may be held across it.
             let loaded = loading(&webview);
             ax.lock().unwrap().set_loading(loaded);
         }
@@ -1346,24 +1334,6 @@ impl WebViewDelegate for Delegate {
         }
     }
 
-    /// Hands the allocator back the pages the navigation that just landed tore down, once per new document.
-    ///
-    /// The document a completed load replaced is dead by now, but its freed pages are only *free*: `LowMemory::check`
-    /// returns them when the machine runs short, which on a 24 GB Mac it never does, and jemalloc's own decay waits
-    /// after that anyway. So `LinkedIn` -> `Reddit` -> `YouTube` kept the heap of all three in the resident set, where
-    /// Chromium's page eviction does not (LN-C175).
-    fn purge_after_navigation(&self, webview: &WebView) {
-        // Read out of Servo before the map is borrowed: a Servo call made inside a borrow re-enters this delegate.
-        let url = self.url_of(webview);
-        let mut last = self.loaded_url.borrow_mut();
-        let stayed = last.get(&webview.id()).is_some_and(|was| *was == url);
-        last.insert(webview.id(), url);
-        drop(last);
-        if !stayed {
-            servo_allocator_purge();
-        }
-    }
-
     fn notify_history_changed(&self, webview: WebView, urls: Vec<Url>, current: usize) {
         // Every tab keeps its own ledger and its own pages; the depth Servo gets is shared out between them.
         self.sample_depth.set(true);
@@ -1374,6 +1344,16 @@ impl WebViewDelegate for Delegate {
                 back: webview.can_go_back(),
                 forward: webview.can_go_forward(),
             });
+        }
+    }
+
+    // The Fullscreen API's document side is the engine's; the window's side is ours. Only the shown tab's page
+    // may take the screen, the way a browser lets only the visible tab do it.
+    fn notify_fullscreen_state_changed(&self, webview: WebView, is_fullscreen: bool) {
+        if self.is_shown(&webview) {
+            (self.news)(News::PageFullscreen(is_fullscreen));
+        } else if is_fullscreen {
+            webview.exit_fullscreen();
         }
     }
 
@@ -1392,7 +1372,7 @@ impl WebViewDelegate for Delegate {
             (self.news)(News::Note(format!("A pop-up was blocked: {MAX_TABS} tabs are open")));
             return;
         }
-        // LN-C158: the tab has to be paid for by a press. Servo hands the request with no activation of its own
+        // the tab has to be paid for by a press. Servo hands the request with no activation of its own
         // on it, so this thread keeps the timestamp of the last one it took (`user_activation`, where the
         // window's own click and keystroke are) and one activation buys one view. A page that opens its tabs from
         // a timer - what `isatissalaam.cyou` did, filling the strip behind the reading while Chrome blocked it -
@@ -1414,6 +1394,7 @@ impl WebViewDelegate for Delegate {
             .delegate(parent.delegate())
             .build();
         born_in(&webview, self);
+        self.fresh_popups.borrow_mut().insert(webview.id());
         self.event(Event::Opened(webview));
     }
 
@@ -1445,6 +1426,15 @@ impl WebViewDelegate for Delegate {
     }
 
     fn show_console_message(&self, webview: WebView, level: ConsoleLogLevel, message: String) {
+        // The driver's own watch, reporting that the document moved: the one console line that is not the
+        // page's business, so it wakes whoever is waiting and is kept out of the console buffer, the error
+        // log and the terminal — a tool's traffic never becomes the answer it was asked for.
+        if is_observed(&message) {
+            if let Some(ax) = &self.ax {
+                ax.lock().unwrap().page_changed();
+            }
+            return;
+        }
         if self.console {
             // The flood, which is why the cap exists: a bundle's whole stack arrives in this one
             // string, and a page that throws in a loop wrote 2.2 MB in three seconds. The page's words
@@ -1517,7 +1507,7 @@ impl WebViewDelegate for Delegate {
             }
             return;
         }
-        // LN-C170: content blocking. The internal documents are answered above and never reach here; this is the seat
+        // content blocking. The internal documents are answered above and never reach here; this is the seat
         // `lucinanet-blocklist` takes in the live request path. A `Block` cancels the fetch and a `Redirect` serves the
         // empty stub, so a page whose ad loader insists on a script paints its article rather than an error. Both raise
         // this tab's count; only the shown tab reports it back to the bar, and a non-web or main-frame request is allowed
@@ -1528,6 +1518,19 @@ impl WebViewDelegate for Delegate {
         // `RefMut` across the arms — and both arms report to the bar, which takes its own `borrow()`. The first blocked
         // ad on a shown tab would then panic (`RefCell already mutably borrowed`). `Decision` borrows nothing from this
         // cell (its redirect payload is a `&'static` constant), so the guard can go.
+        // A window a page opened: its first page is judged as a popup, and a refused one closes the window again,
+        // the opener's own tab staying where it was.
+        if load.request.is_for_main_frame && self.fresh_popups.borrow_mut().remove(&webview.id()) {
+            let opener = load.request.referrer_url.as_ref().map(|from| from.as_str()).unwrap_or("");
+            let blocked = self.adblock.borrow_mut().blocks_popup(load.request.url.as_str(), opener, webview.id());
+            if blocked {
+                eprintln!("lucinanet: pop-up refused by the blocker: {}", load.request.url.as_str());
+                let response = servo::WebResourceResponse::new(load.request.url.clone().into_url());
+                load.intercept(response).cancel();
+                self.event(Event::Closed(webview.clone()));
+                return;
+            }
+        }
         let decision = self.adblock.borrow_mut().decide(
             load.request.url.as_str(),
             load.request.referrer_url.as_ref().map(|from| from.as_str()).unwrap_or(""),
@@ -1583,11 +1586,39 @@ impl WebViewDelegate for Delegate {
     }
 }
 
+/// Console lines the engine raises with no web view to attach them to - a dedicated worker's uncaught exception, a
+/// fault outside any tab. `servo::ServoDelegate::show_console_message` is the only channel for these; the `WebViewDelegate`
+/// one above never sees them, because they arrive with no `WebView`. `servo.set_delegate` hands the engine this delegate
+/// after it is built (see `run`).
+impl ServoDelegate for Delegate {
+    fn show_console_message(&self, level: ConsoleLogLevel, message: String) {
+        // Detached errors only. Unlike a tab's console, this one has no window to show a `log` or `warn` in and no
+        // agent buffer to keep it, so a non-error line is nothing to file: only an uncaught exception that came from
+        // nowhere is worth the person's stderr and a line in the log.
+        if !matches!(level, ConsoleLogLevel::Error) {
+            return;
+        }
+        // Always shown, and always capped: there is no `LUCINANET_CONSOLE` gate to hide behind here, so stderr is the
+        // one place a detached fault can be read, and a worker that throws in a loop must not be able to flood it.
+        let line = errlog_glue::cap_page_text(&message, errlog_glue::PAGE_TEXT_MAX_BYTES);
+        eprintln!("console {level:?}: {line}");
+        // The same fault, filed with no tab of its own. `console_detached` reports it under tab 0 with a blank page URL
+        // rather than inventing a `WebViewId` this callback was never given, so it reaches `about:errors` through the
+        // same parser and the same redaction as a tab's error (see `errlog_glue::ErrLog::console_detached`).
+        self.errlog.borrow_mut().console_detached(&message);
+    }
+}
+
 /// A tab: its web view, what it asks of the person in the order it asked, and why it crashed if it did.
 struct Tab {
     webview: WebView,
     controls: Vec<(u64, EmbedderControl)>,
     crashed: Option<String>,
+    /// The address this tab was discarded to `about:blank` from, `Some` only while the watchdog has given its page
+    /// up for memory (LN-C164 `TabManager` parity): loading it again is what the tab does when it next gains focus.
+    /// This is the *only* record of what the watchdog discarded — no separate set is kept beside it, so a tab cannot
+    /// be a discarded shell in one place and live in another (LN-R225 C1).
+    reload_url: Option<Url>,
 }
 
 impl Tab {
@@ -1596,71 +1627,40 @@ impl Tab {
             webview,
             controls: Vec::new(),
             crashed: None,
+            reload_url: None,
         }
     }
 }
 
-/// LN-C170: how much of the shown page's text travels with a chat ask. The local reader only quotes a snippet, and a
+/// What the page mirrors from the engine, read whole before the page's lock is taken.
+///
+/// Every field is a call into a web view, and `PageAx` is the one thing this thread and the socket's
+/// thread share. A `webview.*` call can answer by running a delegate callback on this thread —
+/// `set_accessibility_active` hands the webview's own root tree to `notify_accessibility_tree_update`
+/// synchronously — and a std mutex is not reentrant: asking the engine for a fact while holding the
+/// page's lock is how closing a pop-up used to hang the whole window.
+struct AxSnapshot {
+    viewport: Option<[i32; 4]>,
+    loading: bool,
+    tabs: Vec<lucinanet_ax::Tab>,
+}
+
+/// The snapshot, applied: nothing here asks the engine anything, so the lock this is called under is
+/// held for the length of a few field writes.
+fn apply_ax_snapshot(ax: &mut lucinanet_ax::PageAx, snap: AxSnapshot) {
+    if let Some([_, _, w, h]) = snap.viewport {
+        // Keep the scroll the page last reported: nothing tells the embedder that a page scrolled,
+        // and Browser::switched calls ax.clear() first so a new tab starts at [0, 0].
+        let [sx, sy] = ax.viewport().map_or([0, 0], |[x, y, _, _]| [x, y]);
+        ax.set_viewport([sx, sy, w, h]);
+    }
+    ax.set_loading(snap.loading);
+    ax.set_tabs(snap.tabs);
+}
+
+/// how much of the shown page's text travels with a chat ask. The local reader only quotes a snippet, and a
 /// remote is only worth the tokens it can read; a page longer than this is cut short rather than shipped whole.
 const CHAT_PAGE_LIMIT: usize = 8 * 1024;
-
-/// LN-C174: what a finished YouTube results page is asked to do when the chat was told to play something — click the
-/// first result's own link, which is how a hand on the mouse starts a video. Nothing is forged: no `?autoplay`
-/// parameter, no watch address built here, no player API. The wait is bounded inside the page (three seconds, four
-/// looks a second) because YouTube paints its results after its document is done, and a snippet that retried past
-/// that would be the browser poking a page the person has already left.
-const YOUTUBE_AUTOPLAY_JS: &str = r##"(() => {
-  const SEL = 'ytd-video-renderer a#thumbnail[href*="/watch?v="], ytd-video-renderer a#video-title[href*="/watch?v="], a[href^="/watch?v="]';
-  const until = Date.now() + 3000;
-  const go = () => {
-    const list = document.querySelectorAll(SEL);
-    for (let i = 0; i < list.length; i++) {
-      const r = list[i].getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) { list[i].click(); return; }
-    }
-    if (Date.now() < until) { setTimeout(go, 250); }
-  };
-  go();
-})()"##;
-
-/// LN-C174: `ScrollPage` as the page's own scrolling calls — `0` is the top, `i32::MAX` the bottom and anything else
-/// that many viewports down, or up when the number is negative. The number comes from this build's own reading of a
-/// command, never from the page, so it is written into the script rather than escaped.
-fn scroll_script(amount: i32) -> String {
-    if amount == 0 {
-        "window.scrollTo(0, 0)".to_owned()
-    } else if amount == i32::MAX {
-        "window.scrollTo(0, document.documentElement.scrollHeight)".to_owned()
-    } else {
-        format!("window.scrollBy(0, {amount} * (window.innerHeight || 600))")
-    }
-}
-
-/// LN-C174: `ClickByText` as a walk of the controls a page offers — a link, a button, a submit input, or anything
-/// labelled as either — for the first one on screen that says what the person asked for. A label is matched whole or
-/// as a phrase inside it, since a button's text carries its icon's spacing and a cookie dialog's runs to a sentence.
-///
-/// The words come out of a prompt, so they go through `serde_json` and arrive as one string literal: text that
-/// contains a quote, a brace or a `</script>` stays the label it was and never becomes script of its own.
-fn click_script(target: &str) -> String {
-    let want = serde_json::to_string(target).unwrap_or_else(|_| "\"\"".to_owned());
-    format!(
-        "(() => {{\
-           const want = {want}.replace(/\\s+/g, ' ').trim().toLowerCase();\
-           if (!want) return;\
-           const list = document.querySelectorAll('a, button, [role=\"button\"], [role=\"link\"], input[type=\"submit\"]');\
-           for (let i = 0; i < list.length; i++) {{\
-             const el = list[i];\
-             const r = el.getBoundingClientRect();\
-             if (r.width <= 0 || r.height <= 0) continue;\
-             const said = (el.getAttribute('aria-label') || el.textContent || el.value || '')\
-               .replace(/\\s+/g, ' ').trim().toLowerCase();\
-             if (!said) continue;\
-             if (said === want || said.indexOf(want) >= 0) {{ el.click(); return; }}\
-           }}\
-         }})()"
-    )
-}
 
 /// What a chat ask comes back with, from the local reader or the Secretary thread: the `id` of the question it answers,
 /// the prose for the bubble, the actions to carry out on the tabs and whether this is a failure to show in danger ink.
@@ -1681,6 +1681,9 @@ struct Browser {
     ax: Option<Arc<Mutex<lucinanet_ax::PageAx>>>,
     /// Whether someone reads the accessibility tree: it follows the shown tab.
     ax_on: bool,
+    /// Follow-up work queued from inside Servo callbacks (e.g. a second evaluate_javascript after
+    /// dispatching keyboard events) so Servo's RefCells are never re-entrantly borrowed.
+    deferred: Rc<RefCell<Vec<Box<dyn FnOnce()>>>>,
     next_control: u64,
     /// The update check's answer, when one is running: the check thread is not allowed to touch the UI, so it
     /// sends a [`News`] here and the loop below hands it over at its own pace. `None` once it has been read.
@@ -1735,7 +1738,7 @@ impl Browser {
         }
     }
 
-    /// LN-C170: the tabs and the blocker switch, ready for a chat ask. The page text is empty here: it arrives on the
+    /// the tabs and the blocker switch, ready for a chat ask. The page text is empty here: it arrives on the
     /// `request_page_text` callback, which is what `ask_chat` waits on before it answers (`chat.rs`).
     fn chat_context(&self, active_tab_id: u32) -> chat::ChatContext {
         let tabs = self
@@ -1753,7 +1756,7 @@ impl Browser {
         chat::ChatContext { tabs, page_text: String::new(), adblock_enabled: self.delegate.adblock.borrow().is_enabled() }
     }
 
-    /// LN-C170: answer a chat prompt. The reply is built after the shown page's text arrives so a "read this page"
+    /// answer a chat prompt. The reply is built after the shown page's text arrives so a "read this page"
     /// says something true: the local reader answers in that callback, a configured Secretary answers on its own
     /// thread. Neither path blocks the loop, and nothing leaves this machine unless the person has pointed the browser
     /// at a Secretary endpoint (`LUCINA_CHAT_URL` + `_TOKEN`, or `<profile>/lucina-chat.json`).
@@ -1793,7 +1796,7 @@ impl Browser {
         self.chat_answer = Some(back);
     }
 
-    /// LN-C170: what the chat owed, taken at the end of a turn beside the route answers. An empty channel and a thread
+    /// what the chat owed, taken at the end of a turn beside the route answers. An empty channel and a thread
     /// that died without an answer are both silence, like the update check. The actions run first, so the note names
     /// tabs as the answer described them.
     fn chat_answered(&mut self) {
@@ -1811,7 +1814,7 @@ impl Browser {
         self.news(News::ChatReply { id: outcome.id, text: outcome.text, action_note: note, error: outcome.error });
     }
 
-    /// LN-C170: the chat's actions, each turned into the same calls a bar button makes, so the two paths cannot
+    /// the chat's actions, each turned into the same calls a bar button makes, so the two paths cannot
     /// drift. Nothing here is a raw Servo call the tabs' own methods do not already make.
     fn apply_chat_actions(&mut self, actions: &[chat::BrowserAction]) {
         for action in actions {
@@ -1838,35 +1841,6 @@ impl Browser {
                     webview.reload();
                     self.delegate.apply_adblock_to_shown(&webview);
                 },
-                // LN-C174: the ask for a video is the results page plus one promise. The page is opened here, and the
-                // click on the first video is left to `spend_autoplay` when that page has actually loaded — asking to
-                // play something and asking for a page are the same thing apart from when the video is there to click.
-                chat::BrowserAction::PlayYouTube { query, new_tab } => {
-                    let Some(url) = chat::youtube_results_url(query) else { continue };
-                    let played = if *new_tab {
-                        // A tab only earns the promise if the strip had room for it: `open` refuses a full one and
-                        // leaves the shown tab where it was, and that page nobody asked to leave is not clicked.
-                        let before = self.shown().id();
-                        self.open(Some(url));
-                        let tab = self.shown().clone();
-                        (tab.id() != before).then_some(tab)
-                    } else {
-                        let tab = self.shown().clone();
-                        tab.load(url);
-                        Some(tab)
-                    };
-                    if let Some(webview) = played {
-                        self.delegate.arm_autoplay(&webview);
-                    }
-                },
-                chat::BrowserAction::ScrollPage(amount) => {
-                    let script = scroll_script(*amount);
-                    self.shown().evaluate_javascript(&script, |_| {});
-                },
-                chat::BrowserAction::ClickByText(target) => {
-                    let script = click_script(target);
-                    self.shown().evaluate_javascript(&script, |_| {});
-                },
             }
         }
     }
@@ -1875,13 +1849,57 @@ impl Browser {
         &self.tabs.active().expect("there is always a tab").webview
     }
 
+    fn blank_url() -> Url {
+        Url::parse("about:blank").expect("about:blank is a valid URL")
+    }
+
+    /// The background tabs a discard could still give up: not the shown one, not already a discarded shell waiting
+    /// to reload, and not already `about:blank` — a tab with nothing in it is not memory the watchdog can reclaim,
+    /// and counting it made a pass believe it had given something up (LN-R225 A1/D2).
+    fn discardable_background(&self) -> Vec<u32> {
+        let shown = self.tabs.active_id();
+        let blank = Self::blank_url();
+        self.tabs
+            .iter()
+            .filter(|(id, tab)| {
+                Some(*id) != shown && tab.reload_url.is_none() && tab.webview.url().is_some_and(|url| url != blank)
+            })
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Whether a live page sits behind the shown one that the watchdog could discard in its place.
+    fn has_background_tabs(&self) -> bool {
+        !self.discardable_background().is_empty()
+    }
+
+    /// LN-C164 `TabManager` / `UrgentPageDiscardingPolicy`: the background tabs go before the one in front of the
+    /// person. Each keeps its address on the tab (`Tab::reload_url`, the single record of what was discarded) and is
+    /// navigated to `about:blank`, which drops the document, its kept pages and its script; it reloads when it is
+    /// next looked at ([`Browser::reload_discarded`]). Returns how many tabs were given up. The shown tab is never
+    /// touched.
+    fn discard_background_tabs(&mut self) -> usize {
+        let blank = Self::blank_url();
+        let mut discarded = 0;
+        for id in self.discardable_background() {
+            let url = self.tabs.get(id).and_then(|tab| tab.webview.url());
+            let Some(url) = url else { continue };
+            if let Some(tab) = self.tabs.get_mut(id) {
+                tab.reload_url = Some(url);
+                tab.webview.load(blank.clone());
+            }
+            discarded += 1;
+        }
+        discarded
+    }
+
     fn open(&mut self, url: Option<Url>) {
         if self.tabs.is_full() {
             self.news(News::Note(format!("No new tab: {MAX_TABS} are open, close one first")));
             return;
         }
         // A new tab with no address is the start page, which `load_web_resource` answers out of the bookmark
-        // store without asking anybody (`home.rs`). A tab closed last is still the blank one (`close`).
+        // store without asking anybody (`home.rs`). The tab left behind when the last one closes is the same page (`close`).
         let url = url.unwrap_or_else(home_url);
         let webview = build(&self.servo, &self.delegate, &self.user_content, url);
         self.add(webview);
@@ -1896,11 +1914,24 @@ impl Browser {
         }
     }
 
+    /// LN-C164 reload-on-focus, the rule Chromium's TabManager gives an urgent discard: a tab the watchdog dropped
+    /// loads its real page again the moment it is the one the person is looking at. The address comes off the tab
+    /// first, so a tab is never brought back twice and the watchdog sees it as live again — `Tab::reload_url` is the
+    /// whole record of what was discarded.
+    fn reload_discarded(&mut self, id: u32) {
+        let url = self.tabs.get_mut(id).and_then(|tab| tab.reload_url.take());
+        let Some(url) = url else { return };
+        if let Some(tab) = self.tabs.get_mut(id) {
+            tab.webview.load(url);
+        }
+    }
+
     fn select(&mut self, id: u32) {
         let previous = self.tabs.active_id();
         if previous != Some(id) && self.tabs.select(id) {
+            self.reload_discarded(id);
             self.switched(previous);
-            // LN-C018: a page that finished loading in the background was never looked at, and the tab a person
+            // a page that finished loading in the background was never looked at, and the tab a person
             // moved to is the one their account belongs to. The vault asks nothing of a page it holds no login for.
             let webview = self.shown().clone();
             let url = self.delegate.url_of(&webview);
@@ -1910,24 +1941,31 @@ impl Browser {
 
     fn close(&mut self, id: u32) {
         let previous = self.tabs.active_id();
-        // A fresh tab is built only when the last one closes, so the browser never stands empty.
+        // A fresh tab is built only when the last one closes, so the browser never stands empty: it is the start
+        // page a new tab opens on, not a bare `about:blank`.
         let (servo, delegate, user_content) = (&self.servo, &self.delegate, &self.user_content);
-        let fresh = || Tab::new(build(servo, delegate, user_content, blank()));
+        let fresh = || Tab::new(build(servo, delegate, user_content, last_tab_replacement()));
         let Some(closed) = self.tabs.close(id, fresh) else { return };
         // Its pending dialogs answer Cancel as they drop.
+        //
+        // `set_accessibility_active` is off every lock and before any of the bookkeeping: turning a
+        // tree off calls back into `Delegate::notify_accessibility_tree_update` on this thread, which
+        // takes `PageAx`'s lock, and the visit store's own guard would be held across it.
         if self.ax_on && previous == Some(id) {
             closed.webview.set_accessibility_active(false);
         }
-        self.delegate.visits().forget(closed.webview.id());
-        self.delegate.titles.borrow_mut().remove(&closed.webview.id());
-        self.delegate.adblock.borrow_mut().remove_tab(closed.webview.id());
-        self.delegate.errlog.borrow_mut().tab_closed(closed.webview.id());
-        self.delegate.loaded_url.borrow_mut().remove(&closed.webview.id());
+        let closed_id = closed.webview.id();
+        self.delegate.visits().forget(closed_id);
+        self.delegate.titles.borrow_mut().remove(&closed_id);
+        self.delegate.adblock.borrow_mut().remove_tab(closed_id);
+        self.delegate.errlog.borrow_mut().tab_closed(closed_id);
         drop(closed);
-        // LN-C175: the one moment its whole document tree is known dead. The machine is not short of memory for the
-        // low-memory arm to notice - on a 24 GB Mac it never fires - so what a closed tab freed stayed part of this
-        // process's resident set until it quit.
-        servo_allocator_purge();
+        // LN-R225 A4: closing the shown tab moves the person onto its neighbour, and that neighbour may be a
+        // discarded shell. Left as it is they would be looking at `about:blank` with no way back, so the tab that
+        // just became the shown one reloads exactly as it would under `Browser::select`.
+        if let Some(shown) = self.tabs.active_id() {
+            self.reload_discarded(shown);
+        }
         if previous == Some(id) {
             self.switched(None);
         } else {
@@ -1965,24 +2003,31 @@ impl Browser {
         self.delegate.shown.set(Some(webview.id()));
         webview.show();
         webview.set_focused(true);
-        // LN-C170: the new tab's own page needs the cosmetic rules re-run and the bar re-told its switch, pause state
+        // the new tab's own page needs the cosmetic rules re-run and the bar re-told its switch, pause state
         // and count; a site-level pause bites on the requests this page makes next.
         self.delegate.apply_adblock_to_shown(&webview);
         if let Some(ax) = &self.ax {
-            let mut page = ax.lock().unwrap();
-            page.clear();
-            if let Some(url) = webview.url() {
-                page.set_origin(url.origin().ascii_serialization());
-                page.set_url(url.to_string());
+            // Asked of the engine first, with no lock held: the address, the window, the load and the
+            // strip. What `set_accessibility_active` does to the tree below cannot change any of them.
+            let address = webview.url().map(|url| (url.origin().ascii_serialization(), url.to_string()));
+            let snap = self.ax_snapshot();
+            {
+                let mut page = ax.lock().unwrap();
+                page.clear();
+                if let Some((origin, url)) = address {
+                    page.set_origin(origin);
+                    page.set_url(url);
+                }
             }
-            self.fill_ax(&mut page);
             // The guard goes before the call into Servo, not after it: `set_accessibility_active` hands the
-            // WebView's own root node to `Delegate::notify_accessibility_tree_update` on this thread before
-            // it answers, and that reply locks `ax` again (LN-C164).
-            drop(page);
+            // WebView's own root node to `Delegate::notify_accessibility_tree_update` on this thread when the
+            // webview already has its document's tree (a tab shown again after a pop-up closed), and that
+            // reply locks `PageAx` again — which is how switching tabs used to hang the window (LN-C164,
+            // LN-C175). `activate_ax` is the half that records the tree id once the call has answered.
             if self.ax_on {
                 activate_ax(&self.ax, || webview.set_accessibility_active(true));
             }
+            apply_ax_snapshot(&mut ax.lock().unwrap(), snap);
         }
         // Its last frame may be long gone from `Page`.
         self.delegate.frame_ready.set(true);
@@ -2002,37 +2047,55 @@ impl Browser {
         self.control();
     }
 
-    /// What the shown tab is, for the page the agent's socket reads: the window it paints in, whether
-    /// a load is in flight, and the strip. `PageAx` is the only thing this thread and that socket share,
-    /// so anything a reply needs has to come through it.
-    fn fill_ax(&self, ax: &mut lucinanet_ax::PageAx) {
-        if let Some(viewport) = self.ax_viewport() {
-            ax.set_viewport(viewport);
+    /// What the shown tab is, read off the engine with no lock held: the window it paints in, whether
+    /// a load is in flight, and the strip. [`apply_ax_snapshot`] is the half that writes them into the
+    /// page (preserving any mirrored scroll origin), which is the only part that needs `PageAx`'s lock.
+    fn ax_snapshot(&self) -> AxSnapshot {
+        AxSnapshot {
+            viewport: self.ax_viewport([0, 0]),
+            loading: loading(self.shown()),
+            tabs: self.ax_tabs(),
         }
-        ax.set_loading(loading(self.shown()));
-        ax.set_tabs(self.ax_tabs());
     }
 
-    /// Push the shown tab's state into the page now, for a request that only asks (wait, find).
+    /// Push the shown tab's state into the page now, for a request that only asks (wait, find), and ask
+    /// the page where it is scrolled. The answer comes on the engine's own thread a moment later
+    /// ([`Browser::mirror_viewport`]), and the page's own changes are what wake whoever waits for it.
     fn ax_state(&self) {
         if let Some(ax) = &self.ax {
-            self.fill_ax(&mut ax.lock().unwrap());
+            let snap = self.ax_snapshot();
+            apply_ax_snapshot(&mut ax.lock().unwrap(), snap);
         }
+        self.mirror_viewport();
     }
 
-    /// The window the shown tab paints into, as `[x, y, width, height]` in the CSS pixels the tree's
-    /// own bounds are in: Servo reports the rendering context's size in device pixels. The tree carries
-    /// no scroll offset to the embedder, so `y` stays at the document's top and a snapshot names the
-    /// nodes below it instead of guessing where they are.
-    fn ax_viewport(&self) -> Option<[i32; 4]> {
+    /// Ask the shown page its own four numbers — where it is scrolled and how big its window is, in CSS
+    /// pixels — and mirror them into [`lucinanet_ax::PageAx`], which is the only place the socket's tree
+    /// and the page's live layout can meet. Fired when an agent asks something of the page and never on a
+    /// clock, and it moves the mirrored window only when the page really did move.
+    fn mirror_viewport(&self) {
+        let Some(ax) = self.ax.clone() else { return };
+        self.shown().evaluate_javascript(PAGE_VIEWPORT_JS, move |answer| {
+            let viewport = match answer {
+                Ok(JSValue::String(json)) => page_viewport(&json),
+                _ => None,
+            };
+            if let Some(viewport) = viewport {
+                ax.lock().unwrap().set_viewport(viewport);
+            }
+        });
+    }
+
+    /// The window the shown tab paints into, as `[x, y, width, height]` in the document CSS pixels the
+    /// tree's own bounds are in: Servo reports the rendering context's size in device pixels, so it is
+    /// divided by the same factor that maps a click, which carries the page's zoom too. The origin is the
+    /// page's scroll, because a window over the document is a different rectangle from a window over the
+    /// screen — confusing the two is what labelled an element in plain sight `(off screen)`.
+    fn ax_viewport(&self, scrolled: [i32; 2]) -> Option<[i32; 4]> {
         let webview = self.shown();
         let size = webview.size();
         let dpr = webview.device_pixels_per_css_pixel().get();
-        if dpr <= 0.0 || size.width <= 0.0 || size.height <= 0.0 {
-            return None;
-        }
-        let css = |device: f32| (device / dpr).round().clamp(0.0, i32::MAX as f32) as i32;
-        Some([0, 0, css(size.width), css(size.height)])
+        ax_viewport_of([size.width, size.height], dpr, scrolled)
     }
 
     /// The strip as the `tabs` reply shows it: the number a person counts, what the tab is called, and
@@ -2114,33 +2177,28 @@ impl Browser {
         // The mirror first and the mark last, for the opposite order would undo the wait: the socket has
         // already said a load is in flight, and the page being left still answers "complete" until Servo
         // reports the traversal, so mirroring after would clear the promise the wait is held to.
-        self.ax_state();
         if let Some(ax) = &self.ax {
-            ax.lock().unwrap().history_pending();
+            // One critical section: the snapshot's stale `loading = false` must never be observable
+            // to a waiting socket thread before `history_pending()` re-marks the load in flight.
+            let snap = self.ax_snapshot();
+            let mut guard = ax.lock().unwrap();
+            apply_ax_snapshot(&mut guard, snap);
+            guard.history_pending();
         }
+        self.mirror_viewport();
     }
 
-    /// `{"op":"press"}`: one key to whatever the page has focused, sent exactly as the window's own typing
-    /// is — a down and an up, no code, no modifiers (`Cmd::Key`). The socket lets through only the nine
-    /// names of `lucinanet_ax::PRESS_KEYS`; one that reaches here unmapped means the two lists diverged,
-    /// and nothing is pressed.
-    fn agent_press(&self, name: &str) {
-        let Some(key) = press_key_of(name) else {
-            eprintln!("lucinanet: accessibility: no key named {name}");
+    /// `{"op":"press"}`: one key or chord to whatever the page has focused, sent exactly as the window's
+    /// own typing is — a down and an up, no code ([`chord_of`], [`press_key`]). The socket has already
+    /// canonicalised the name with [`lucinanet_ax::parse_chord`], so what arrives here is `Enter`, `é`,
+    /// `Control+a` or `Shift+Tab`; one this cannot map means the two lists diverged, and nothing is
+    /// pressed.
+    fn agent_press(&self, chord: &str) {
+        let Some((key, modifiers)) = chord_of(chord) else {
+            eprintln!("lucinanet: accessibility: no key for the chord {chord}");
             return;
         };
-        let webview = self.shown().clone();
-        for state in [KeyState::Down, KeyState::Up] {
-            webview.notify_input_event(InputEvent::Keyboard(KeyboardEvent::new_without_event(
-                state,
-                key.clone(),
-                Code::Unidentified,
-                Location::Standard,
-                Modifiers::empty(),
-                false,
-                false,
-            )));
-        }
+        press_key(self.shown(), key, modifiers);
     }
 
     /// `{"op":"eval"}`: one expression, run in the page shown. Script is the engine's and the tree holds
@@ -2174,30 +2232,183 @@ impl Browser {
         });
     }
 
-    /// `{"op":"click_at"}`: a real press and release at a point, for the place a node id does not reach —
-    /// the corner of a banner the tree never named, the cookie dialog painted over the button. The point
-    /// is in the CSS pixels the tree's bounds are in, and `Cmd::Button` is in the window's device pixels
-    /// (the pointer as winit reports it, less the page's own origin), so it is scaled by the same factor
-    /// [`Browser::ax_viewport`] divides the window's size by. What the page did in answer is mirrored,
-    /// exactly as a `press` mirrors it.
-    fn agent_click_at(&self, x: f32, y: f32) {
-        let webview = self.shown();
+    /// `{"op":"click_at"}`: a pointer moved to a point and pressed there, for the place a node id does not
+    /// reach — the corner of a banner the tree never named, the cookie dialog painted over the button. The
+    /// point is the window's own CSS pixel, the space `inspect` gives a rect in and `click --selector`
+    /// gives a centre in, and it is scaled by the same factor [`Browser::ax_viewport`] divides the
+    /// window's size by, which is the whole of the toolbar's and the page zoom's arithmetic: the page's
+    /// surface starts at its own `[0, 0]`, and a scroll belongs to the document rather than to the point
+    /// on the screen. The page is asked what stands at the point before anything is pressed, so a reply
+    /// names what was hit instead of what was hoped for, and a point outside the window never reaches it.
+    fn agent_click_at(&self, x: f32, y: f32, reply: mpsc::Sender<ActionOutcome>) {
+        let webview = self.shown().clone();
         let dpr = webview.device_pixels_per_css_pixel().get();
-        if !dpr.is_finite() || dpr <= 0.0 {
-            eprintln!("lucinanet: accessibility: no scale factor to click at ({x}, {y}) with");
-            self.ax_state();
+        let Some(device) = device_point(x, y, dpr) else {
+            let _ = reply.send(ActionOutcome::refused(
+                "engine_failed",
+                "the page has no scale factor to click with",
+                serde_json::json!({ "point": [x, y], "dispatched": false }),
+            ));
             return;
+        };
+        let size = webview.size();
+        if let Some([_, _, width, height]) = ax_viewport_of([size.width, size.height], dpr, [0, 0]) {
+            if x < 0.0 || y < 0.0 || x >= width as f32 || y >= height as f32 {
+                let _ = reply.send(ActionOutcome::refused(
+                    "out_of_viewport",
+                    format!("({x}, {y}) is outside the window, which is {width} by {height} CSS pixels"),
+                    serde_json::json!({ "point": [x, y], "window": [width, height], "dispatched": false }),
+                ));
+                return;
+            }
         }
-        let (x, y) = (x * dpr, y * dpr);
-        for down in [true, false] {
-            apply(
-                webview,
-                Cmd::Button { down, x, y },
-                &self.delegate.news,
-                &self.delegate.downloads,
-            );
-        }
-        self.ax_state();
+        let script = inspect_script(&lucinanet_ax::InspectMode::At { x, y });
+        webview.clone().evaluate_javascript(script, move |answer| {
+            let stack = match inspect_answer(answer) {
+                Ok(stack) => stack,
+                Err(why) => {
+                    let _ = reply.send(ActionOutcome::failed(why));
+                    return;
+                },
+            };
+            // The topmost of the stack is what the press will reach. Nothing there at all is a point on no
+            // document, and pressing it would tell the engine where the cursor is not.
+            let Some(target) = stack.as_array().and_then(|stack| stack.first()).cloned() else {
+                let _ = reply.send(ActionOutcome::refused(
+                    "no_target",
+                    "nothing is painted at that point",
+                    serde_json::json!({ "point": [x, y], "dispatched": false }),
+                ));
+                return;
+            };
+            click_point(&webview, device);
+            let _ = reply.send(ActionOutcome::done(serde_json::json!({
+                "point": [x, y],
+                "point_space": "viewport_css",
+                "point_device": [device[0], device[1]],
+                "target": target,
+                "dispatched": true,
+            })));
+        });
+    }
+
+    /// `{"op":"probe"}`: what the live page says about the element a selector names, right now
+    /// ([`probe_script`]). The socket asks this once and then again on every change the page reports,
+    /// which is how an element is waited for with no clock anywhere in it.
+    fn agent_probe(&self, selector: &str, nth: Option<usize>, reply: mpsc::Sender<ActionOutcome>) {
+        let script = probe_script(selector, nth);
+        let script_again = script.clone();
+        let webview = self.shown().clone();
+        let deferred = self.deferred.clone();
+        let ax = self.ax.clone();
+        webview.clone().evaluate_javascript(script, move |answer| {
+            let outcome = probe_outcome(answer, ax.as_ref());
+            // Two consecutive layout readings are what Playwright's stability check requires: the very
+            // first look (or one right after scrollIntoView) has no prior box to compare against yet,
+            // so `probe_script` records the box and reports `moved: true`. Queue one follow-up probe
+            // after the next event-loop spin (outside Servo's evaluator borrow) so a static element
+            // confirms stability immediately while a genuinely moving one still reports `moved: true`.
+            let needs_second_frame = outcome.ok
+                && outcome.fields["found"].as_bool() == Some(true)
+                && outcome.fields["visible"].as_bool() == Some(true)
+                && outcome.fields["moved"].as_bool() == Some(true);
+            if needs_second_frame {
+                let ax2 = ax.clone();
+                deferred.borrow_mut().push(Box::new(move || {
+                    webview.evaluate_javascript(script_again, move |answer2| {
+                        let _ = reply.send(probe_outcome(answer2, ax2.as_ref()));
+                    });
+                }));
+            } else {
+                let _ = reply.send(outcome);
+            }
+        });
+    }
+
+    /// `{"op":"observe"}`: arm the page's watch over its own document ([`OBSERVE_JS`]). Nothing is
+    /// answered on a channel — the news arrives twice over, as this script's own `moved` for a change that
+    /// beat the arming and as the page's console line for the next one — and each lands as a change to
+    /// [`lucinanet_ax::PageAx`], which is what wakes a waiting socket thread to ask the page once more.
+    fn agent_observe(&self) {
+        let Some(ax) = self.ax.clone() else { return };
+        self.shown().evaluate_javascript(OBSERVE_JS, move |answer| {
+            let moved = match answer {
+                Ok(JSValue::String(json)) => observed_move(&json),
+                _ => false,
+            };
+            if moved {
+                ax.lock().unwrap().page_changed();
+            }
+        });
+    }
+
+    /// `{"op":"type"}` and `{"op":"fill"}`: the keys a field is given, as real keyboard events and nothing
+    /// else. The socket has already waited for the element to be there, painted, enabled and reachable;
+    /// this takes the focus for it ([`focus_script`], or the page's own focus when no element was named),
+    /// empties it with the select-all chord and a Backspace when the tool was a `fill`, types the text
+    /// character by character ([`type_text`]), and then asks the page what the focused element now holds —
+    /// so a reply says what the page ends up saying, not only what was sent to it.
+    fn agent_type(
+        &self,
+        text: &str,
+        selector: Option<&str>,
+        nth: Option<usize>,
+        clear: bool,
+        reply: mpsc::Sender<ActionOutcome>,
+    ) {
+        let webview = self.shown().clone();
+        let deferred = self.deferred.clone();
+        let script = match selector {
+            Some(selector) => focus_script(selector, nth),
+            None => FOCUSED_JS.to_string(),
+        };
+        let named = selector.is_some();
+        let selector = selector.map(str::to_owned);
+        let text = text.to_owned();
+        webview.clone().evaluate_javascript(script, move |answer| {
+            let target = match selector {
+                Some(_) => match focus_outcome(answer) {
+                    Ok(target) => target,
+                    Err(outcome) => {
+                        let _ = reply.send(outcome);
+                        return;
+                    },
+                },
+                // Keys with no element named go to whatever the page is already looking at, which is what a
+                // person typing does: the answer says where they landed rather than pretending to have
+                // chosen it.
+                None => match inspect_answer(answer) {
+                    Ok(target) => target,
+                    Err(why) => {
+                        let _ = reply.send(ActionOutcome::failed(why));
+                        return;
+                    },
+                },
+            };
+            let chars = text.chars().count() as u64;
+            if clear {
+                if let Some((key, modifiers)) = chord_of(SELECT_ALL_CHORD) {
+                    press_key(&webview, key, modifiers);
+                }
+                press_key(&webview, Key::Named(NamedKey::Backspace), Modifiers::empty());
+            }
+            type_text(&webview, &text);
+            let read_back = webview.clone();
+            deferred.borrow_mut().push(Box::new(move || {
+                read_back.evaluate_javascript(FOCUSED_JS, move |answer| {
+                    let now = inspect_answer(answer)
+                        .unwrap_or_else(|why| serde_json::json!({ "why": why }));
+                    let _ = reply.send(ActionOutcome::done(serde_json::json!({
+                        "target": target,
+                        "focus_named": named,
+                        "chars": chars,
+                        "cleared": clear,
+                        "dispatched": true,
+                        "now": now,
+                    })));
+                });
+            }));
+        });
     }
 
     /// One zoom step on the shown tab: from the level it shows, by the Firefox table, kept for its host.
@@ -2248,8 +2459,10 @@ impl Browser {
         // strip knows them; the map is rebuilt whole, so a closed tab leaves nothing behind.
         self.delegate.errlog.borrow_mut().remember_tabs(self.tabs.iter().map(|(id, tab)| (tab.webview.id(), id)));
         // The socket's `tabs` answers from the page, so the strip is copied there as it is drawn here.
+        // The engine is asked for all of it first: this walk of the tabs is a `webview.*` call each.
         if let Some(ax) = &self.ax {
-            self.fill_ax(&mut ax.lock().unwrap());
+            let snap = self.ax_snapshot();
+            apply_ax_snapshot(&mut ax.lock().unwrap(), snap);
         }
         self.news(News::Tabs {
             tabs,
@@ -2424,7 +2637,7 @@ fn servo_theme(theme: lucinanet_settings::Theme) -> Theme {
 /// `background-color` is transparent (`layout::display_list`). A plain HTML document - a server's `404 Not
 /// Found`, an error page, a page whose CSS failed to load - is all transparent `html` and `body`, so its text
 /// lands here and nowhere else. Servo ships white, and Night Mode's `CanvasText` is `#e8e8e8`, so an unstyled
-/// page read near-white on white: 1.22:1, not readable (LN-C065). Dark answers with the surface the internal
+/// page read near-white on white: 1.22:1, not readable. Dark answers with the surface the internal
 /// pages already use - `home.rs` and `settings_page.rs` both paint `#16161b` - and light keeps the white.
 fn shell_bg_for_theme(theme: Theme) -> [f64; 4] {
     match theme {
@@ -2448,7 +2661,7 @@ fn loading(webview: &WebView) -> bool {
 /// `WebViewDelegate::notify_accessibility_tree_update` from inside `set_accessibility_active`, on the thread
 /// that called it, and that reply locks `ax` to `apply` the update. A guard held across the call waited on a
 /// lock the same thread already owned, which is how switching tabs stopped the engine thread for good
-/// (LN-C164).
+///.
 fn activate_ax(
     ax: &Option<Arc<Mutex<lucinanet_ax::PageAx>>>,
     activate: impl FnOnce() -> Option<servo::accesskit::TreeId>,
@@ -2463,8 +2676,9 @@ fn activate_ax(
     }
 }
 
-fn blank() -> Url {
-    Url::parse("about:blank").expect("a valid URL")
+/// The page the tab left behind when the last one closes opens on: the start page, as a new tab's.
+fn last_tab_replacement() -> Url {
+    home_url()
 }
 
 /// A control as plain data for the window, which cannot hold Servo's objects. Only dialogs and `<select>`s
@@ -2522,6 +2736,413 @@ fn describe(number: u64, webview: &WebView, control: &EmbedderControl) -> Option
 }
 
 const NAVIGATION_TIMING: &str = "JSON.stringify(performance.getEntriesByType('navigation').concat(performance.getEntriesByType('paint')).map(e => [e.name, e.domainLookupStart, e.domainLookupEnd, e.connectStart, e.secureConnectionStart, e.connectEnd, e.requestStart, e.responseStart, e.responseEnd, e.domInteractive, e.domContentLoadedEventEnd, e.domComplete, e.loadEventEnd, e.startTime]))";
+
+// ---------------------------------------------------------------------------------------------
+// The agent's element tools: the scripts the live page is asked with, and the arithmetic between
+// the page's CSS pixels, the document's and the window's device pixels (crates/lucinanet-ax).
+// ---------------------------------------------------------------------------------------------
+
+/// The page's own four numbers, as one JSON array: where it is scrolled and how big its window is, both
+/// in CSS pixels. The embedder knows the size of the surface it paints into and nothing at all about a
+/// page's scroll, and a tree's bounds are in the document's pixels — so without these the socket's
+/// `(off screen)` is a guess, and it was a wrong one.
+const PAGE_VIEWPORT_JS: &str = r##"JSON.stringify([window.scrollX || 0, window.scrollY || 0, window.innerWidth || 0, window.innerHeight || 0])"##;
+
+/// The page's answer as the window it shows: `[x, y, width, height]` in the document's CSS pixels. Four
+/// finite numbers or nothing: a page that answers `null`, a window of no size, and a page that replaced
+/// `JSON.stringify` all leave the mirror holding what it last knew rather than claiming the page is
+/// nowhere, which is the difference between a stale answer and a wrong one.
+fn page_viewport(json: &str) -> Option<[i32; 4]> {
+    let numbers: Vec<f64> = serde_json::from_str(json).ok()?;
+    if numbers.len() != 4 || !numbers.iter().all(|n| n.is_finite()) {
+        return None;
+    }
+    let css = |value: f64| value.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+    let (width, height) = (css(numbers[2]), css(numbers[3]));
+    (width > 0 && height > 0).then_some([css(numbers[0]), css(numbers[1]), width, height])
+}
+
+/// What the page writes when the document it was asked to watch moves. The console is the one channel a
+/// page has to this host that is already wired up ([`Delegate::show_console_message`]), and the line is the
+/// driver's own: it wakes a wait and is kept out of every log, because nobody asked to read it.
+const OBSERVE_MARK: &str = "__lucina_observe__";
+
+/// Arm the page's own watch, for a thread waiting on something in the document.
+///
+/// `PageAx` mirrors what the embedder is told — a load, an address, a scroll, the strip — and a dialog a
+/// page puts up on its own is none of those, so a wait for an element would sleep to its budget and never
+/// look again. One `MutationObserver` is installed and kept between armings, counting: the arming answers
+/// whether the count already moved, which is a change that landed between the caller's look and its sleep,
+/// and a later change is reported by the line above. `armed` makes the report once per arming, so a page
+/// that redraws itself every frame costs a waiter one look more rather than a flood of them.
+const OBSERVE_JS: &str = r##"(() => {
+  const mark = "__lucina_observe__";
+  let seen = window.__lucinaObserve;
+  if (!seen) {
+    seen = window.__lucinaObserve = { count: 0, told: 0, armed: false };
+    const tell = () => {
+      seen.count += 1;
+      if (seen.armed && seen.count !== seen.told) {
+        seen.armed = false;
+        seen.told = seen.count;
+        console.log(mark + " " + seen.count);
+      }
+    };
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      new MutationObserver(tell).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    }
+    // A load and a thrown script are both a page that has done something since it was last read.
+    window.addEventListener("load", tell);
+    window.addEventListener("error", tell);
+  }
+  const moved = seen.count !== seen.told;
+  if (moved) { seen.told = seen.count; } else { seen.armed = true; }
+  // `watches` says whether this page can report a change at all, which is the difference between a wait
+  // that is asleep and a wait that has nothing to wake it.
+  return JSON.stringify({ moved: moved, watches: typeof MutationObserver === "function" });
+})()"##;
+
+/// What an arming answered: whether the document moved since the last one. Any other answer — a page with
+/// no `JSON`, a script that threw, a page that is not there to run it — is read as no news, which leaves
+/// the mirror holding what it knew rather than inventing a change.
+fn observed_move(json: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(json)
+        .map(|answer| answer["moved"].as_bool() == Some(true))
+        .unwrap_or(false)
+}
+
+/// Whether a console line is the driver's watch reporting a change, rather than a page's own words.
+fn is_observed(message: &str) -> bool {
+    message.trim_start().starts_with(OBSERVE_MARK)
+}
+
+/// The shown tab's window in the document's CSS pixels, from the device-pixel size the engine paints
+/// into, the factor that turns one CSS pixel into one device pixel (the page's zoom folded into it, which
+/// is why a 1.302 screen and a page at 110 % both land on the right element), and where the page is
+/// scrolled. Nothing when there is no surface yet, which is a page with no window to name.
+fn ax_viewport_of(device: [f32; 2], dpr: f32, scrolled: [i32; 2]) -> Option<[i32; 4]> {
+    if !dpr.is_finite() || dpr <= 0.0 || device[0] <= 0.0 || device[1] <= 0.0 {
+        return None;
+    }
+    let css = |device: f32| (device / dpr).round().clamp(0.0, i32::MAX as f32) as i32;
+    Some([scrolled[0], scrolled[1], css(device[0]), css(device[1])])
+}
+
+/// A point in the window's own CSS pixels — the space `inspect` reports a rect in, the space
+/// `getBoundingClientRect` answers in, and the space `click-at` is asked in — as the device pixels a
+/// pointer event carries. The toolbar is not part of this map and needs no arithmetic of its own: the
+/// page's surface starts at its own `[0, 0]`, however much chrome is drawn above it, and winit's cursor
+/// is turned into the same space before a real click reaches the engine.
+fn device_point(x: f32, y: f32, dpr: f32) -> Option<[f32; 2]> {
+    (dpr.is_finite() && dpr > 0.0).then(|| [x * dpr, y * dpr])
+}
+
+/// One press and release of the primary button at a point in the page's device pixels, with the pointer
+/// moved there first: a page that answers a hover, runs a `mouseover` listener or opens a menu on the way
+/// in needs the move before the press, which is what a real mouse does and what a bare button event is
+/// not. The same two events the window sends, by way of the same `notify_input_event`.
+fn click_point(webview: &WebView, device: [f32; 2]) {
+    let point = DevicePoint::new(device[0], device[1]).into();
+    webview.notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(point)));
+    for action in [MouseButtonAction::Down, MouseButtonAction::Up] {
+        webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
+            action,
+            MouseButton::Primary,
+            point,
+        )));
+    }
+}
+
+/// One key to the page, down or up, exactly as the window's own typing sends it: no code, no repeat, and
+/// the modifier state the page reads off the event.
+fn key_event(webview: &WebView, key: Key, state: KeyState, modifiers: Modifiers) {
+    webview.notify_input_event(InputEvent::Keyboard(KeyboardEvent::new_without_event(
+        state,
+        key,
+        Code::Unidentified,
+        Location::Standard,
+        modifiers,
+        false,
+        false,
+    )));
+}
+
+/// A key and its release: one press, as a page sees it.
+fn press_key(webview: &WebView, key: Key, modifiers: Modifiers) {
+    key_event(webview, key.clone(), KeyState::Down, modifiers);
+    key_event(webview, key, KeyState::Up, modifiers);
+}
+
+/// `text` as keys, character for character: a down and an up whose `Key::Character` holds the character
+/// itself, which is how a keyboard layout hands a page a letter and the only way the page's own `input`
+/// and `change` handlers run at all. A Rust string is scalar values, so a Danish `æ`, an accented `é` and
+/// an emoji are each exactly one key, and nothing here stops at ASCII. A capital rides with `Shift`,
+/// because that is what a real keyboard sends and what a page's `event.key` reads.
+fn type_text(webview: &WebView, text: &str) {
+    for ch in text.chars() {
+        let shift = ch.is_uppercase();
+        let modifiers = if shift { Modifiers::SHIFT } else { Modifiers::empty() };
+        if shift {
+            key_event(webview, Key::Named(NamedKey::Shift), KeyState::Down, Modifiers::empty());
+        }
+        for state in [KeyState::Down, KeyState::Up] {
+            key_event(webview, Key::Character(ch.to_string()), state, modifiers);
+        }
+        if shift {
+            key_event(webview, Key::Named(NamedKey::Shift), KeyState::Up, Modifiers::empty());
+        }
+    }
+}
+
+/// The chord a page reads as "everything in this field": Ctrl on LucinaOS and Windows, Cmd on a Mac,
+/// which is the same split the window's own editing chords make (`browser.rs`).
+#[cfg(not(target_os = "macos"))]
+const SELECT_ALL_CHORD: &str = "Control+a";
+#[cfg(target_os = "macos")]
+const SELECT_ALL_CHORD: &str = "Meta+a";
+
+/// A canonical chord from [`lucinanet_ax::parse_chord`] as the key and the modifier flags a page sees:
+/// `Control+a`, `Shift+Tab`, `Meta+c`, `Enter`, `é`. A chord this cannot map means the socket's list and
+/// the engine's diverged, and nothing is pressed rather than something guessed.
+fn chord_of(chord: &str) -> Option<(Key, Modifiers)> {
+    let mut parts = chord.split('+');
+    let key = parts.next_back()?;
+    let mut modifiers = Modifiers::empty();
+    for name in parts {
+        let bit = match name {
+            "Control" => Modifiers::CONTROL,
+            "Alt" => Modifiers::ALT,
+            "Shift" => Modifiers::SHIFT,
+            "Meta" => Modifiers::META,
+            _ => return None,
+        };
+        if modifiers.contains(bit) {
+            return None;
+        }
+        modifiers |= bit;
+    }
+    Some((press_key_of(key)?, modifiers))
+}
+
+/// The head both element scripts ride on: the one way an element of the live page is picked and
+/// described, so that a probe's answer, a click's target and a field's read-back name the same thing in
+/// the same words. `pick` is the whole of a selector's meaning — how many matched and which one was
+/// asked for — and throws with the page's own words when the page cannot read the selector.
+const ELEMENT_JS: &str = r##"(() => {
+  const n = (v) => Math.round(v * 100) / 100;
+  const names = (el) => (typeof el.className == "string" ? el.className.trim().split(/\s+/).filter((s) => s.length > 0).slice(0, 3) : []);
+  const describe = (el) => {
+    const tag = (el.tagName || "").toLowerCase();
+    const id = el.id ? "#" + el.id : "";
+    const kind = tag + id + (names(el).length > 0 ? "." + names(el).join(".") : "");
+    return kind || "an element";
+  };
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return [n(r.left), n(r.top), n(r.width), n(r.height)];
+  };
+  const disabledHost = (el) => {
+    for (let p = el; p; p = p.parentElement) { if (p.disabled === true) { return true; } }
+    return false;
+  };
+  const pick = (selector, want) => {
+    const all = document.querySelectorAll(selector);
+    const index = want < 0 ? 0 : want;
+    return { matched: all.length, index, el: all[index] || null };
+  };
+  const message = (e) => "the page could not read that selector: " + (e && e.message ? e.message : String(e));
+"##;
+
+/// The tail: the head above opens an arrow function, and each script's body is its return.
+const ELEMENT_JS_END: &str = "})()";
+
+/// A selector and an index as two JavaScript literals. Quoted through JSON, because a JSON string is a
+/// JavaScript string: a selector carrying a quote, a backslash or a newline stays one argument and never
+/// becomes script. The index is a number Rust already checked, and `-1` means "the first".
+fn js_args(selector: &str, nth: Option<usize>) -> (String, String) {
+    let index = nth.map_or(-1, |nth| nth.min(i64::MAX as usize) as i64);
+    (
+        serde_json::to_string(selector).unwrap_or_else(|_| r#""""#.to_string()),
+        index.to_string(),
+    )
+}
+
+/// `{"op":"probe"}`: the one question a `click`, a `type`, a `fill` and a `wait --selector` are all built
+/// from, asked of the live page in a single script. Rects, styles and what is painted over what belong to
+/// layout and to the page, and are in no tree, which is why the page has to be asked at all. The answer is
+/// everything the socket needs to decide the same question for all four tools: how many matched and which
+/// one it took, whether the element is painted, enabled and reachable at its own centre, what stands over
+/// it, where the page is scrolled and how big its window is — and whether its box moved since the last
+/// time this page was asked, which the page remembers because the two looks are two round trips apart and
+/// the page is the one place both of them see.
+fn probe_script(selector: &str, nth: Option<usize>) -> String {
+    let (selector, want) = js_args(selector, nth);
+    let body = r##"  const out = {
+    matched: 0, index: 0, found: false, attached: false, visible: false, enabled: false,
+    receives: false, in_window: false, focused: false, moved: true, scrolled: false,
+    rect: [0, 0, 0, 0], center: [0, 0],
+    scroll: [window.scrollX || 0, window.scrollY || 0],
+    window: [window.innerWidth || 0, window.innerHeight || 0],
+    tag: "", id: "", class: "", described: "", text: "", value: "",
+  };
+  let got;
+  try { got = pick(SELECTOR, WANT); } catch (e) {
+    out.error = message(e);
+    return JSON.stringify(out);
+  }
+  out.matched = got.matched;
+  out.index = got.index;
+  const el = got.el;
+  if (!el) { return JSON.stringify(out); }
+  out.found = true;
+  out.attached = el.isConnected !== false;
+  out.tag = (el.tagName || "").toLowerCase();
+  out.id = el.id || "";
+  out.class = typeof el.className == "string" ? el.className : "";
+  out.described = describe(el);
+  out.text = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  out.value = typeof el.value == "string" ? el.value.slice(0, 120) : "";
+  const centre = () => { const r = box(el); return [n(r[0] + r[2] / 2), n(r[1] + r[3] / 2)]; };
+  const inWindow = (c) => c[0] >= 0 && c[1] >= 0 && c[0] < out.window[0] && c[1] < out.window[1];
+  if (!inWindow(centre())) {
+    try { el.scrollIntoView({ block: "center", inline: "center" }); } catch (e) {}
+    out.scrolled = true;
+    out.scroll = [window.scrollX || 0, window.scrollY || 0];
+  }
+  out.rect = box(el);
+  out.center = centre();
+  out.in_window = inWindow(out.center);
+  const style = getComputedStyle(el);
+  out.visible = style.display != "none" && style.visibility == "visible" && out.rect[2] > 0 && out.rect[3] > 0;
+  out.enabled = !disabledHost(el);
+  out.focused = document.activeElement === el;
+  const top = document.elementFromPoint(out.center[0], out.center[1]);
+  out.receives = !!top && (top === el || el.contains(top));
+  if (top && top !== el && !el.contains(top)) {
+    out.blocked_by = { described: describe(top), tag: (top.tagName || "").toLowerCase(), id: top.id || "", rect: box(top) };
+  }
+  const mem = (window.__lucinanetProbe = window.__lucinanetProbe || {});
+  const key = SELECTOR + "\u0000" + got.index;
+  const now = out.rect.join(",");
+  out.moved = !(key in mem) || mem[key] != now;
+  mem[key] = now;
+  return JSON.stringify(out);
+"##;
+    let body = body.replace("WANT", &want);
+    format!("{ELEMENT_JS}{}\n{ELEMENT_JS_END}", body.replace("SELECTOR", &selector))
+}
+
+/// The element a selector names, given the focus — by the page's own `focus()`, which is what a person's
+/// click does to a field and what fires the field's own `focus` and `focusin` handlers. Nothing here
+/// writes a value: a field that is told what to say by script never tells its own page, and a page that
+/// does not know is a page that will not answer.
+fn focus_script(selector: &str, nth: Option<usize>) -> String {
+    let (selector, want) = js_args(selector, nth);
+    let body = r##"  const out = { matched: 0, index: 0, found: false, focused: false, tag: "", id: "", described: "" };
+  let got;
+  try { got = pick(SELECTOR, WANT); } catch (e) {
+    out.error = message(e);
+    return JSON.stringify(out);
+  }
+  out.matched = got.matched;
+  out.index = got.index;
+  const el = got.el;
+  if (!el) { return JSON.stringify(out); }
+  out.found = true;
+  out.tag = (el.tagName || "").toLowerCase();
+  out.id = el.id || "";
+  out.described = describe(el);
+  try { el.focus(); } catch (e) {}
+  out.focused = document.activeElement === el;
+  return JSON.stringify(out);
+"##;
+    let body = body.replace("WANT", &want);
+    format!("{ELEMENT_JS}{}\n{ELEMENT_JS_END}", body.replace("SELECTOR", &selector))
+}
+
+/// What the page has focused, and what that element now holds: the read-back after a `type` or a `fill`,
+/// so that a reply can say what the page ends up saying rather than only what was sent to it. Asked of the
+/// focused element rather than of the selector, because the keys went wherever they went and this is the
+/// only honest question about where they landed.
+const FOCUSED_JS: &str = r##"(() => {
+  const cut = (text) => (text || "").slice(0, 120);
+  const el = document.activeElement;
+  const page = !el || el === document.body || el === document.documentElement;
+  const tag = page ? "" : (el.tagName || "").toLowerCase();
+  const names = (!page && typeof el.className == "string") ? el.className.trim().split(/\s+/).filter((s) => s.length > 0).slice(0, 3) : [];
+  return JSON.stringify({
+    focused: !page,
+    tag: tag,
+    id: page ? "" : (el.id || ""),
+    described: page ? "the page" : ((tag + (el.id ? "#" + el.id : "") + (names.length > 0 ? "." + names.join(".") : "")) || "an element"),
+    value: typeof el.value == "string" ? cut(el.value) : cut(el.textContent),
+  });
+})()"##;
+
+/// A probe's answer as the outcome a reply carries: the page's own fields, verbatim, with its scroll and
+/// window mirrored into [`lucinanet_ax::PageAx`] while we are here — the same two numbers that decide
+/// whether a node's bounds are inside the window the owner looks at. A page that could not read the
+/// selector refuses in its own words; one that did not answer is the engine's failure, not the caller's.
+fn probe_outcome(
+    answer: Result<JSValue, servo::JavaScriptEvaluationError>,
+    ax: Option<&Arc<Mutex<lucinanet_ax::PageAx>>>,
+) -> ActionOutcome {
+    let fields = match inspect_answer(answer) {
+        Ok(fields) => fields,
+        Err(why) => return ActionOutcome::failed(why),
+    };
+    if let Some(why) = fields["error"].as_str().map(str::to_owned) {
+        return ActionOutcome::refused("bad_selector", why, fields);
+    }
+    if let Some(viewport) = probed_viewport(&fields) {
+        if let Some(ax) = ax {
+            ax.lock().unwrap().set_viewport(viewport);
+        }
+    }
+    ActionOutcome::done(fields)
+}
+
+/// The window as the page itself reported it in a probe: its scroll for the origin and its own size, so
+/// that the embedder's surface and the rounding of a scale factor never enter. Both come from one answer,
+/// which is why they agree with the rects in it.
+fn probed_viewport(fields: &serde_json::Value) -> Option<[i32; 4]> {
+    let number = |pair: &serde_json::Value, axis: usize| {
+        pair.as_array()?
+            .get(axis)?
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .map(|value| value.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32)
+    };
+    let (scroll, window) = (&fields["scroll"], &fields["window"]);
+    let (width, height) = (number(window, 0)?, number(window, 1)?);
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    Some([number(scroll, 0)?, number(scroll, 1)?, width, height])
+}
+
+/// What the page said about the element a `type` or a `fill` was asked for: the refusal it named, or the
+/// element the keys are going to. A selector the page cannot read is the caller's error, and an element
+/// that will not take the focus is the page's answer — a `div` with no tabindex, a field behind a dialog.
+fn focus_outcome(
+    answer: Result<JSValue, servo::JavaScriptEvaluationError>,
+) -> Result<serde_json::Value, ActionOutcome> {
+    let fields = match inspect_answer(answer) {
+        Ok(fields) => fields,
+        Err(why) => return Err(ActionOutcome::failed(why)),
+    };
+    if let Some(why) = fields["error"].as_str().map(str::to_owned) {
+        return Err(ActionOutcome::refused("bad_selector", why, fields));
+    }
+    if fields["focused"].as_bool() != Some(true) {
+        return Err(ActionOutcome::refused(
+            "not_focusable",
+            "the page would not give that element the focus",
+            fields,
+        ));
+    }
+    Ok(fields)
+}
 
 /// The head of every `inspect` script: the one way an element of the live page is described, so that the
 /// three modes answer the same question about it. Rects and computed styles are layout's, not the tree's —
@@ -2690,30 +3311,67 @@ const COMPAT_JS: &str = include_str!("compat.js");
 
 /// Off by default in Servo, needed by real sites: GitHub's file view dies without IntersectionObserver and
 /// adoptedStyleSheets. servoshell's experimental list, less what needs GL or a store we lack.
-const WEB_FEATURES: [&str; 12] = [
+const WEB_FEATURES: &[&str] = &[
     "dom_adoptedstylesheet_enabled",
     // The async Clipboard API: `navigator.clipboard`, its `readText` and its `writeText`. Off in Servo
     // (`components/config/prefs.rs`), and with it off `navigator.clipboard` is not merely broken but absent, so
     // a page that copies to the clipboard this way - a remote desktop putting the screen's selection on the
-    // machine's pasteboard when its window gains focus (voxl, CO-R238) - gets a `TypeError` and no clipboard
+    // machine's pasteboard when its window gains focus (voxl) - gets a `TypeError` and no clipboard
     // instead. Still `[SecureContext]`: an http page does not get it here either.
     "dom_async_clipboard_enabled",
+    // Composition events (`compositionstart`/`compositionupdate`/`compositionend` and the `data` they carry): the
+    // channel an input-method editor uses to build a CJK or accented string in a field before it commits. Chromium
+    // and Firefox fire them; off here, a page that tracks composition to fill a text field gets no events and no
+    // text until the commit, so an editor that previews the in-progress string shows nothing.
+    "dom_composition_event_enabled",
+    // The Cookie Store API (`cookieStore.get`/`getAll`/`delete`): Chromium-standard and already implemented
+    // behind an off switch. With it off `cookieStore` is absent, so a page that feature-detects it falls back to
+    // `document.cookie` and loses the SameSite/expiration control it asked for.
+    "dom_cookiestore_enabled",
     "dom_fontface_enabled",
     // IndexedDB: off by default in Servo, on in Chromium and Firefox, and sites expect it (lucinanet, 2026-11-04).
     "dom_indexeddb_enabled",
     "dom_intersection_observer_enabled",
+    // `OffscreenCanvas` and its worker-side `getContext`: Chromium-standard, off by default here, and a page
+    // that renders into a transferred canvas (a chart, a game, a video filter) sees no `OffscreenCanvas` at all
+    // without it.
+    "dom_offscreen_canvas_enabled",
+    // The Permissions API (`navigator.permissions.query`). Chromium-standard and on by default there; off here,
+    // so a page that checks `clipboard-read` or `geolocation` state before asking gets `ReferenceError` on the
+    // absent `navigator.permissions`.
+    "dom_permissions_enabled",
+    // The Storage Manager API (`navigator.storage.estimate`/`persist`). Chromium-standard; off, and a page that
+    // wants to keep its IndexedDB across a low-disk eviction reads `navigator.storage` as absent.
+    "dom_storage_manager_api_enabled",
+    // The Visual Viewport API (`visualViewport`): Chromium-standard. Off, so a page that lays out against the
+    // on-screen viewport on a pinch-zoom or keyboard reveal gets no `visualViewport` to measure.
+    "dom_visual_viewport_enabled",
     // Web Animations: this one pref gates the engine's `Animation`, `KeyframeEffect` and `Element.prototype.animate`
     // (not `document.timeline`, which is never gated). YouTube reads `Animation` while its own polyfill loader is still
     // in flight, and threw `ReferenceError` in every run where that loader lost the race (docs/compat-shims.md, B05).
     "dom_web_animations_enabled",
+    // WebGL2 (`canvas.getContext("webgl2")`, `WebGL2RenderingContext`). This pref only opens the WebGL2 half of the
+    // API; whether `getContext` returns anything at all still needs the engine's `webgl` cargo feature, which this
+    // build does not compile, so the effect here is that a build *with* webgl gets WebGL2 rather than WebGL1 alone.
+    // Chromium and Firefox ship it on, and a page that asks for `webgl2` before falling back expects it there.
+    "dom_webgl2_enabled",
     "layout_css_backdrop_filter_enabled",
     "layout_css_columns_enabled",
     "layout_css_container_queries_enabled",
+    // Elliptical border radii (`border-radius: 50% / 40%`) and the `ellipse()`/`inset()` shape functions for
+    // `clip-path`: Chromium-standard, off here, so a rounded/oval avatar or clip falls back to a rectangle.
+    "layout_css_ellipse_corners_enabled",
     "layout_css_font_variations_enabled",
     // `-webkit-line-clamp` (and the standard `line-clamp`) for CSS: the Lucina Chat popup clamps a page's summary to a
-    // few lines, and a build without this pref renders the whole snippet instead of truncating it (LN-C170).
+    // few lines, and a build without this pref renders the whole snippet instead of truncating it.
     "layout_css_line_clamp_enabled",
     "layout_css_masking_enabled",
+    // `-webkit-text-fill-color` and `-webkit-text-stroke`: the prefixed gradient-clipped-text idiom every WebKit-
+    // derived site still ships. Chromium accepts them; off here they are dropped and the text loses its color.
+    "layout_css_webkit_text_fill_color_enabled",
+    // CSS writing modes (vertical text via `writing-mode`/`text-orientation`): Chromium-standard and on by default
+    // there. Off here, a vertical-text layout (CJK sidebars, `text-orientation` labels) computes as horizontal.
+    "layout_css_writing_mode_enabled",
 ];
 
 pub fn start(starting: Starting) -> Box<dyn lucinanet_ui::Engine> {
@@ -2736,18 +3394,6 @@ fn set_platform_identity(preferences: &mut Preferences) {
     preferences.navigator_platform = lucinanet_ui::platform::host_identity().navigator_platform;
 }
 
-/// How many entries the HTTP cache may weigh in RAM. Servo's own default is 5000 and the number is a *weight*, not a
-/// count of urls, so a heavy site never reaches it and the bundles it did take are held next to the Redb disk cache
-/// under `http_cache_location` that already has them: a reload then costs a read rather than a few hundred MB of a
-/// browser's RSS (`LN-C175`, RAM #3).
-const RAM_HTTP_CACHE_ENTRIES: u64 = 128;
-
-/// The preferences this engine pays for memory rather than for speed. Set before `extra_prefs` is read, so an
-/// experiment that names one of them (`--pref network_http_cache_size=n`) still has the last word.
-fn set_memory_prefs(preferences: &mut Preferences) {
-    preferences.network_http_cache_size = RAM_HTTP_CACHE_ENTRIES;
-}
-
 fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
     let Starting {
         width,
@@ -2768,12 +3414,10 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
     let mut low_memory = LowMemory::default();
     let mut preferences = Preferences::default();
     set_platform_identity(&mut preferences);
-    // Before the `extra_prefs` loop below, so a named experiment beats the default set here.
-    set_memory_prefs(&mut preferences);
     // Each page kept for Back holds all its memory; further back reloads. How many follows the memory left
     // (docs/specs/history-depth.md, `HistoryDepth`).
     preferences.session_history_max_length = initial_history_depth();
-    for pref in WEB_FEATURES {
+    for &pref in WEB_FEATURES {
         preferences.set_value(pref, PrefValue::Bool(true));
     }
     // The page's accessibility tree, served with actions by node id through Juno's AccessKit adapter (lucina-ax,
@@ -2803,7 +3447,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         let _ = opts.debug.extend_from_string(&debug);
     }
     // The profile: cookies, HSTS, localStorage, IndexedDB and the storage registry live here and survive a restart.
-    // `LUCINANET_PROFILE_DIR=none` keeps everything in memory, as before 2026-11-04. An incognito session (LN-C014)
+    // `LUCINANET_PROFILE_DIR=none` keeps everything in memory, as before 2026-11-04. An incognito session
     // gets a directory of its own under the machine's temp instead - see [`ephemeral_profile_dir`], and the hook that
     // removes it below. Nothing of the session is then written where the real profile keeps its files.
     let home = if incognito { ephemeral_profile_dir() } else { profile_dir() };
@@ -2827,7 +3471,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
     let settings = Arc::new(Mutex::new(SettingsStore::open(profile.as_deref(), incognito)));
     // The shell's background is the colour an unstyled page paints its text on, so it belongs to the theme rather
     // than to the default: a run that starts in Night Mode must already have it, because `Servo::new` installs
-    // these preferences once and the first frame is painted from what it was given (LN-C065).
+    // these preferences once and the first frame is painted from what it was given.
     let initial_theme = settings.lock().unwrap_or_else(|e| e.into_inner()).theme();
     preferences.shell_background_color_rgba = shell_bg_for_theme(servo_theme(initial_theme));
     // A Mac desktop opens the socket by default: it is the owner's own machine, `Lucinet.app` is the app
@@ -2845,7 +3489,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         ax_wanted = true;
         preferences.set_value("accessibility_enabled", PrefValue::Bool(true));
     }
-    // CO-C083: the multiprocess and force_ipc switches (`mp.rs`). Not compiled without the `mp` feature.
+    // the multiprocess and force_ipc switches (`mp.rs`). Not compiled without the `mp` feature.
     #[cfg(feature = "mp")]
     crate::mp::apply(&mut opts, crate::mp::from_environment(profile.as_deref()));
     if incognito {
@@ -2956,6 +3600,18 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
     }
     servo.setup_logging();
     lucinanet_ui::phase("servo built");
+    // LN-C164 (Chromium/AU parity): a `!persistent` session cookie from a previous run survives in the profile's
+    // cookie jar across a restart, and the site reads it as a sign-in it can no longer finish — Entra ID's `esctx`,
+    // AU's `Identify_SessionId`, a MitID nonce — which is the "Restart login" trap after a reboot. Chromium clears
+    // session cookies on a normal startup; an incognito run already starts from an empty, ephemeral jar, so only
+    // the persistent profile is cleaned here. `LUCINANET_KEEP_SESSION_COOKIES=1` opts out (a debug run that wants a
+    // cookie to survive one restart).
+    if !incognito && std::env::var("LUCINANET_KEEP_SESSION_COOKIES").as_deref() != Ok("1") {
+        servo.site_data_manager().clear_session_cookies(None);
+        // V2: the clear is invisible in the journal otherwise, and a login loop is exactly the kind of incident
+        // where "did the startup cleanup run?" is the first question asked.
+        eprintln!("lucinanet: cleared session cookies on startup");
+    }
     let news: Rc<dyn Fn(News)> = Rc::new(move |n| news(n));
     let ax = ax_wanted.then(|| Arc::new(Mutex::new(lucinanet_ax::PageAx::new())));
     let (ax_control, ax_inbox) = mpsc::channel::<lucinanet_ax::Control>();
@@ -2976,7 +3632,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         }
     }
     // The blocker opens on the profile's switch, read the same way the zoom default is above: `about:settings` writes
-    // `prefs.json`, and this is what a fresh run obeys before the page ever re-applies it (LN-C170).
+    // `prefs.json`, and this is what a fresh run obeys before the page ever re-applies it.
     let content_blocking = settings.lock().unwrap_or_else(|e| e.into_inner()).settings().privacy.content_blocking;
     let delegate = Rc::new(Delegate {
         news,
@@ -2992,6 +3648,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         epoch: Instant::now(),
         activated: Cell::new(None),
         popups: Cell::new(0),
+        fresh_popups: RefCell::new(Default::default()),
         popup_noted: Cell::new(None),
         events: RefCell::new(Vec::new()),
         context: context.clone(),
@@ -3017,10 +3674,12 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
             why: None,
         }),
         adblock: RefCell::new(adblock::AdblockState::new(content_blocking)),
-        autoplay: RefCell::new(HashSet::new()),
-        loaded_url: RefCell::new(HashMap::new()),
     });
-    // The pill's start state, which is the whole of what the routes are before anyone presses it (LN-C018): the
+    // The engine's own delegate for the lines it raises with no web view - a worker's uncaught exception, a fault
+    // outside any tab. `ServoDelegate::show_console_message` above is what catches them; the `WebViewDelegate` is set
+    // per web view in `build`, this one is the whole `Servo`'s.
+    servo.set_delegate(delegate.clone());
+    // The pill's start state, which is the whole of what the routes are before anyone presses it: the
     // window has no way to know, and an absent news would leave it drawing a state it guessed.
     delegate.vpn_said(false);
     {
@@ -3071,6 +3730,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         user_content,
         ax: ax.clone(),
         ax_on: false,
+        deferred: Rc::new(RefCell::new(Vec::new())),
         next_control: 1,
         update_check: None,
         update_check_started: false,
@@ -3142,7 +3802,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
 
     let tracing = std::env::var_os("LUCINA_APP_TRACE").is_some();
     let (mut loops, mut spin_us, mut paint_total, mut last_report) = (0u32, 0u128, 0u128, Instant::now());
-    // LN-C158: when the last paint started and what it cost, and whether anything is waiting on the next frame -
+    // when the last paint started and what it cost, and whether anything is waiting on the next frame -
     // a press, a command, an agent ask, or a document that has not been painted yet. A page that animates keeps
     // `frame_ready` armed forever, and painting it back to back holds the thread that answers the window's keys
     // and the socket's `eval`: `eval_failed: the engine gave no answer in time`.
@@ -3153,9 +3813,13 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
             None => return,
             Some(handled) => urgent |= handled > 0,
         }
-        urgent |= drain_agent(&ax_inbox, &mut browser, &ax, &page) > 0;
+        urgent |= drain_agent(&ax_inbox, &mut browser, &delegate, &ax, &page) > 0;
         let spun = Instant::now();
         browser.servo.spin_event_loop();
+        let queued: Vec<_> = std::mem::take(&mut *browser.deferred.borrow_mut());
+        for task in queued {
+            task();
+        }
         spin_us += spun.elapsed().as_micros();
         loops += 1;
         urgent |= drain_events(&mut browser, &delegate) > 0;
@@ -3171,7 +3835,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
                 );
             });
         }
-        // LN-C158: a frame is owed. Before it is paid for, the inboxes are drained a second time - a command
+        // a frame is owed. Before it is paid for, the inboxes are drained a second time - a command
         // that arrived while the loop was spinning is answered ahead of a paint that costs tens of milliseconds,
         // not queued behind it - and the frame is then started at the page's own pace rather than at once. A
         // frame that waits keeps its flag armed and is paid on a later pass of this loop.
@@ -3182,7 +3846,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
                 None => return,
                 Some(handled) => urgent |= handled > 0,
             }
-            urgent |= drain_agent(&ax_inbox, &mut browser, &ax, &page) > 0;
+            urgent |= drain_agent(&ax_inbox, &mut browser, &delegate, &ax, &page) > 0;
             // The pop-up, the dialog and the closed tab the spin or a command just raised are part of what this
             // frame is painted from, so they are acted on before it, not after it.
             urgent |= drain_events(&mut browser, &delegate) > 0;
@@ -3247,12 +3911,24 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
             if let Some(report) = lucinanet_ui::memory::FIRST_PAINT.frame(Instant::now()) {
                 eprintln!("{}", report.line());
             }
+        } else if context.has_pending_pbo()
+            && last_paint.is_some_and(|(at, _)| at.elapsed() >= Duration::from_millis(12))
+        {
+            if context.flush_pending() {
+                let size = context.size();
+                let region = context.damage(size.width, size.height);
+                context.with_frame(|px, size, top_down| {
+                    let mut page = page.lock().unwrap();
+                    let _ = copy_frame(px, size, top_down, region, &mut page);
+                });
+                (delegate.news)(News::Frame);
+            }
         }
         if tracing && last_report.elapsed() >= Duration::from_secs(1) {
             eprintln!("lucinanet: each second: {loops} loops, spin {} ms, paint {} ms", spin_us / 1000, paint_total / 1000);
             (loops, spin_us, paint_total, last_report) = (0, 0, 0, Instant::now());
         }
-        low_memory.check(&browser.servo, &webview, &delegate.news);
+        low_memory.check(&mut history_depth, &mut browser, &delegate.news);
         delegate.visits().tick(now_us());
         delegate.marks().tick(now_us());
         // The loop is the error log's clock: every pass asks which page has now been loading for the
@@ -3260,7 +3936,9 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         delegate.errlog.borrow_mut().check_never_loaded();
         if delegate.sample_depth.take() {
             let live: Vec<WebViewId> = browser.tabs.iter().map(|(_, tab)| tab.webview.id()).collect();
-            history_depth.apply(&browser.servo, &delegate.history, &live);
+            // The watchdog ran above, so this pass sees its hold: while it holds the history the depth is 0 and the
+            // page the close dropped does not come back with this navigation.
+            history_depth.apply(&browser.servo, &delegate.history, &live, low_memory.state.history_held());
         }
         // The machine's own state, once a minute: what it had left, how many tabs were open to keep it
         // busy and how deep the history was let to go. Read at the end of a turn beside the other clocks,
@@ -3272,7 +3950,7 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
             delegate.errlog.borrow().mem_sample(left, browser.tabs.len() as u32, depth);
             last_sample = Some(Instant::now());
         }
-        // LN-C018, LN-C020: what the switch thread made of the chosen row, what the tailnet made of the ask, and
+        // LN-C018, what the switch thread made of the chosen row, what the tailnet made of the ask, and
         // what the gateway made of a status or auth press. Asking at the end of a turn, beside the other clocks, is
         // what makes the wait for a route the loop's own rather than the paint's.
         delegate.vpn_answered();
@@ -3281,13 +3959,18 @@ fn run(starting: Starting, inbox: Receiver<Cmd>, waker: Waker) {
         // The update check's answer, taken like the route answers: at the end of a turn, on this thread's side.
         browser.update_answered();
         // The chat's answer, likewise: the local reader's callback or the Secretary thread has dropped a `ChatOutcome`,
-        // and the loop applies its actions and hands the bubble its text (LN-C170).
+        // and the loop applies its actions and hands the bubble its text.
         browser.chat_answered();
         // A frame that was held back sleeps the rest of its interval here rather than the full wait, so the
         // thread is idle in that time and not painting; anything that arrives wakes it before the end of it. The
         // sleep is capped at the loop's ordinary one: a page paced at a huge interval is re-checked across it,
         // which keeps the clocks at the end of this turn - the load budget, the memory sample - on their cadence.
-        waker.wait(deferred.unwrap_or(LOOP_WAIT).min(LOOP_WAIT));
+        let wait_cap = if context.has_pending_pbo() {
+            Duration::from_millis(12)
+        } else {
+            LOOP_WAIT
+        };
+        waker.wait(deferred.unwrap_or(wait_cap).min(wait_cap));
     }
 }
 
@@ -3298,7 +3981,7 @@ const LOOP_WAIT: Duration = Duration::from_millis(250);
 /// Drains the window's commands, all of them, and returns how many were handled - or `None` when the window is
 /// gone and this thread ends with the ledgers flushed.
 ///
-/// This runs at the top of a turn AND again immediately before a frame is painted (LN-C158): what starved the
+/// This runs at the top of a turn AND again immediately before a frame is painted: what starved the
 /// `eval` and the keystroke was not the loop but the paint at the end of it, and a command that lands during a
 /// 40 ms spin used to wait for the whole of the next turn.
 fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Delegate, pacing: &Pacing) -> Option<usize> {
@@ -3311,7 +3994,7 @@ fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Deleg
                     pacing.input();
                 }
                 if matches!(cmd, Cmd::Button { down: true, .. } | Cmd::Key { .. }) {
-                    // LN-C158: the press that pays for a `window.open`. It is kept here rather than read from
+                    // the press that pays for a `window.open`. It is kept here rather than read from
                     // the page, because Servo hands the request with no activation of its own on it.
                     delegate.user_activation();
                 }
@@ -3369,7 +4052,7 @@ fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Deleg
                         (delegate.news)(News::BookmarkList { id, entries });
                     },
                     Cmd::ToggleBookmark => browser.toggle_bookmark(),
-                    // Incognito, switched in a window that is already open (LN-C014). What is remembered stops here:
+                    // Incognito, switched in a window that is already open. What is remembered stops here:
                     // no visit is recorded, and so none is listed. What cannot be done here is moving the session -
                     // Servo chose its profile directory before it was built, and there is no way to hand it another
                     // mid-run - so the cache, the cookies and the storage stay where the session began. A window that
@@ -3378,7 +4061,7 @@ fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Deleg
                     // The whole history, forgotten at one press: the list and its file. The bookmarks are not
                     // history, and the window needs no answer - it has just emptied its own copy of the list.
                     Cmd::ClearHistory => delegate.visits().clear(now_us()),
-                    // The routes, asked for and chosen by the pill's menu (LN-C018, LN-C020). Neither answer is
+                    // The routes, asked for and chosen by the pill's menu. Neither answer is
                     // here: the rows come back on `News::VpnPeers` and the route on `News::Vpn`, each from the
                     // thread that was given the ask, which is the only way a press can be sure of what it got.
                     Cmd::ListVpnPeers => delegate.vpn_peers(),
@@ -3410,9 +4093,10 @@ fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Deleg
                             crate::pagetext::answer(id, page, &*news, &mut |line| eprintln!("{line}"));
                         });
                     },
-                    // LN-C170: the blocker. A whole-tool switch is bookkeeping on the shared state; the shown page's
+                    // the blocker. A whole-tool switch is bookkeeping on the shared state; the shown page's
                     // cosmetic rules must follow it, so the switch re-runs them and re-reports the bar.
                     Cmd::SetAdblock(on) => {
+                        delegate.settings().set_content_blocking(on);
                         delegate.adblock.borrow_mut().set_enabled(on);
                         delegate.apply_adblock_to_shown(&browser.shown());
                     },
@@ -3450,10 +4134,22 @@ fn drain_commands(inbox: &Receiver<Cmd>, browser: &mut Browser, delegate: &Deleg
 
 /// Drains the accessibility socket's requests: what the tree and the agent asked for since the last call, and how
 /// many there were. Every one of them is somebody waiting on this thread, which is why a turn that took any of
-/// them paints its frame at once rather than at the animation's pace (LN-C158).
-fn drain_agent(ax_inbox: &Receiver<lucinanet_ax::Control>, browser: &mut Browser, ax: &Option<Arc<Mutex<lucinanet_ax::PageAx>>>, page: &Arc<Mutex<Page>>) -> usize {
+/// them paints its frame at once rather than at the animation's pace.
+fn drain_agent(ax_inbox: &Receiver<lucinanet_ax::Control>, browser: &mut Browser, delegate: &Delegate, ax: &Option<Arc<Mutex<lucinanet_ax::PageAx>>>, page: &Arc<Mutex<Page>>) -> usize {
     let mut handled = 0;
     while let Ok(control) = ax_inbox.try_recv() {
+        // LN-C158 for the agent: a click the agent makes (on a node of the tree, or at a point) or a key it
+        // presses is the press behind a window.open, exactly like a person's in drain_commands. Without it
+        // the agent's click on e.g. eBay Help's "Chatta con noi" was refused as "pop-up refused, no press
+        // behind it". The one-pop-up-per-press limit still holds: each agent press resets the count once.
+        let agent_press = match &control {
+            lucinanet_ax::Control::ClickAt { .. } | lucinanet_ax::Control::Press { .. } => true,
+            lucinanet_ax::Control::Act(request) => request.action == servo::accesskit::Action::Click,
+            _ => false,
+        };
+        if agent_press {
+            delegate.user_activation();
+        }
         match control {
             // The tree is the shown tab's; `Browser::switched` moves it with the tab.
             lucinanet_ax::Control::On => {
@@ -3471,13 +4167,19 @@ fn drain_agent(ax_inbox: &Receiver<lucinanet_ax::Control>, browser: &mut Browser
             lucinanet_ax::Control::Tabs { op, id, url } => browser.agent_tabs(&op, id, url.as_deref()),
             lucinanet_ax::Control::History { action } => browser.agent_history(action),
             lucinanet_ax::Control::Press { key } => browser.agent_press(&key),
-            // Script, layout and the pointer are the engine's and are in no tree, so the three deep
-            // tools are answered here. `eval` and `inspect` come back on a reply channel, like a
-            // screenshot does; `click_at` needs no channel, because the page's own answer — the tree
-            // after the click — is what the socket waits for.
+            // Script, layout and the pointer are the engine's and are in no tree, so the deep tools are
+            // answered here. `eval`, `inspect` and the four that act on the page come back on a reply
+            // channel, as a screenshot does; a `probe` answers the whole page's truth about one element,
+            // and it is the socket that decides whether to wait for it to change.
             lucinanet_ax::Control::Eval { expr, reply } => browser.agent_eval(&expr, reply),
             lucinanet_ax::Control::Inspect { mode, reply } => browser.agent_inspect(mode, reply),
-            lucinanet_ax::Control::ClickAt { x, y } => browser.agent_click_at(x, y),
+            lucinanet_ax::Control::ClickAt { x, y, reply } => browser.agent_click_at(x, y, reply),
+            lucinanet_ax::Control::Probe { selector, nth, reply } => {
+                browser.agent_probe(&selector, nth, reply);
+            },
+            lucinanet_ax::Control::TypeText { text, selector, nth, clear, reply } => {
+                browser.agent_type(&text, selector.as_deref(), nth, clear, reply);
+            },
             // The window's own pixels, which the loop has already painted into `Page`: no screen capture,
             // no permission, no other window in it. The socket's thread waits on the reply, so it goes
             // back whether or not a frame exists yet.
@@ -3486,6 +4188,8 @@ fn drain_agent(ax_inbox: &Receiver<lucinanet_ax::Control>, browser: &mut Browser
             },
             // A wait or a find asks for nothing done, only for the page to be current.
             lucinanet_ax::Control::Wait { .. } | lucinanet_ax::Control::Find { .. } => browser.ax_state(),
+            // And a wait for an element asks the page to say when it has somewhere to look again.
+            lucinanet_ax::Control::Observe => browser.agent_observe(),
         }
         handled += 1;
     }
@@ -3494,7 +4198,7 @@ fn drain_agent(ax_inbox: &Receiver<lucinanet_ax::Control>, browser: &mut Browser
 
 /// What the delegate saw that only this thread may act on: the events it wrote down while the tabs were borrowed,
 /// and the strip's dirty flag. Called after the spin and again before a frame is painted, so the picture is of the
-/// tabs as the last command left them (LN-C158). Returns how many events were acted on: a pop-up, a dialog and a
+/// tabs as the last command left them. Returns how many events were acted on: a pop-up, a dialog and a
 /// closed tab all change what the window shows, so a frame that follows one is not an animation's frame.
 fn drain_events(browser: &mut Browser, delegate: &Delegate) -> usize {
     let events = std::mem::take(&mut *delegate.events.borrow_mut());
@@ -3573,7 +4277,8 @@ fn is_paste_chord(key: &Key, modifiers: Modifiers) -> bool {
     matches!(key, Key::Character(c) if (c.as_str() == "v" || c.as_str() == "V") && modifiers.intersects(Modifiers::CONTROL | Modifiers::META))
 }
 
-/// A `press` name as the key a page sees, for the nine `lucinanet_ax::PRESS_KEYS` and no other.
+/// A `press` key as the key a page sees: every name in `lucinanet_ax::PRESS_KEYS`, and any single
+/// character on its own (`é` and `æ` are keys a layout produced, not names).
 ///
 /// `Space` is `Key::Character(" ")`: keyboard-types has no `NamedKey::Space` — a space is a character the
 /// layout produced, not a key with a name — and a page's handler reads `" "` from `key` either way.
@@ -3583,12 +4288,33 @@ fn press_key_of(name: &str) -> Option<Key> {
         "Escape" => Key::Named(NamedKey::Escape),
         "Tab" => Key::Named(NamedKey::Tab),
         "Backspace" => Key::Named(NamedKey::Backspace),
+        "Delete" => Key::Named(NamedKey::Delete),
+        "Home" => Key::Named(NamedKey::Home),
+        "End" => Key::Named(NamedKey::End),
+        "PageUp" => Key::Named(NamedKey::PageUp),
+        "PageDown" => Key::Named(NamedKey::PageDown),
         "ArrowUp" => Key::Named(NamedKey::ArrowUp),
         "ArrowDown" => Key::Named(NamedKey::ArrowDown),
         "ArrowLeft" => Key::Named(NamedKey::ArrowLeft),
         "ArrowRight" => Key::Named(NamedKey::ArrowRight),
         "Space" => Key::Character(" ".into()),
-        _ => return None,
+        "F1" => Key::Named(NamedKey::F1),
+        "F2" => Key::Named(NamedKey::F2),
+        "F3" => Key::Named(NamedKey::F3),
+        "F4" => Key::Named(NamedKey::F4),
+        "F5" => Key::Named(NamedKey::F5),
+        "F6" => Key::Named(NamedKey::F6),
+        "F7" => Key::Named(NamedKey::F7),
+        "F8" => Key::Named(NamedKey::F8),
+        "F9" => Key::Named(NamedKey::F9),
+        "F10" => Key::Named(NamedKey::F10),
+        "F11" => Key::Named(NamedKey::F11),
+        "F12" => Key::Named(NamedKey::F12),
+        // One character is the key: what a layout produced, which is what a page's handler reads.
+        one => match one.chars().next() {
+            Some(ch) if one.chars().count() == 1 => Key::Character(ch.to_string()),
+            _ => return None,
+        },
     })
 }
 
@@ -3623,6 +4349,7 @@ fn apply(webview: &WebView, cmd: Cmd, news: &Rc<dyn Fn(News)>, downloads: &Downl
             });
         },
         Cmd::Load(url) => webview.load(url),
+        Cmd::ExitFullscreen => webview.exit_fullscreen(),
         // The tabs' own, which `Browser` takes before a command reaches a web view.
         Cmd::NewTab(_)
         | Cmd::SelectTab(_)
@@ -3636,17 +4363,17 @@ fn apply(webview: &WebView, cmd: Cmd, news: &Rc<dyn Fn(News)>, downloads: &Downl
         | Cmd::ListHistory { .. }
         | Cmd::ListBookmarks { .. }
         | Cmd::PageText { .. }
-        // The store's own, which the loop answers before a command reaches a web view (LN-C014).
+        // The store's own, which the loop answers before a command reaches a web view.
         | Cmd::SetIncognito(_)
         | Cmd::ClearHistory
         | Cmd::ToggleBookmark
-        // The routes and the vault, which the loop answers itself and never by way of a page command (LN-C018).
+        // The routes and the vault, which the loop answers itself and never by way of a page command.
         | Cmd::ListVpnPeers
         | Cmd::SelectVpn(_)
         | Cmd::ImportPasswordsCsv(_)
         | Cmd::AutofillPassword { .. } => {},
         // The blocker switch, the per-site pause and the chat ask: the loop owns the state, the request filter and the
-        // background thread, so none of them is a message a page receives (LN-C170).
+        // background thread, so none of them is a message a page receives.
         | Cmd::SetAdblock(_)
         | Cmd::ToggleAdblockSite(_)
         | Cmd::ChatPrompt { .. } => {},
@@ -3854,52 +4581,21 @@ fn total_mib() -> Option<u64> {
     Some(line.split_whitespace().nth(1)?.parse::<u64>().ok()? / 1024)
 }
 
-/// Below this the caches go, below `CLOSE_PAGE_MIB` the page does, and below `QUIT_MIB` the browser does.
-/// `LUCINANET_LOW_MEMORY_SCALE` scales them, for testing.
-const FREE_CACHES_MIB: u64 = 500;
-const CLOSE_PAGE_MIB: u64 = 300;
-const QUIT_MIB: u64 = 150;
-
 /// Seconds on the engine's own monotonic clock, for the history ledger.
 fn history_clock() -> u64 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_secs()
 }
 
-/// The depth now, from memory and age, held to `retained_page_cap` - or `LUCINANET_HISTORY_DEPTH=n` for an experiment,
-/// which is returned whole and uncapped, because an experiment that names a depth asked for that depth and not for a
-/// policy. `tabs` holds the ages of each tab (behind, ahead) and is read here, when a navigation starts or an entry is
-/// left, never on a timer.
+/// The depth now, from memory and age, or `LUCINANET_HISTORY_DEPTH=n` for an experiment. `tabs` holds the ages of each
+/// tab (behind, ahead). Memory is read here, when a navigation starts or an entry is left, never on a timer; a pressure
+/// level from the OS would replace the sample (docs/specs/history-depth.md, "Which layer owns the signal"). Servo has one
+/// preference for all tabs, so the memory above the reserve is shared between them (`shared_available`) and the deepest
+/// tab sets the value.
 fn history_depth(tabs: &[(Vec<u64>, Vec<u64>)]) -> i64 {
     if let Some(fixed) = std::env::var("LUCINANET_HISTORY_DEPTH").ok().and_then(|s| s.parse::<i64>().ok()) {
         return fixed;
     }
-    cap_history_depth(policy_history_depth(tabs), tabs.len())
-}
-
-/// How many pages this process may hold *live* for Back and Forward, across the window: one with a single tab, none
-/// once there is more than one.
-///
-/// A kept page is not a snapshot - it is its pipeline, its script heap and its layout tree still standing - and on a
-/// 24 GB Mac the policy below allows three of them per side because nothing is short. Measured, `LinkedIn` ->
-/// `Reddit` -> `YouTube` -> `about:blank` held 1,281 MiB for pages nobody had asked to go back to against 631 MiB at
-/// no retention, and the cost is paid per tab, which is why a second tab ends the retention rather than sharing an
-/// allowance. Chromium caps its `bfcache` by bytes and drops pages under pressure; there is no per-page accounting
-/// here, so the page that reloads is the one that frees (LN-C175).
-fn retained_page_cap(tabs: usize) -> i64 {
-    if tabs <= 1 { 1 } else { 0 }
-}
-
-/// The policy's depth, narrowed by `retained_page_cap` and never raised by it.
-fn cap_history_depth(depth: i64, tabs: usize) -> i64 {
-    depth.min(retained_page_cap(tabs))
-}
-
-/// The depth the memory policy asks for, before `retained_page_cap` narrows it (docs/specs/history-depth.md). A
-/// pressure level from the OS would replace the memory sample (docs/specs/history-depth.md, "Which layer owns the
-/// signal"). Servo has one preference for all tabs, so the memory above the reserve is shared between them
-/// (`shared_available`) and the deepest tab sets the value.
-fn policy_history_depth(tabs: &[(Vec<u64>, Vec<u64>)]) -> i64 {
     use lucinanet_history::policy::{fresh_entries, pressure_from_available, shared_available, side_depth, ttl_secs};
     let (Some(total), Some(available)) = (total_mib(), available_mib()) else { return 2 };
     let pressure = pressure_from_available(available);
@@ -3926,12 +4622,37 @@ struct HistoryDepth {
 }
 
 impl HistoryDepth {
-    fn apply(&mut self, servo: &Servo, ledgers: &RefCell<HashMap<WebViewId, lucinanet_history::ledger::Ledger>>, live: &[WebViewId]) {
+    /// The pages kept behind Back and Forward go with every page the watchdog gives up. Servo trims the session
+    /// history at a navigation, so the value has to be in place *before* the load is issued: the flag `Delegate`
+    /// sets on `LoadStatus::Started` arrives after that navigation has begun, which is why [`HistoryDepth::apply`]
+    /// on its own is too late (a tracked flaw - "closing the page" left 1848 MiB resident, because the document
+    /// it closed was kept alive behind Back instead of being freed - and the background discard, which navigates the
+    /// same way, had the same failure one rung earlier until it was moved ahead of it too).
+    ///
+    /// The hold itself is the watchdog's, in [`lowmem::State::history_held`]; this only puts the value where Servo
+    /// will read it for that navigation.
+    fn drop_kept_pages(&mut self, servo: &Servo) {
+        if self.set != Some(0) {
+            eprintln!("lucinanet: history depth 0 for the pages the watchdog discards and closes (was {:?})", self.set);
+            servo.set_preference("session_history_max_length", PrefValue::Int(0));
+            self.set = Some(0);
+        }
+    }
+
+    fn apply(
+        &mut self,
+        servo: &Servo,
+        ledgers: &RefCell<HashMap<WebViewId, lucinanet_history::ledger::Ledger>>,
+        live: &[WebViewId],
+        held: bool,
+    ) {
         let mut ledgers = ledgers.borrow_mut();
         ledgers.retain(|id, _| live.contains(id));
         let now = history_clock();
         let tabs: Vec<(Vec<u64>, Vec<u64>)> = live.iter().map(|id| ledgers.get(id).map_or_else(Default::default, |l| l.ages(now))).collect();
-        let depth = history_depth(&tabs);
+        // While the watchdog holds the history the depth is 0 and no kept page comes back; the hold ends when the
+        // memory is back, which the watchdog says here because it is the one that reads the machine.
+        let depth = if held { 0 } else { history_depth(&tabs) };
         // Released before the call: if set_preference ever reaches the delegate at once, notify_history_changed borrows the map.
         drop(ledgers);
         // A change of memory is seen when a load starts and applied at the end of that loop pass, so it takes effect for the
@@ -3947,93 +4668,106 @@ impl HistoryDepth {
 #[derive(Default)]
 struct LowMemory {
     checked: Option<Instant>,
-    caches_freed: bool,
-    page_closed: bool,
+    state: lowmem::State,
 }
 
 impl LowMemory {
-    fn check(&mut self, servo: &Servo, webview: &WebView, news: &Rc<dyn Fn(News)>) {
+    /// One pass of the watchdog, at most once a second: what is left of the machine, what is open behind the shown
+    /// tab, what the browser itself holds, and what the policy gives up for it (`lowmem::step`). Every line says
+    /// what the step reached — arenas reclaimed, and jemalloc's resident set before and after — because the incident
+    /// this replaces could not be read from its own journal: "freeing caches" and "closing the page" both ran and
+    /// 1848 MiB was still resident afterwards, with no figure anywhere saying whether anything came back.
+    fn check(&mut self, history: &mut HistoryDepth, browser: &mut Browser, news: &Rc<dyn Fn(News)>) {
         if self.checked.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.checked = Some(Instant::now());
         let Some(available) = available_mib() else { return };
-        let scale: u64 = std::env::var("LUCINANET_LOW_MEMORY_SCALE")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(1);
-        if available >= FREE_CACHES_MIB * scale {
-            self.caches_freed = false;
-            self.page_closed = false;
-            return;
-        }
-        if !self.caches_freed {
-            self.caches_freed = true;
-            eprintln!("lucinanet: low memory, {available} MiB left: freeing caches");
-            servo.network_manager().clear_cache();
-            // The kept pages go with the depth policy, which `HistoryDepth::apply` sets at the next navigation (Servo trims only then).
-            servo_allocator_purge();
-        }
-        if available < CLOSE_PAGE_MIB * scale && !self.page_closed {
-            self.page_closed = true;
-            eprintln!("lucinanet: low memory, {available} MiB left: closing the page");
-            webview.load(Url::parse("about:blank").expect("a valid URL"));
-            news(News::Crashed("Not enough memory for this page. It was closed.".into()));
-            servo_allocator_purge();
-        }
-        if available < QUIT_MIB * scale {
-            // Better the browser than the whole machine.
-            eprintln!("lucinanet: low memory, {available} MiB left: quitting");
-            std::process::exit(3);
+        // Read before the step, so `step` stays pure: what could be discarded instead of the shown tab, and how much
+        // of the shortage the browser itself is responsible for.
+        let has_background_tabs = browser.has_background_tabs();
+        let process_rss_mib = lucinanet_ui::memory::rss_kib().map_or(0, |kib| kib / 1024);
+        match lowmem::step(&mut self.state, available, lowmem::scale(), has_background_tabs, process_rss_mib, Instant::now()) {
+            // A grace is running after the last step: the pages are on their way back and the next pass asks again.
+            lowmem::Step::Nothing | lowmem::Step::Waiting => {},
+            lowmem::Step::FreeCaches => {
+                let before = lowmem::resident_mib();
+                browser.servo.notify_memory_pressure(servo::MemoryPressureLevel::Moderate);
+                browser.servo.network_manager().clear_cache();
+                let reclaimed = lowmem::reclaim();
+                let after = lowmem::resident_mib();
+                eprintln!(
+                    "lucinanet: low memory, {available} MiB left: freeing caches, {} arenas reclaimed, jemalloc resident {} MiB",
+                    reclaimed.map_or("n/a".to_owned(), |arenas| arenas.to_string()),
+                    mib_span(before, after)
+                );
+            },
+            // The shown page is never given up first while a background tab can go in its place: each keeps its
+            // address and reloads when it is next looked at (`Browser::discard_background_tabs`,
+            // `Browser::reload_discarded`).
+            lowmem::Step::DiscardBackgroundTabs => {
+                // LN-R225 A1: the discard navigates every background tab to `about:blank`, and each document it
+                // leaves goes into the session history. The depth has to be 0 *before* those navigations, or the
+                // discard pushes the very pages it is trying to free behind Back and Forward and frees nothing —
+                // the same failure the close had, one rung earlier.
+                history.drop_kept_pages(&browser.servo);
+                let before = lowmem::resident_mib();
+                let given_up = browser.discard_background_tabs();
+                if given_up == 0 {
+                    // LN-R225 D2/D3: there was in fact nothing to give up (every tab behind the shown one was already
+                    // a blank shell), so no reclamation was asked for and the grace would be waiting on work that
+                    // never ran. Roll the step back and let a later pass take it again.
+                    self.state.undo_background_discard();
+                }
+                browser.servo.notify_memory_pressure(servo::MemoryPressureLevel::Moderate);
+                let reclaimed = lowmem::reclaim();
+                let after = lowmem::resident_mib();
+                eprintln!(
+                    "lucinanet: low memory, {available} MiB left: discarding {given_up} background tab(s), {} arenas reclaimed, jemalloc resident {} MiB",
+                    reclaimed.map_or("n/a".to_owned(), |arenas| arenas.to_string()),
+                    mib_span(before, after)
+                );
+                if given_up > 0 {
+                    news(News::Note(format!("Closed {given_up} background tab(s) to free memory. They reload when opened.")));
+                }
+            },
+            lowmem::Step::ClosePage => {
+                // The pages kept behind Back and Forward go with it, and the depth has to be 0 before the load is
+                // issued, not after it (`HistoryDepth::drop_kept_pages`).
+                history.drop_kept_pages(&browser.servo);
+                let before = lowmem::resident_mib();
+                browser.servo.notify_memory_pressure(servo::MemoryPressureLevel::Critical);
+                browser.shown().load(Url::parse("about:blank").expect("a valid URL"));
+                news(News::Crashed("Not enough memory for this page. It was closed.".into()));
+                let reclaimed = lowmem::reclaim();
+                let after = lowmem::resident_mib();
+                eprintln!(
+                    "lucinanet: low memory, {available} MiB left: closing the page, {} arenas reclaimed, jemalloc resident {} MiB",
+                    reclaimed.map_or("n/a".to_owned(), |arenas| arenas.to_string()),
+                    mib_span(before, after)
+                );
+            },
+            lowmem::Step::Quit => {
+                // Better the browser than the whole machine. The grace after the close has run its course, the
+                // machine is still short, and the browser is a material contributor, so the reclamation the steps
+                // above asked for did not land.
+                eprintln!(
+                    "lucinanet: low memory, {available} MiB left: quitting, jemalloc resident {} MiB, rss {}",
+                    lowmem::resident_mib().map_or("n/a".to_owned(), |mib| mib.to_string()),
+                    lucinanet_ui::memory::rss_text()
+                );
+                std::process::exit(3);
+            },
         }
     }
 }
 
-/// Gives freed pages back to the system now.
-fn servo_allocator_purge() {
-    // SAFETY: the name is a valid NUL-terminated jemalloc control, which takes no arguments.
-    unsafe {
-        tikv_jemalloc_sys::mallctl(
-            c"arena.4096.purge".as_ptr(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            0,
-        );
-    }
-}
-
-/// What `malloc_conf` asks jemalloc for, in milliseconds: a freed page goes back to the system after a second rather
-/// than after jemalloc's default three (`REPORT-CPU.md`, RAM #2).
-const JEMALLOC_DECAY_MS: isize = 1000;
-
-/// Tells a running jemalloc the decay times, rather than hoping the `malloc_conf` global `main.rs` exports was read:
-/// that one is looked at once, at the allocator's own boot, and only under the name the build was configured for -
-/// plain without a prefix, `_rjem_malloc_conf` with the Apple one.
-///
-/// `arenas.*` is the default of every arena rather than one arena's setting, so this says it to all four at once and
-/// to any the engine opens later. Called first from `main`, before a window exists.
-pub(crate) fn set_jemalloc_decay() {
-    set_jemalloc_decay_ms(c"arenas.dirty_decay_ms");
-    set_jemalloc_decay_ms(c"arenas.muzzy_decay_ms");
-}
-
-fn set_jemalloc_decay_ms(name: &std::ffi::CStr) {
-    let mut value: isize = JEMALLOC_DECAY_MS;
-    // SAFETY: `name` is a NUL-terminated jemalloc control and `value` is the `ssize_t` its handler asks for, which it
-    // requires to be exactly `sizeof(ssize_t)` wide. A control that is absent, read-only or handed another width is
-    // answered with an error code and writes nothing, so the cost of being wrong here is the line below.
-    let refused = unsafe {
-        tikv_jemalloc_sys::mallctl(
-            name.as_ptr(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::from_mut(&mut value).cast::<std::ffi::c_void>(),
-            std::mem::size_of::<isize>(),
-        )
-    };
-    if refused != 0 {
-        eprintln!("lucinanet: jemalloc refused {} ({refused}), so its own decay stays", name.to_string_lossy());
+/// `1902 -> 1888`, or `n/a` where either read failed. A 0 would say nothing came back, which is not the same as
+/// not knowing, and the incident this replaces was exactly that not-knowing.
+fn mib_span(before: Option<u64>, after: Option<u64>) -> String {
+    match (before, after) {
+        (Some(was), Some(now)) => format!("{was} -> {now}"),
+        _ => "n/a".to_owned(),
     }
 }
 
@@ -4041,7 +4775,7 @@ fn set_jemalloc_decay_ms(name: &std::ffi::CStr) {
 /// once are reused on the next visit and across a player's releases. The directory is a place compiled function records are
 /// loaded from and run, so it is ours to name and never comes from the environment: this tells the engine the profile's
 /// directory through `mozjs_sys::engine::cx::set_function_cache_config`, unless the profile is `none` (then nothing is kept).
-/// The engine reads no environment variable for it in this build (LN-C120).
+/// The engine reads no environment variable for it in this build.
 ///
 /// Opt-in with `LUCINANET_JS_FN_CACHE=1` (that variable is read here, by us, and is only the switch: it names no directory) until
 /// the engine partitions the cache per top-level site: a cache shared across sites lets one site time another's scripts, which
@@ -4077,7 +4811,7 @@ enum CacheHome {
     Profile,
     /// `LUCINANET_HTTP_CACHE_DIR`.
     Override,
-    /// An incognito session's own profile directory, removed when the process ends (LN-C014).
+    /// An incognito session's own profile directory, removed when the process ends.
     Ephemeral,
 }
 
@@ -4106,7 +4840,7 @@ fn juno_cache_dir() -> Option<&'static std::path::Path> {
 /// `megabytes_override` (`LUCINANET_HTTP_CACHE_MB`, see `http_cache_bytes`; 0 means off) wins, else 64 MB on tmpfs and 256 MB elsewhere.
 /// The tmpfs location is INTERIM: it goes back under the profile on `/data` when Juno kernel patch 1242 (write errors reported
 /// at fsync) and the writeback steps are on the installed generation. The third value says why the file is where it is.
-/// `ephemeral` is an incognito session (LN-C014): its profile is a directory that is removed at exit, so it is the cache's
+/// `ephemeral` is an incognito session: its profile is a directory that is removed at exit, so it is the cache's
 /// home whatever the other two doors say, and the bound is the tmpfs one - the disk this session writes is a disk it leaves.
 fn http_cache_location(
     profile: Option<&std::path::Path>,
@@ -4133,7 +4867,7 @@ fn http_cache_location(
 }
 
 /// The profile this process keeps. A normal build takes what the environment names and falls back to this machine's own
-/// directory; a harness build (LN-C142) falls back to nothing instead, and refuses a directory that is the real one - the
+/// directory; a harness build falls back to nothing instead, and refuses a directory that is the real one - the
 /// incident behind it was a measurement build started with `--help` that opened the owner's profile and restored his
 /// session. The rule is `lucinanet_ui::decide_profile`; this is the one place that reads the environment for it.
 /// `pub(crate)` because `--daily-digest` asks for the directory and nothing else of a run: the report is
@@ -4156,7 +4890,7 @@ pub(crate) fn profile_dir() -> Option<std::path::PathBuf> {
     }
 }
 
-/// An incognito session's profile (LN-C014): a directory under this machine's temp, named for this process, made by the
+/// An incognito session's profile: a directory under this machine's temp, named for this process, made by the
 /// caller and taken away again when the process ends. Servo must put its cookies, HSTS state and storage *somewhere*,
 /// and this is the somewhere that is not the profile; nothing else reads it, so there is no session in it to restore.
 /// Two windows in one process is not a case here - one process, one session, one directory.
@@ -4165,15 +4899,61 @@ fn ephemeral_profile_dir() -> Option<std::path::PathBuf> {
 }
 
 /// Where this machine keeps its profile when the environment names nowhere: the application-support directory under the
-/// home on macOS, `/data/lucina/net` on a device that has a `/data`, and `$XDG_DATA_HOME` or `~/.local/share` elsewhere.
+/// home on macOS, `/data/lucina/net` on a device where this user can keep it there, and `$XDG_DATA_HOME` or
+/// `~/.local/share` elsewhere.
+/// Juno's profile directory, beside the other apps' `/data/lucina/<app>`.
+const DEVICE_PROFILE: &str = "/data/lucina/net";
+
+/// `profile` when this user can keep the profile in it, else `None` so the desktop location is used. A `/data`
+/// directory alone does not make the machine Juno: a Debian host has a root-only `/data`, and choosing
+/// `/data/lucina/net` there left the browser with no profile ("Permission denied; nothing will be kept").
+/// Usable means the directory exists and this user may write in it, or it does not exist yet and the nearest
+/// directory above it that does exist may be written, so the profile can be created.
+fn device_profile_dir(profile: &std::path::Path) -> Option<std::path::PathBuf> {
+    // The device keeps its profiles under its own `/data`; without that directory the machine is not one.
+    if !profile.parent()?.parent()?.is_dir() {
+        return None;
+    }
+    let mut at = profile;
+    loop {
+        match std::fs::metadata(at) {
+            Ok(meta) => {
+                return (meta.is_dir() && writable_by_us(at, &meta)).then(|| profile.to_path_buf());
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => at = at.parent()?,
+            Err(_) => return None,
+        }
+    }
+}
+
+/// Whether this process may create entries in the directory `dir` (`access(2)` with the effective ids, through its
+/// declaration in the system library, since this crate does not depend on `libc`).
+#[cfg(unix)]
+fn writable_by_us(dir: &std::path::Path, _meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
+    }
+    const W_OK: std::ffi::c_int = 2;
+    const X_OK: std::ffi::c_int = 1;
+    let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return false };
+    // SAFETY: `path` is a NUL-terminated C string that lives for the call.
+    unsafe { access(path.as_ptr(), W_OK | X_OK) == 0 }
+}
+
+#[cfg(not(unix))]
+fn writable_by_us(_dir: &std::path::Path, meta: &std::fs::Metadata) -> bool {
+    !meta.permissions().readonly()
+}
+
 fn default_profile_dir() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         return Some(PathBuf::from(home).join("Library/Application Support/LucinaNet"));
     }
-    if std::path::Path::new("/data").is_dir() {
-        return Some(PathBuf::from("/data/lucina/net"));
+    if let Some(device) = device_profile_dir(std::path::Path::new(DEVICE_PROFILE)) {
+        return Some(device);
     }
     let data = std::env::var_os("XDG_DATA_HOME")
         .filter(|d| !d.is_empty())
@@ -4184,8 +4964,7 @@ fn default_profile_dir() -> Option<std::path::PathBuf> {
 
 #[cfg(test)]
 mod http_cache_tests {
-    use super::{CacheHome, http_cache_bytes, http_cache_location, juno_cache_dir};
-    use std::path::{Path, PathBuf};
+    use super::http_cache_bytes;
 
     #[test]
     fn the_bound_defaults_to_256_mb_and_zero_turns_the_cache_off() {
@@ -4196,122 +4975,12 @@ mod http_cache_tests {
         assert_eq!(http_cache_bytes(Some("18446744073709551615")), Some(u64::MAX));
     }
 
-    const MB: u64 = 1024 * 1024;
-
-    fn loc(
-        profile: Option<&str>,
-        tmpfs: Option<&str>,
-        dir: Option<&str>,
-        mb: Option<&str>,
-    ) -> Option<(PathBuf, u64, CacheHome)> {
-        http_cache_location(profile.map(Path::new), tmpfs.map(Path::new), dir, mb, false)
-    }
-
-    /// The same, for an incognito session (LN-C014), which has no doors but the size's.
-    fn sloc(
-        profile: Option<&str>,
-        tmpfs: Option<&str>,
-        dir: Option<&str>,
-        mb: Option<&str>,
-    ) -> Option<(PathBuf, u64, CacheHome)> {
-        http_cache_location(profile.map(Path::new), tmpfs.map(Path::new), dir, mb, true)
-    }
-
     #[test]
-    fn the_logged_reason_names_the_home() {
-        assert_eq!(CacheHome::Tmpfs.reason(), "tmpfs, interim: /data writeback errors are not reported yet");
-        assert_eq!(CacheHome::Profile.reason(), "profile");
-        assert_eq!(CacheHome::Override.reason(), "LUCINANET_HTTP_CACHE_DIR");
-        assert_eq!(CacheHome::Ephemeral.reason(), "incognito, removed at exit");
-    }
-
-    /// LN-C014: an incognito session's cache is in the session's own directory and nowhere else - not on the tmpfs that
-    /// outlives the process, not in the directory the environment names - with the tmpfs bound of 64 MB, and `0` still
-    /// turns it off.
-    #[test]
-    fn incognito_caches_in_the_sessions_own_directory_only() {
-        assert_eq!(sloc(Some("/var/cache/lucinanet-incognito-42"), None, None, None), Some((PathBuf::from("/var/cache/lucinanet-incognito-42/http-cache.redb"), 64 * MB, CacheHome::Ephemeral)));
-        assert_eq!(sloc(Some("/var/cache/lucinanet-incognito-42"), Some("/run/lucina/net"), Some("/persistent"), None), sloc(Some("/var/cache/lucinanet-incognito-42"), None, None, None), "neither door is open");
-        assert_eq!(sloc(Some("/var/cache/lucinanet-incognito-42"), None, None, Some("0")), None, "the size's door stays");
-        assert_eq!(sloc(Some("/var/cache/lucinanet-incognito-42"), None, None, Some("32")), Some((PathBuf::from("/var/cache/lucinanet-incognito-42/http-cache.redb"), 32 * MB, CacheHome::Ephemeral)));
-        assert_eq!(sloc(None, Some("/run/lucina/net"), None, None), None, "with no session directory there is nothing ephemeral to write to");
-    }
-
-    #[test]
-    fn profile_only_is_256_mb_in_the_profile() {
-        assert_eq!(
-            loc(Some("/p"), None, None, None),
-            Some((PathBuf::from("/p/http-cache.redb"), 256 * MB, CacheHome::Profile))
-        );
-    }
-
-    #[test]
-    fn tmpfs_present_is_64_mb_there() {
-        assert_eq!(
-            loc(Some("/p"), Some("/run/lucina/net"), None, None),
-            Some((PathBuf::from("/run/lucina/net/http-cache.redb"), 64 * MB, CacheHome::Tmpfs))
-        );
-    }
-
-    #[test]
-    fn juno_is_the_host_with_run_lucina_and_the_cache_goes_under_it() {
-        let juno = std::path::Path::new("/run/lucina").is_dir();
-        assert_eq!(juno_cache_dir().is_some(), juno);
-        assert_eq!(juno_cache_dir(), juno.then(|| Path::new("/run/lucina/net")));
-    }
-
-    #[test]
-    fn the_cache_file_is_inside_the_chosen_directory_whatever_the_home() {
-        // The caller creates the parent of the returned file, so it must be the directory the home names.
-        for (got, dir) in [
-            (loc(Some("/p"), None, None, None), "/p"),
-            (loc(Some("/p"), Some("/run/lucina/net"), None, None), "/run/lucina/net"),
-            (loc(None, None, Some("/x"), Some("64")), "/x"),
-        ] {
-            let (file, _, home) = got.unwrap();
-            assert_eq!(file.parent(), Some(Path::new(dir)), "{home:?}");
-            assert_eq!(file.file_name().unwrap(), "http-cache.redb");
-        }
-    }
-
-    #[test]
-    fn dir_override_wins_over_tmpfs() {
-        assert_eq!(
-            loc(Some("/p"), Some("/run/lucina/net"), Some("/x"), None),
-            Some((PathBuf::from("/x/http-cache.redb"), 256 * MB, CacheHome::Override))
-        );
-    }
-
-    #[test]
-    fn megabytes_override_wins_on_tmpfs() {
-        assert_eq!(
-            loc(Some("/p"), Some("/run/lucina/net"), None, Some("100")),
-            Some((PathBuf::from("/run/lucina/net/http-cache.redb"), 100 * MB, CacheHome::Tmpfs))
-        );
-    }
-
-    #[test]
-    fn zero_megabytes_turns_it_off() {
-        assert_eq!(loc(Some("/p"), None, None, Some("0")), None);
-        assert_eq!(loc(Some("/p"), Some("/run/lucina/net"), Some("/x"), Some("0")), None);
-    }
-
-    #[test]
-    fn no_profile_and_no_override_is_no_cache_even_with_tmpfs() {
-        assert_eq!(loc(None, Some("/run/lucina/net"), None, None), None);
-        assert_eq!(
-            loc(None, None, Some("/x"), None),
-            Some((PathBuf::from("/x/http-cache.redb"), 256 * MB, CacheHome::Override))
-        );
-    }
-
-    #[test]
-    fn an_empty_dir_override_is_unset() {
-        assert_eq!(
-            loc(Some("/p"), Some("/run/lucina/net"), Some(""), None),
-            Some((PathBuf::from("/run/lucina/net/http-cache.redb"), 64 * MB, CacheHome::Tmpfs))
-        );
-        assert_eq!(loc(None, None, Some(""), None), None);
+    fn closing_the_last_tab_leaves_the_start_page_not_a_blank_one() {
+        let url = super::last_tab_replacement();
+        assert_eq!(url, lucinanet_ui::address::home_url());
+        assert_ne!(url.as_str(), "about:blank");
+        assert!(crate::home::is_home(url.as_str()));
     }
 }
 
@@ -4333,52 +5002,45 @@ mod platform_identity_tests {
 }
 
 #[cfg(test)]
-mod memory_pref_tests {
-    use super::{
-        PrefValue, Preferences, RAM_HTTP_CACHE_ENTRIES, cap_history_depth, retained_page_cap, set_memory_prefs,
-    };
+mod web_feature_tests {
+    use super::{PrefValue, Preferences, WEB_FEATURES};
 
-    /// The engine starts on Servo's own 5000, which is the *weight* of the entries held in RAM rather than a count of
-    /// urls, so a heavy site never fills it and the JS bundles and media segments it did hold stay resident beside the
-    /// disk cache that already has them (LN-C175, RAM #3).
+    /// LN-C168. Every name in `WEB_FEATURES` has to be a preference the pinned Servo actually knows:
+    /// `Preferences::set_value` ignores one it does not, so a misspelled or since-removed feature would
+    /// sit at its default (`false`) while the array still claimed to turn it on - the API stays absent to
+    /// the page and nothing says why. Applying the list and reading every entry back is the check that
+    /// catches that from the embedder side without booting an engine.
     #[test]
-    fn the_in_ram_http_cache_is_capped_below_the_engine_default() {
+    fn every_web_feature_is_known_and_comes_back_on() {
         let mut preferences = Preferences::default();
-        assert_eq!(preferences.network_http_cache_size, 5000, "the engine default is the thing being capped");
-        set_memory_prefs(&mut preferences);
-        assert_eq!(preferences.network_http_cache_size, RAM_HTTP_CACHE_ENTRIES);
+        for &pref in WEB_FEATURES {
+            preferences.set_value(pref, PrefValue::Bool(true));
+        }
+        assert!(!WEB_FEATURES.is_empty(), "the list was emptied");
+        for &pref in WEB_FEATURES {
+            assert_eq!(
+                preferences.get_value(pref),
+                PrefValue::Bool(true),
+                "{pref} is not a preference the engine accepts, so it silently stays off"
+            );
+        }
     }
 
-    /// The cap is a default and not a rule: the `extra_prefs` loop runs after it with the value the door's parser
-    /// gives a plain number, so a measurement build still gets the number it asked for.
+    /// WebGL2 and composition events are each a named entry, so the generic loop above cannot hide a
+    /// drop. A spelling slip here reads as the loop passing on a pref that was never added to the list at all;
+    /// these two lines say the list still carries the ones the merge turned on, and the engine accepts them.
     #[test]
-    fn an_experiment_naming_the_cache_size_outranks_the_cap() {
+    fn webgl2_and_composition_events_are_on_the_list() {
         let mut preferences = Preferences::default();
-        set_memory_prefs(&mut preferences);
-        preferences.set_value("network_http_cache_size", PrefValue::from_booleanish_str("4096"));
-        assert_eq!(preferences.network_http_cache_size, 4096);
-    }
-
-    /// One tab may hold the page Back would restore. A second ends it: the kept page is a live pipeline, its cost is
-    /// paid per tab, and `LinkedIn` -> `Reddit` -> `YouTube` -> `about:blank` measured 1,281 MiB against 631 MiB with
-    /// nothing kept (LN-C175).
-    #[test]
-    fn the_history_depth_cap_keeps_one_page_for_one_tab() {
-        assert_eq!(retained_page_cap(0), 1, "the window before its first tab is built still keeps one");
-        assert_eq!(retained_page_cap(1), 1);
-        assert_eq!(retained_page_cap(2), 0);
-        assert_eq!(retained_page_cap(9), 0);
-    }
-
-    /// The cap only ever narrows what the memory policy asked for: a policy that allows less than it - on a small
-    /// machine, or a pressured one - is left alone rather than raised.
-    #[test]
-    fn the_history_depth_cap_narrows_the_policy_and_never_raises_it() {
-        assert_eq!(cap_history_depth(3, 1), 1);
-        assert_eq!(cap_history_depth(3, 2), 0);
-        assert_eq!(cap_history_depth(1, 1), 1);
-        assert_eq!(cap_history_depth(0, 1), 0);
-        assert_eq!(cap_history_depth(0, 2), 0);
+        for pref in ["dom_webgl2_enabled", "dom_composition_event_enabled"] {
+            assert!(WEB_FEATURES.contains(&pref), "{pref} is not in WEB_FEATURES");
+            preferences.set_value(pref, PrefValue::Bool(true));
+            assert_eq!(
+                preferences.get_value(pref),
+                PrefValue::Bool(true),
+                "{pref} is not a preference the engine accepts, so it silently stays off"
+            );
+        }
     }
 }
 
@@ -4387,7 +5049,7 @@ mod shell_background_tests {
     use super::{Theme, shell_bg_for_theme};
 
     /// The shell the text of an unstyled page lands on follows the theme rather than staying white, which is what
-    /// put Night Mode's near-white `CanvasText` on white at 1.22:1 (LN-C065).
+    /// put Night Mode's near-white `CanvasText` on white at 1.22:1.
     #[test]
     fn the_shell_is_the_themes_own_surface() {
         // `#16161b`: the ground `about:home` and `about:settings` paint, so a bare page matches the browser.
@@ -4399,214 +5061,7 @@ mod shell_background_tests {
 
 #[cfg(test)]
 mod vpn_route_tests {
-    use super::{
-        GATEWAY_LABEL, GatewayState, LUBMI_NAME, TailscalePeer, VPN, VPN_ON, VpnAsk, VpnPeerItem, VpnTarget, approval_page,
-        approval_row_detail, gateway_row_detail, route_rows, vpn_action_of, vpn_label, vpn_target_of, vpn_words,
-    };
-    use lucinanet_vpn::IpType;
-
-    fn peer(hostname: &str, ip: &str, os: &str, capable: bool) -> TailscalePeer {
-        TailscalePeer {
-            hostname: hostname.to_owned(),
-            ip: ip.to_owned(),
-            os: os.to_owned(),
-            online: true,
-            exit_node_option: capable,
-            active_exit: false,
-        }
-    }
-
-    /// The menu's ids are a vocabulary of three, and an id is the only thing a press brings back to the engine.
-    /// What is not one of the three says so rather than becoming an argument to a child process.
-    #[test]
-    fn a_rows_id_names_the_route_it_was_built_from() {
-        assert_eq!(vpn_target_of("off").unwrap(), VpnTarget::Off);
-        assert_eq!(vpn_target_of(LUBMI_NAME).unwrap(), VpnTarget::LubmiMysterium);
-        assert_eq!(
-            vpn_target_of("ts:100.74.158.126:raffa").unwrap(),
-            VpnTarget::TailscaleExit { hostname: "raffa".to_owned(), ip: "100.74.158.126".to_owned() }
-        );
-        // Split from the right: an IPv6 address is made of the same colons that separate it from the name.
-        assert_eq!(
-            vpn_target_of("ts:fd7a::22:raffa").unwrap(),
-            VpnTarget::TailscaleExit { hostname: "raffa".to_owned(), ip: "fd7a::22".to_owned() }
-        );
-        for not_a_route in [
-            "",
-            "off ",
-            "TOR",
-            "ts:raffa",
-            "ts:100.74.158.126:",
-            "ts:; rm -rf /:raffa",
-            "ts:100.74.158.126:raffa --exit-node=evil",
-            "raffa",
-        ] {
-            assert!(vpn_target_of(not_a_route).is_err(), "'{not_a_route}' is not a row this menu sends");
-        }
-    }
-
-    /// The rows a person reads, and the one of them the machine is on. The six that need no device — direct, the old
-    /// residential forward, and the Mysterium gateway on `lubmipc` under each of its two exit kinds — plus the two
-    /// that ask the box something are there whether or not the tailnet answered, which is what makes the panel worth
-    /// opening on a machine that has tailscale installed and signed out.
-    #[test]
-    fn the_rows_are_the_routes_that_need_no_device_the_two_asks_and_whatever_the_tailnet_named() {
-        let peers = [peer("raffa", "100.74.158.126", "linux", true), peer("lubmipc", "100.200.0.2", "", true)];
-        let rows = route_rows(&VpnTarget::Off, &peers, None);
-        assert_eq!(
-            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            [
-                "off",
-                "lubmi",
-                "lubmi-gw:DE:residential",
-                "lubmi-gw:US:residential",
-                "lubmi-gw:DE:hosting",
-                "lubmi-gw:US:hosting",
-                "lubmi-gw:status",
-                "lubmi-gw:auth",
-                "ts:100.74.158.126:raffa",
-                "ts:100.200.0.2:lubmipc"
-            ]
-        );
-        assert_eq!(
-            rows[0],
-            VpnPeerItem {
-                id: "off".to_owned(),
-                label: "Off (Direct)".to_owned(),
-                detail: "the machine's own route".to_owned(),
-                active: true
-            }
-        );
-        assert_eq!(rows[1].label, "Lubmi Mysterium", "the row says what the route is, not just who runs it");
-        assert_eq!(rows[2].label, "Gateway DE (Residential)", "the gateway row names its country and kind");
-        assert_eq!(
-            rows[2].detail,
-            "residential exit on lubmipc · one session shared with its other clients",
-            "the note about the one shared exit is on every gateway row, and names the box it belongs to"
-        );
-        assert!(
-            rows[2..6].iter().all(|row| row.detail.contains(GATEWAY_LABEL)),
-            "a gateway row says which box it goes to, because it is not this machine's tunnel"
-        );
-        assert_eq!(rows[8].label, "raffa", "a device by the name its owner gave it");
-        assert_eq!(rows[8].detail, "100.74.158.126 (linux)", "and what it means for the traffic, beside it");
-        assert_eq!(rows[9].detail, "100.200.0.2", "a device that did not say what it runs has its address alone");
-        assert!(
-            rows.iter().skip(1).all(|row| !row.active),
-            "direct is on the machine's own route, and it is the row that says so"
-        );
-
-        // The device the machine is going out through is the marked row, and no other: the check is the panel's
-        // answer to "where is my traffic", which is the question a menu of routes exists for.
-        let on_raffa = VpnTarget::TailscaleExit { hostname: "raffa".to_owned(), ip: "100.74.158.126".to_owned() };
-        let rows = route_rows(&on_raffa, &peers, None);
-        assert!(
-            rows[8].active && rows[..8].iter().all(|row| !row.active) && !rows[9].active,
-            "one row is marked, and it is the route in use"
-        );
-        // The gateway route the machine is on is its own row, and no other.
-        let on_gw = VpnTarget::LubmiGateway { country: "DE".to_owned(), ip_type: IpType::Residential };
-        let rows = route_rows(&on_gw, &peers, None);
-        assert!(
-            rows[2].active && rows[..2].iter().all(|row| !row.active) && rows[3..].iter().all(|row| !row.active),
-            "the gateway row is marked when the machine is on it, and the asks never are"
-        );
-        // A tailnet with nothing on it, or one that could not be read: the routes and the asks stay.
-        assert_eq!(route_rows(&VpnTarget::LubmiMysterium, &[], None).len(), 8, "no devices, eight rows");
-        let rows = route_rows(&VpnTarget::LubmiMysterium, &peers, None);
-        assert!(rows[1].active && !rows[0].active && rows[2..].iter().all(|row| !row.active));
-    }
-
-    /// The two ask rows are the panel's only way of asking the box a question instead of moving this machine, so
-    /// they are never marked and their second line is what the box last said — or what pressing them will do before
-    /// it has ever been asked.
-    #[test]
-    fn the_ask_rows_belong_to_the_gateway_and_mark_nothing() {
-        let rows = route_rows(&VpnTarget::Off, &[], None);
-        let asks = &rows[6..8];
-        assert_eq!(
-            asks.iter().map(|row| row.label.as_str()).collect::<Vec<_>>(),
-            ["Ask the gateway", "Approve in a browser"]
-        );
-        assert!(
-            asks.iter().all(|row| !row.active),
-            "an answer from the box is not a route this machine took, and a marked row would say it was"
-        );
-        assert_eq!(
-            asks[0].detail,
-            "asks lubmipc over ssh what it is doing, and says so",
-            "before anything has been asked, the row says what the press would do"
-        );
-        assert!(
-            asks[1].detail.contains("the page to approve at"),
-            "and the approval row says it asks for a page rather than anything pasted"
-        );
-
-        // Once the box has answered, its own words are the row's second line, so a row and a note cannot disagree.
-        let rows = route_rows(
-            &VpnTarget::Off,
-            &[],
-            Some(&GatewayState::GatewayUnreachable {
-                gateway: "lubmi@100.115.40.19".to_owned(),
-                detail: "ssh: connect to host timed out".to_owned(),
-            }),
-        );
-        assert_eq!(rows[6].detail, "gateway lubmi@100.115.40.19 unreachable: ssh: connect to host timed out");
-        assert!(
-            rows[..6].iter().all(|row| !row.active) && rows[6].label == "Ask the gateway",
-            "a dead transport says so on the ask row and changes no route row"
-        );
-    }
-
-    /// What a gateway row promises and what one delivers, once the box has checked its own exit from the outside:
-    /// the verified address and country are on the row, and they are the gateway's answer rather than this menu's
-    /// guess. Any other state leaves the row on its promise, because an attempt is not an exit.
-    #[test]
-    fn a_gateway_row_shows_the_exit_the_gateway_verified_and_no_other() {
-        let verified = GatewayState::ConnectedVerified {
-            gateway: "lubmi@100.115.40.19".to_owned(),
-            requested_country: "DE".to_owned(),
-            ip_type: IpType::Residential,
-            exit_ip: "5.180.81.9".to_owned(),
-            exit_country: "NL".to_owned(),
-        };
-        assert_eq!(
-            gateway_row_detail(IpType::Residential, Some(&verified)),
-            "residential exit on lubmipc · one session shared with its other clients · verified: 5.180.81.9 (NL)",
-            "the country that came back is shown, and it is allowed to differ from the one asked for"
-        );
-        // A connect that has not been checked, or was refused, says nothing about where the traffic goes.
-        for not_a_route in [
-            GatewayState::Off,
-            GatewayState::Connecting {
-                gateway: "lubmi@100.115.40.19".to_owned(),
-                country: "DE".to_owned(),
-                ip_type: IpType::Residential,
-            },
-            GatewayState::LoginRequired {
-                gateway: "lubmi@100.115.40.19".to_owned(),
-                auth_url: None,
-                detail: "mystvpn requires authentication".to_owned(),
-            },
-            GatewayState::Reconnecting {
-                gateway: "lubmi@100.115.40.19".to_owned(),
-                country: "DE".to_owned(),
-                ip_type: IpType::Residential,
-                reason: "the public-address check did not answer".to_owned(),
-            },
-            GatewayState::Error {
-                gateway: "lubmi@100.115.40.19".to_owned(),
-                detail: "mystvpn down".to_owned(),
-            },
-        ] {
-            assert_eq!(
-                gateway_row_detail(IpType::Residential, Some(&not_a_route)),
-                "residential exit on lubmipc · one session shared with its other clients",
-                "{} is not a verified exit, so the row cannot name one",
-                not_a_route.summary_line()
-            );
-        }
-    }
+    use super::approval_page;
 
     /// The approval page is a url out of a remote machine's log, and it is opened only as what it has to be: an
     /// https address. Anything else is said rather than loaded, and nothing is ever asked of the person to paste.
@@ -4628,189 +5083,45 @@ mod vpn_route_tests {
             assert!(approval_page(not_a_page).is_none(), "'{not_a_page}' is not an address to load");
         }
     }
-
-    /// The row that asks for the approval page says which page it will open, and says there is none when the box
-    /// named nothing — the same answer either way, in the note and on the row.
-    #[test]
-    fn the_approval_row_names_the_page_it_will_open_or_says_there_is_none() {
-        let with_page = GatewayState::LoginRequired {
-            gateway: "lubmi@100.115.40.19".to_owned(),
-            auth_url: Some("https://mysterium.network/approve?id=abc".to_owned()),
-            detail: "mystvpn requires authentication".to_owned(),
-        };
-        assert_eq!(approval_row_detail(Some(&with_page)), "opens https://mysterium.network/approve?id=abc in a new tab");
-        let without = GatewayState::LoginRequired {
-            gateway: "lubmi@100.115.40.19".to_owned(),
-            auth_url: None,
-            detail: "mystvpn requires authentication".to_owned(),
-        };
-        assert_eq!(
-            approval_row_detail(Some(&without)),
-            "lubmipc has named no page yet: asking it again is all there is"
-        );
-        // An address the engine will not load is said of rather than promised: a row cannot offer to open what
-        // the press underneath it would refuse.
-        let not_a_page = GatewayState::LoginRequired {
-            gateway: "lubmi@100.115.40.19".to_owned(),
-            auth_url: Some("http://100.115.40.19/approve".to_owned()),
-            detail: "mystvpn requires authentication".to_owned(),
-        };
-        assert_eq!(
-            approval_row_detail(Some(&not_a_page)),
-            "lubmipc named an address that is not a page to open: http://100.115.40.19/approve"
-        );
-        assert_eq!(
-            approval_row_detail(Some(&GatewayState::Off)),
-            "asks lubmipc for the page to approve at, if it wants approving"
-        );
-    }
-
-
-    /// The pill has two words, so the route's name goes to the note and the log line - and a refusal keeps its
-    /// reason in the same place, which is the only way a person finds out a device would not take the traffic.
-    #[test]
-    fn the_pill_says_two_words_and_the_note_says_the_rest() {
-        assert_eq!(vpn_label(&VpnTarget::Off), VPN);
-        assert_eq!(vpn_label(&VpnTarget::LubmiMysterium), VPN_ON);
-        assert_eq!(vpn_label(&VpnTarget::TailscaleExit { hostname: "raffa".into(), ip: "100.74.158.126".into() }), VPN_ON);
-        assert_eq!(vpn_label(&VpnTarget::LubmiGateway { country: "DE".into(), ip_type: IpType::Residential }), VPN_ON);
-        assert_eq!(vpn_words(&VpnTarget::Off, None), "VPN: direct");
-        assert_eq!(vpn_words(&VpnTarget::LubmiMysterium, None), "VPN: lubmi");
-        assert_eq!(vpn_words(&VpnTarget::TailscaleExit { hostname: "raffa".into(), ip: "100.74.158.126".into() }, None), "VPN: raffa");
-        assert_eq!(
-            vpn_words(&VpnTarget::LubmiGateway { country: "DE".into(), ip_type: IpType::Residential }, None),
-            "VPN: DE",
-            "the gateway route is named by the country it was asked for"
-        );
-        assert_eq!(
-            vpn_words(&VpnTarget::Off, Some("tailscale set: not logged in")),
-            "VPN still through direct: tailscale set: not logged in",
-            "a switch that failed part way says where the traffic is before it says what refused"
-        );
-    }
-
-    /// The gateway rows are a vocabulary of their own: `lubmi-gw:<CC>:<kind>`, with the country two ASCII letters
-    /// and the kind one of the two words [`IpType::parse`] knows. An id that got here from somewhere other than a
-    /// row says so rather than becoming an argument to the remote shell.
-    #[test]
-    fn a_gateway_rows_id_names_the_route_it_was_built_from() {
-        assert_eq!(
-            vpn_target_of("lubmi-gw:DE:residential").unwrap(),
-            VpnTarget::LubmiGateway { country: "DE".to_owned(), ip_type: IpType::Residential }
-        );
-        assert_eq!(
-            vpn_target_of("lubmi-gw:us:hosting").unwrap(),
-            VpnTarget::LubmiGateway { country: "US".to_owned(), ip_type: IpType::Hosting },
-            "the country is upper-cased on the way in, so the row and the argv agree"
-        );
-        for not_a_route in [
-            "lubmi-gw:",
-            "lubmi-gw:DE",
-            "lubmi-gw:DE:residential ",
-            "lubmi-gw:DE:RESIDENTIAL",
-            "lubmi-gw:DE:datacenter",
-            "lubmi-gw:USA:residential",
-            "lubmi-gw:de; rm -rf:residential",
-            "lubmi-gw:--exit-node=evil:residential",
-        ] {
-            assert!(vpn_target_of(not_a_route).is_err(), "'{not_a_route}' is not a row this menu sends");
-        }
-    }
-
-    /// `lubmi-gw:status` and `lubmi-gw:auth` are not routes — they ask the gateway for its state and open its
-    /// approval page — and [`vpn_action_of`] is the one place that tells an id which of the three it is.
-    #[test]
-    fn status_and_auth_are_asks_not_routes() {
-        assert!(matches!(vpn_action_of("lubmi-gw:status").unwrap(), VpnAsk::GatewayStatus));
-        assert!(matches!(vpn_action_of("lubmi-gw:auth").unwrap(), VpnAsk::GatewayAuth));
-        assert!(matches!(
-            vpn_action_of("lubmi-gw:DE:residential").unwrap(),
-            VpnAsk::Route(VpnTarget::LubmiGateway { .. })
-        ));
-        assert!(vpn_action_of("not-a-route").is_err());
-    }
 }
 
 #[cfg(test)]
-mod paint_gate_tests {
-    use super::{LOOP_WAIT, paint_gate_us};
-    use crate::rules::pacing::{FASTEST_FRAME_US, UNPACED_FRAMES, frame_wait, next_frame_us};
-    use std::time::Duration;
+mod agent_driver_tests {
+    use super::{focus_script, js_args, probe_script};
 
-    /// A run that has painted nothing, and an urgent frame of one that has, are never made to wait: the first
-    /// picture of a document, a press and a screenshot are what this thread exists to answer (`REPORT-CPU.md`,
-    /// the animation that starved the `eval`).
+    /// A selector is an argument and never a script: it is quoted through JSON, and a JSON string is a
+    /// JavaScript string, so a quote, a backslash or a newline cannot close the literal it arrived in. The
+    /// index is a number Rust already checked, and `-1` says "the first".
     #[test]
-    fn the_first_frame_and_any_urgent_frame_paint_at_once() {
-        assert_eq!(paint_gate_us(None, 0, false), 0, "nothing painted yet");
-        assert_eq!(paint_gate_us(None, 40_000, false), 0);
-        for cost in [0, 1, 40_000, u64::MAX] {
-            assert_eq!(paint_gate_us(Some(0), cost, true), 0, "urgent pays no gate at {cost} us");
-            assert_eq!(paint_gate_us(Some(999_999), cost, true), 0);
+    fn a_selector_is_one_argument_and_never_a_script() {
+        assert_eq!(js_args("#pay", None), (r##""#pay""##.to_string(), "-1".to_string()));
+        assert_eq!(js_args(".cta", Some(2)), (r#"".cta""#.to_string(), "2".to_string()));
+        assert_eq!(js_args("x", Some(usize::MAX)), ("\"x\"".to_string(), i64::MAX.to_string()));
+        for selector in [r#"a", 1); alert(1); //"#, "a\\b", "a\nb", "a\"\"b", "", "']\"", "#pay span"] {
+            let (quoted, index) = js_args(selector, Some(0));
+            assert_eq!(
+                serde_json::from_str::<String>(&quoted).ok().as_deref(),
+                Some(selector),
+                "{selector:?} did not come back as the one string it was"
+            );
+            // The argument boundary survives in the script that is run, which is what an escaped quote buys:
+            // the caller's text is inside `pick(...)` rather than beside it.
+            let call = format!("pick({quoted}, {index})");
+            assert!(probe_script(selector, Some(0)).contains(&call), "{selector:?} escaped its argument");
+            assert!(focus_script(selector, Some(0)).contains(&call), "{selector:?} escaped its argument");
         }
-    }
-
-    /// A page that only animates is paced at the frame timer's own interval: no faster than `FASTEST_FRAME_US`,
-    /// and at least twice what the last frame cost, so at most half this thread goes to painting.
-    #[test]
-    fn an_animation_is_paced_at_the_frame_timers_interval() {
-        // A cheap frame, 3 ms into a 16 ms interval: the remaining 13 ms.
-        assert_eq!(paint_gate_us(Some(3000), 1000, false), FASTEST_FRAME_US - 3000);
-        // A 40 ms frame is paced at 80 ms: 45 ms into it, the remaining 35.
-        assert_eq!(paint_gate_us(Some(45000), 40000, false), 35000);
-        // The gate is exactly the interval minus what has passed, whatever the interval.
-        for cost in [0u64, 8000, 8001, 20000, 100000] {
-            let since = cost / 3;
-            assert_eq!(paint_gate_us(Some(since), cost, false), next_frame_us(false, cost) - since, "{cost} us");
-        }
-    }
-
-    /// The gate is the frame timer's rule read from the other side: a paced frame is started one interval after
-    /// the last start, which is what `frame_wait` answers for the same run. A page cannot be paced one way by
-    /// the thread that requests a frame and another by the thread that paints it.
-    #[test]
-    fn the_gate_and_the_frame_timer_agree_on_one_interval() {
-        for cost in [0u64, 8000, 20000, 100000, u64::MAX / 2] {
-            let since = 3500;
-            let interval = next_frame_us(false, cost);
-            assert_eq!(paint_gate_us(Some(since), cost, false), frame_wait(Some(since), UNPACED_FRAMES, interval).0);
-        }
-    }
-
-    /// A frame already past its interval is paid at once rather than queued, and a wait is never longer than the
-    /// interval it came from, so the loop sleeps a frame's time rather than the page's whole backlog.
-    #[test]
-    fn a_late_frame_waits_nothing_and_a_wait_is_bounded() {
-        assert_eq!(paint_gate_us(Some(16000), 1000, false), 0, "the interval is exactly up");
-        assert_eq!(paint_gate_us(Some(16001), 1000, false), 0);
-        assert_eq!(paint_gate_us(Some(u64::MAX), 40000, false), 0, "a clock that ran long");
-        assert!(paint_gate_us(Some(0), 1000, false) <= next_frame_us(false, 1000));
-        assert_eq!(paint_gate_us(Some(0), u64::MAX, false), u64::MAX);
-        assert_eq!(paint_gate_us(Some(10), u64::MAX, false), u64::MAX - 10);
-    }
-
-    /// A gate answer becomes a sleep, so it has to survive the trip, and it must not outrun the loop's own
-    /// clocks: `Duration::from_micros` takes any u64 the predicate can answer, and the wait the loop sleeps is
-    /// capped at [`LOOP_WAIT`], so a page paced at a huge interval is re-checked across it rather than leaving
-    /// the thread asleep past the error log's load budget.
-    #[test]
-    fn a_gate_answer_is_a_sleep_and_never_a_stall() {
-        for wait in [0u64, 1, FASTEST_FRAME_US, u64::MAX / 2, u64::MAX] {
-            assert_eq!(Duration::from_micros(wait).as_micros(), u128::from(wait), "{wait} us");
-            assert!(Duration::from_micros(wait).min(LOOP_WAIT) <= LOOP_WAIT);
-        }
-        // A 16 ms interval is slept out in one wake rather than re-checked: the thread is idle in it, not
-        // turning, and a press or a command ends the wait at once.
-        assert!(Duration::from_micros(FASTEST_FRAME_US) < LOOP_WAIT);
+        // And the substitution cannot be hijacked: `SELECTOR` and `WANT` are replaced before the caller's
+        // text is put in, so a selector named after a placeholder stays a selector.
+        assert!(probe_script("SELECTORWANT", None).contains(r##"pick("SELECTORWANT", -1)"##));
     }
 }
 
 #[cfg(test)]
 mod popup_guard_tests {
-    use super::{POPUP_ACTIVATION_MS, POPUP_NOTE_MS, POPUPS_PER_ACTIVATION, note_popup_block, popup_allowed};
+    use super::{POPUP_ACTIVATION_MS, popup_allowed};
 
     /// A `window.open` with no press behind it is refused, and the refusal is what answers the page `null`:
-    /// the popunder that filled five tabs behind the reading while Chrome blocked it (LN-C158).
+    /// the popunder that filled five tabs behind the reading while Chrome blocked it.
     #[test]
     fn a_pop_up_needs_a_press_behind_it() {
         assert!(!popup_allowed(10_000, None, 0), "a run nobody has touched");
@@ -4819,66 +5130,10 @@ mod popup_guard_tests {
         // The window's last microsecond and its first past the end.
         assert!(popup_allowed(10_000, Some(10_000 - POPUP_ACTIVATION_MS + 1), 0));
         assert!(!popup_allowed(10_000, Some(10_000 - POPUP_ACTIVATION_MS), 0));
+        // A second window of the same press is the page's, not the person's.
+        assert!(!popup_allowed(10_000, Some(10_000), 1));
         // A click on the far side of a clock that stepped backwards is a fresh press, not an expired one.
         assert!(popup_allowed(10_000, Some(11_000), 0));
-    }
-
-    /// One auxiliary view per activation: the `<a target="_blank">` a person clicked opens its tab, and the
-    /// handler that calls `window.open` in a loop is answered `null` from the second on. A press of its own is
-    /// what starts the count again, which is the delegate's `user_activation` rather than this predicate.
-    #[test]
-    fn one_press_pays_for_one_window() {
-        assert_eq!(POPUPS_PER_ACTIVATION, 1);
-        assert!(popup_allowed(10_000, Some(10_000), 0));
-        for opened in 1..=10 {
-            assert!(!popup_allowed(10_000, Some(10_000), opened), "{opened} already opened by this press");
-        }
-        // A spent activation stays spent to the end of its window, and a fresh one opens again.
-        assert!(!popup_allowed(11_499, Some(10_000), 1));
-        assert!(popup_allowed(11_499, Some(11_499), 0), "the second click of a person is their own");
-    }
-
-    /// The note is one line of a busy bar: the first refusal of a burst says so, and a page that will not stop
-    /// is then refused quietly until the bar has had its `POPUP_NOTE_MS` of peace.
-    #[test]
-    fn a_burst_is_noted_once_and_then_throttled() {
-        assert!(note_popup_block(1_000, None), "the first refusal is the one a person wants to see");
-        assert!(!note_popup_block(1_001, Some(1_000)));
-        assert!(!note_popup_block(3_999, Some(1_000)));
-        assert!(note_popup_block(4_000, Some(1_000)), "a burst as long as this one says so again");
-        // A clock that stepped backwards is a quiet one: no note, and no panic.
-        assert!(!note_popup_block(500, Some(10_000)));
-        for at in [0u64, 1, POPUP_NOTE_MS - 1] {
-            assert!(!note_popup_block(POPUP_NOTE_MS - 1, Some(at)), "{at} ms is inside the quiet");
-        }
-        assert!(note_popup_block(POPUP_NOTE_MS, Some(0)));
-    }
-
-    /// The two windows are independent: a guard that refuses every second of a page's life still notes once a
-    /// `POPUP_NOTE_MS`, and one that allows every press is silent, so a person clicking links never sees it.
-    #[test]
-    fn the_guard_and_its_note_do_not_tell_on_a_person() {
-        // A person clicking a link every second for a minute: each press is its own activation, each pays for
-        // its one tab, and a guard that is never crossed is a guard that never says anything.
-        let mut refused = 0;
-        for click in (0u64..60_000).step_by(1000) {
-            if !popup_allowed(click, Some(click), 0) {
-                refused += 1;
-            }
-            // The same click's handler opening a second window is the only refusal, and it is the page's.
-            assert!(!popup_allowed(click, Some(click), 1));
-        }
-        assert_eq!(refused, 0);
-        // A script popping under at ten a second: refused, noted twenty times over a minute rather than
-        // six hundred.
-        let (mut said, mut note) = (0, None);
-        for now in (0u64..60_000).step_by(100) {
-            if !popup_allowed(now, None, 0) && note_popup_block(now, note) {
-                said += 1;
-                note = Some(now);
-            }
-        }
-        assert_eq!(said, 60_000 / POPUP_NOTE_MS);
     }
 }
 
@@ -4907,7 +5162,7 @@ mod ax_switch_tests {
         }
     }
 
-    /// LN-C164: a tab switch asked the WebView for accessibility while holding the `PageAx` lock, and the
+    /// a tab switch asked the WebView for accessibility while holding the `PageAx` lock, and the
     /// tree update Servo sends from inside that call wanted the same lock on the same thread, so the engine
     /// thread waited on itself for the rest of the run. `try_lock` is how this says the same thing without
     /// hanging: a guard still held would answer `WouldBlock` instead of deadlocking.

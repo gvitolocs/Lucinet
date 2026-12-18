@@ -390,16 +390,15 @@ mod tests {
         c
     }
 
+    /// A rule with no site list is generic and hides its selector on every host; a rule scoped to sites covers those
+    /// hosts and their subdomains and nothing else, and a `~` entry carves one back out of the list it belongs to.
     #[test]
-    fn generic_rule_hides_its_selector_on_every_host() {
+    fn scope_is_the_sites_a_rule_names_and_the_subdomains_under_them() {
         let c = load(&["##.ad-banner"]);
         assert_eq!(c.len(), 1);
         assert_eq!(c.css_for_host("example.com"), ".ad-banner { display: none !important; }\n");
         assert_eq!(c.css_for_host("a.b.example.COM"), c.css_for_host("a.b.example.com"));
-    }
 
-    #[test]
-    fn domain_scoped_rule_only_covers_its_sites() {
         let c = load(&["example.com,ads.test##.slot"]);
         for host in ["example.com", "www.example.com", "deep.sub.example.com", "ads.test"] {
             assert!(c.css_for_host(host).contains(".slot"), "{host}");
@@ -407,10 +406,7 @@ mod tests {
         for host in ["notexample.com", "example.com.ua", "adstest.net"] {
             assert_eq!(c.css_for_host(host), "", "{host}");
         }
-    }
 
-    #[test]
-    fn domain_list_can_exclude_a_subdomain() {
         let c = load(&["a.test,~ok.a.test##.slot"]);
         assert!(c.css_for_host("a.test").contains(".slot"));
         assert!(c.css_for_host("x.a.test").contains(".slot"));
@@ -418,57 +414,59 @@ mod tests {
         assert_eq!(c.css_for_host("deep.ok.a.test"), "");
     }
 
+    /// An exception takes a selector back out for the sites it names, a `#@#` line with no sites takes it out everywhere,
+    /// and the same two lines in either order give the same answer.
     #[test]
-    fn scoped_exception_removes_the_selector_for_that_site_only() {
+    fn exceptions_take_a_selector_back_out_for_the_sites_they_name() {
         let c = load(&["##.ad", "a.test##.ad", "b.test#@#.ad"]);
         assert_eq!(c.css_for_host("x.test"), ".ad { display: none !important; }\n");
         assert_eq!(c.css_for_host("b.test"), "");
         assert_eq!(c.css_for_host("sub.b.test"), "");
         assert_eq!(c.css_for_host("a.test"), ".ad { display: none !important; }\n");
-    }
 
-    #[test]
-    fn generic_exception_removes_the_selector_everywhere() {
         let c = load(&["##.ad", "#@#.ad"]);
         assert_eq!(c.css_for_host("example.com"), "");
         assert_eq!(c.len(), 2);
-    }
 
-    #[test]
-    fn exception_order_does_not_matter() {
         let after = load(&["##.ad", "b.test#@#.ad"]);
         let before = load(&["b.test#@#.ad", "##.ad"]);
         assert_eq!(after.css_for_host("b.test"), before.css_for_host("b.test"));
     }
 
+    /// Every shape of selector a list writes survives intact: an id, an attribute test, a combinator, a comma inside
+    /// quotes, and a list of them split at the top-level commas only. Runs of whitespace are cut to one and a selector the
+    /// host matches twice is written once.
     #[test]
-    fn id_and_attribute_and_combinator_selectors_survive() {
+    fn selector_shapes_and_the_commas_that_do_not_split_them() {
         let c = load(&["###banner", "##[id^=\"div-gpt-ad\"]", "##div[data-ad] > span", "##a[href^=\"https://ads.\"]"]);
         let css = c.css_for_host("example.com");
         for want in ["#banner", "[id^=\"div-gpt-ad\"]", "div[data-ad] > span", "a[href^=\"https://ads.\"]"] {
             assert!(css.contains(want), "{want} missing from {css}");
         }
-    }
 
-    #[test]
-    fn multi_selector_lines_are_split_at_top_level_commas() {
         let c = load(&["##.a, .b , :not(.c,.d)"]);
         assert_eq!(c.len(), 3);
         let css = c.css_for_host("e.com");
         assert!(css.starts_with(".a {"), "{css}");
         assert!(css.contains(".b {"), "{css}");
         assert!(css.contains(":not(.c,.d) {"), "{css}");
-    }
 
-    #[test]
-    fn a_comma_inside_a_quoted_attribute_does_not_split_the_selector() {
         let c = load(&[r#"##[title="a,b"]"#]);
         assert_eq!(c.len(), 1);
         assert_eq!(c.entries[0].selector, r#"[title="a,b"]"#);
+
+        let c = load(&["##.a    .b", "##.a\t.b", "##  .a  "]);
+        assert_eq!(c.len(), 3);
+        assert_eq!(c.entries[0].selector, c.entries[1].selector);
+        assert_eq!(c.entries[2].selector, ".a");
+        assert_eq!(c.css_for_host("e.test").matches(".a {").count(), 1);
     }
 
+    /// Everything that is not CSS is refused and counted, and nothing that could end its own declaration and start another
+    /// one is ever written into the style sheet: a selector carrying `{` or `}` would let a filter list style or hide
+    /// anything it liked. A usable selector of a mixed line is still kept.
     #[test]
-    fn procedural_extended_and_html_rules_are_refused_without_panicking() {
+    fn non_css_is_refused_and_a_selector_cannot_escape_its_declaration() {
         let lines = [
             "##.a:has-text(ad)",
             "##body:has(> .ad)",
@@ -494,26 +492,22 @@ mod tests {
         assert_eq!(c.len(), 0, "{:?}", c.entries);
         assert_eq!(c.skipped(), lines.len(), "skipped {}", c.skipped());
         assert_eq!(c.css_for_host("example.com"), "");
-    }
 
-    #[test]
-    fn selector_text_cannot_escape_its_own_declaration() {
         let c = load(&["##body{color:red}", "##@import url(x)", "##.a{}", "##a\x01b", "##.x}body{position:fixed}"]);
         assert_eq!(c.len(), 0);
         for entry in &c.entries {
             assert!(!entry.selector.contains('{') && !entry.selector.contains('}'), "{}", entry.selector);
         }
-    }
 
-    #[test]
-    fn a_usable_selector_of_a_mixed_line_is_still_kept() {
         let c = load(&["##.good, .bad:has-text(x)"]);
         assert_eq!(c.len(), 1);
         assert_eq!(c.css_for_host("e.com"), ".good { display: none !important; }\n");
     }
 
+    /// A line with no cosmetic separator is left for the network matcher rather than counted as a refusal, and `extend`
+    /// walks a whole list taking only the cosmetic half of it.
     #[test]
-    fn non_cosmetic_lines_are_left_for_the_network_matcher() {
+    fn a_list_is_split_between_the_cosmetic_and_the_network_half() {
         let mut c = Cosmetic::new();
         assert_eq!(c.parse_line("||ads.test^$script"), CosmeticLine::NotCosmetic);
         assert_eq!(c.parse_line("! a comment"), CosmeticLine::NotCosmetic);
@@ -521,10 +515,19 @@ mod tests {
         assert_eq!(c.parse_line("##.ad"), CosmeticLine::Hidden(1));
         assert_eq!(c.parse_line("a.test#@#.ad"), CosmeticLine::Except(1));
         assert_eq!(c.parse_line("#?#.ad:upward(1)"), CosmeticLine::Skipped);
+
+        let mut c = Cosmetic::new();
+        c.extend(["! header", "||a.test^", "##.ad", "a.test##.b"]);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c.skipped(), 0);
+        assert!(c.css_for_host("a.test").contains(".b"));
+        assert!(!c.css_for_host("other.test").contains(".b"));
     }
 
+    /// Both caps hold: the style sheet for one host stops at `CSS_BYTES_MAX` between whole rules, so nothing is ever cut
+    /// mid-declaration, and the store itself stops accepting at `SELECTORS_MAX`.
     #[test]
-    fn answer_is_bounded_when_a_host_matches_many_rules() {
+    fn the_answer_and_the_store_are_both_bounded() {
         let lines: Vec<String> = (0..4_000).map(|i| format!("##.slot-{i}")).collect();
         let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
         let c = load(&refs);
@@ -536,8 +539,15 @@ mod tests {
         assert!(css.lines().count() > 1_000, "only {} rules survived", css.lines().count());
         assert!(css.lines().count() < lines.len(), "the cap never bit");
         assert_eq!(c.len(), lines.len(), "the store gave up rules the answer only had to leave out");
+
+        let lines: Vec<String> = (0..SELECTORS_MAX + 50).map(|i| format!("##.s{i}")).collect();
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let c = load(&refs);
+        assert_eq!(c.len(), SELECTORS_MAX);
     }
 
+    /// A host handed in as a URL, a `host:port`, a userinfo form or not a host at all still gets an answer, and none of
+    /// them panics.
     #[test]
     fn odd_hosts_and_urls_give_an_answer_not_a_panic() {
         let c = load(&["##.ad", "a.test##.x"]);
@@ -564,33 +574,5 @@ mod tests {
         assert!(c.css_for_host("https://a.test/page").contains(".x"));
         assert!(c.css_for_host("user@a.test").contains(".x"));
         assert!(c.css_for_host("a.test:8443").contains(".x"));
-    }
-
-    #[test]
-    fn rules_past_the_storage_cap_are_dropped() {
-        let lines: Vec<String> = (0..SELECTORS_MAX + 50).map(|i| format!("##.s{i}")).collect();
-        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-        let c = load(&refs);
-        assert_eq!(c.len(), SELECTORS_MAX);
-    }
-
-    #[test]
-    fn whitespace_is_normalised_before_storage() {
-        let c = load(&["##.a    .b", "##.a\t.b", "##  .a  "]);
-        assert_eq!(c.len(), 3);
-        assert_eq!(c.entries[0].selector, c.entries[1].selector);
-        assert_eq!(c.entries[2].selector, ".a");
-        // The repeat of a selector the host matches is written once.
-        assert_eq!(c.css_for_host("e.test").matches(".a {").count(), 1);
-    }
-
-    #[test]
-    fn extend_walks_a_whole_list() {
-        let mut c = Cosmetic::new();
-        c.extend(["! header", "||a.test^", "##.ad", "a.test##.b"]);
-        assert_eq!(c.len(), 2);
-        assert_eq!(c.skipped(), 0);
-        assert!(c.css_for_host("a.test").contains(".b"));
-        assert!(!c.css_for_host("other.test").contains(".b"));
     }
 }

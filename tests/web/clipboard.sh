@@ -1,5 +1,5 @@
 #!/bin/sh
-# clipboard (CO-R238): what a page's clipboard legs reach is the machine's own pasteboard.
+# clipboard: what a page's clipboard legs reach is the machine's own pasteboard.
 #   tests/web/clipboard.sh [--bin PATH]
 #
 # On a harness build (`--render` with LUCINANET_LOADS, `edit`/`key` steps: docs/harness-doors.md) under Xvfb, with the X

@@ -1,7 +1,7 @@
-# Lucinet on iPhone
+# LucinaNet on iPhone
 
 The Swift half of a browser: a `WKWebView`, a bar, and controls, with every decision made in Rust. There is no
-build script here on purpose — the owner's rule is that a step that needs one is a step the README should
+build script here on purpose — the project's rule is that a step that needs one is a step the README should
 state instead — and the two commands below are the whole of it.
 
 ```sh

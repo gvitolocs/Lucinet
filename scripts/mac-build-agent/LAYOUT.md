@@ -31,7 +31,7 @@ Lucinet.app/Contents/MacOS/
 The agent's own state (its state, last-result and baseline files, the lock, the pause switch, the eligible commit) is
 **not** in the app and **not** in the browser's profile directory: it is in `~/Library/Application Support/LucinaNetUpdate/`
 (README.md lists the files). SPEC-lucinanet-update-core.md names the Mac `state_root` as the profile's `update/`
-subdirectory; the coordinator's decision for this revision is the separate directory above, so that no agent, launcher,
+subdirectory; the project lead's decision for this revision is the separate directory above, so that no agent, launcher,
 plist or document ever names the profile directory, and the spec's Mac row should follow. The pointers `current`,
 `previous`, `refused` and `start-count` stay beside the launcher in this revision (the spec moves them to the state root
 when the Rust launcher exists, see "Where the Rust launcher replaces launcher.sh").
@@ -91,7 +91,7 @@ move to the Rust launcher (or stay in a small wrapper) as the owner decides. The
 
 ## The source bundle (plan, stubs only)
 
-The Mac builds from `~/LucinaNet-mac/src`. Interim: the coordinator refreshes it by hand and the agent builds it when the
+The Mac builds from `~/LucinaNet-mac/src`. Interim: the project lead refreshes it by hand and the agent builds it when the
 Mac is idle. Planned: the source is a **signed manifest entry** (kind `source`, platform `mac`) downloaded over the update
 channel, verified by the update client; the agent holds no ssh, rsync or credential. The two interfaces that stay stubs
 until then are the eligible commit (`read_eligible`) and `stage_bundle`. README.md has the same text.
@@ -99,7 +99,7 @@ until then are the eligible commit (`read_eligible`) and `stage_bundle`. README.
 ## What was assumed (not seen on a Mac: look at these first)
 
 * **The installed launcher was not read.** Nothing runs on the Mac for this change. The four things above (log directory,
-  `LUCINANET_CONSOLE`, `LUCINANET_JS_MISSING_LOG` (since dropped), the session log) are the coordinator's description of it. Compare
+  `LUCINANET_CONSOLE`, `LUCINANET_JS_MISSING_LOG` (since dropped), the session log) are the project lead's description of it. Compare
   `launcher.sh` with the installed one before replacing it; `tests/test-launcher.sh` asserts them and, since LN-C116, the scrub.
 * **The codesign command** is the spec's `codesign --force --sign -`, not a copy of the install's script (not visible
   from here).

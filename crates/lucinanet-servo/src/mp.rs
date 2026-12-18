@@ -1,4 +1,4 @@
-//! Multi-process mode (CO-C083, WP-02 of docs/architecture/multiprocess-sandbox-plan.md).
+//! Multi-process mode (WP-02 of docs/architecture/multiprocess-sandbox-plan.md).
 //!
 //! The cargo feature `mp` compiles Servo's `multiprocess` code in. It changes nothing by itself: a build with it and no
 //! switch below runs one process, as before. Two switches pick what the engine does at run time:
@@ -122,58 +122,28 @@ mod tests {
         assert_eq!(content_process_token(&args(&["lucinanet"])), None);
     }
 
+    /// The two switches, in the order they are asked: the environment (`1`/`0`, and nothing else is an answer), then
+    /// `prefs.json`, then off. A file that is not a settings file, a section that is not a table, or a key of the wrong
+    /// type never turns anything on - the default is one ordinary process.
     #[test]
-    fn nothing_set_is_one_ordinary_process() {
+    fn a_switch_is_on_only_when_said_clearly() {
         assert_eq!(decide(None, None, None), Mode::default());
+        assert_eq!(decide(None, None, Some(r#"{"version":1}"#)), Mode::default());
+        assert_eq!(decide(None, None, Some("not json")), Mode::default());
+        assert_eq!(decide(None, None, Some(r#"{"version":1,"engine":5}"#)), Mode::default());
         assert_eq!(
-            decide(None, None, Some(r#"{"version":1}"#)),
+            decide(None, None, Some(r#"{"version":1,"engine":{"multiprocess":"yes"}}"#)),
             Mode::default()
         );
-    }
-
-    #[test]
-    fn the_setting_turns_each_switch_on() {
         let prefs = r#"{"version":1,"engine":{"multiprocess":true,"force_ipc":true}}"#;
+        assert_eq!(decide(None, None, Some(prefs)), Mode { multiprocess: true, force_ipc: true });
         assert_eq!(
-            decide(None, None, Some(prefs)),
-            Mode {
-                multiprocess: true,
-                force_ipc: true
-            }
+            decide(None, None, Some(r#"{"version":1,"engine":{"force_ipc":true}}"#)),
+            Mode { multiprocess: false, force_ipc: true }
         );
-        let only_ipc = r#"{"version":1,"engine":{"force_ipc":true}}"#;
-        assert_eq!(
-            decide(None, None, Some(only_ipc)),
-            Mode {
-                multiprocess: false,
-                force_ipc: true
-            }
-        );
-    }
-
-    #[test]
-    fn the_environment_beats_the_setting_both_ways() {
-        let prefs = r#"{"version":1,"engine":{"multiprocess":true}}"#;
+        // The environment wins both ways, and `multiprocess` wins over `force_ipc` only as a note of what was asked.
         assert!(!decide(Some("0"), None, Some(prefs)).multiprocess);
         assert!(decide(Some("1"), None, None).multiprocess);
-        // Not `1` or `0` is not an answer, so the setting stands.
-        assert!(decide(Some("yes"), None, Some(prefs)).multiprocess);
-    }
-
-    #[test]
-    fn a_bad_file_or_a_mistyped_key_never_turns_anything_on() {
-        assert_eq!(decide(None, None, Some("not json")), Mode::default());
-        assert_eq!(
-            decide(
-                None,
-                None,
-                Some(r#"{"version":1,"engine":{"multiprocess":"yes"}}"#)
-            ),
-            Mode::default()
-        );
-        assert_eq!(
-            decide(None, None, Some(r#"{"version":1,"engine":5}"#)),
-            Mode::default()
-        );
+        assert!(decide(Some("yes"), None, Some(prefs)).multiprocess, "not 1 or 0 is no answer, so the setting stands");
     }
 }

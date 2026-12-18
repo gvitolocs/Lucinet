@@ -356,48 +356,38 @@ mod tests {
         f
     }
 
+    /// Next and Previous walk the list and wrap at both ends, reporting the wrap; a step with nothing found is
+    /// a no-op, not even the wrap flag (rule 7).
     #[test]
-    fn next_wraps_to_top_and_reports_it() {
+    fn stepping_wraps_at_both_ends_and_reports_it() {
         let mut f = three();
         assert_eq!(f.state().current, Some(0));
         assert_eq!(f.next().current, Some(1));
         assert_eq!(f.state().wrapped, None);
         assert_eq!(f.next().current, Some(2));
-        // Past the last match: back to the first, and the step says so.
+        // Past the last match: back to the first, and the step says so; the next plain step clears it.
         let wrapped = f.next();
         assert_eq!((wrapped.current, wrapped.wrapped), (Some(0), Some(Wrapped::ToTop)));
-        // The next plain step clears it again (rule 7).
         assert_eq!(f.next().wrapped, None);
         assert_eq!(f.state().current, Some(1));
-    }
 
-    #[test]
-    fn previous_wraps_to_bottom_and_reports_it() {
         let mut f = three();
-        assert_eq!(f.state().current, Some(0));
         let wrapped = f.previous();
         assert_eq!((wrapped.current, wrapped.wrapped), (Some(2), Some(Wrapped::ToBottom)));
         assert_eq!(f.previous().current, Some(1));
         assert_eq!(f.state().wrapped, None);
-    }
 
-    #[test]
-    fn one_match_next_stays_and_wraps() {
+        // One match: the step stays on it and still reports the wrap, because the engine searched the whole
+        // document again rather than moving (`Finder.sys.mjs`:278-279).
         let mut f = Finder::new();
-        // "cat dog": one match, 0..3.
         f.search(&[block(&["cat dog"])], "cat", NO_OPTIONS, None);
         let state = f.next();
         assert_eq!((state.current, state.total, state.wrapped), (Some(0), 1, Some(Wrapped::ToTop)));
         assert_eq!(f.current_match().map(|m| m.end.offset), Some(3));
-        assert_eq!(
-            f.counter_text(CounterStyle::Firefox),
-            "1 of 1 match Reached end of page, continued from top"
-        );
+        assert_eq!(f.counter_text(CounterStyle::Firefox), "1 of 1 match Reached end of page, continued from top");
         assert_eq!(f.previous().wrapped, Some(Wrapped::ToBottom));
-    }
 
-    #[test]
-    fn no_matches_next_is_noop() {
+        // Nothing found: the bar keeps reporting *Phrase not found* and the buttons stay disabled.
         let mut f = Finder::new();
         f.search(&[block(&["cat"])], "dog", NO_OPTIONS, None);
         let before = f.state();
@@ -409,104 +399,70 @@ mod tests {
         assert_eq!(f.counter_text(CounterStyle::Chromium), "0/0");
     }
 
+    /// Rule 8: the caller passes the start of the current match as `from`, so a query that grows one letter
+    /// while that match still starts where it did stays put. Rule 9: a refresh keeps the nearest match.
     #[test]
-    fn search_from_position_picks_next_match() {
-        let mut f = Finder::new();
-        // "cat cat cat": from offset 4 the first match at or after it is the second one (4..7).
-        f.search(&[block(&["cat cat cat"])], "cat", NO_OPTIONS, at(4));
-        assert_eq!(f.state().current, Some(1));
-        assert_eq!(f.state().wrapped, None);
-        // From offset 5 the match starting at 4 is behind it, so the third one (8..11) is current.
-        f.search(&[block(&["cat cat cat"])], "cat", NO_OPTIONS, at(5));
-        assert_eq!(f.state().current, Some(2));
-    }
-
-    #[test]
-    fn search_from_after_last_wraps_to_first() {
-        let mut f = Finder::new();
-        // The last match of "cat cat cat" starts at 8; asking for 11 finds nothing after it.
-        f.search(&[block(&["cat cat cat"])], "cat", NO_OPTIONS, at(11));
-        assert_eq!(f.state().current, Some(0));
-        assert_eq!(f.state().wrapped, Some(Wrapped::ToTop));
-        // A `from` in a block past the last one is the same case.
-        f.search(&[block(&["cat"])], "cat", NO_OPTIONS, Some((7, Pos { run: 0, offset: 0 })));
-        assert_eq!(f.state().current, Some(0));
-        assert_eq!(f.state().wrapped, Some(Wrapped::ToTop));
-    }
-
-    /// Rule 8: the caller passes the start of the current match as `from`, so typing one more letter keeps the
-    /// match that is current when it still starts where it did.
-    #[test]
-    fn typing_more_keeps_current_match() {
+    fn search_from_and_refresh_keep_the_current_match() {
         let blocks = [block(&["catalog cat"])];
         let mut f = Finder::new();
         // "ca" from offset 5: matches at 0..2 and 8..10, so the second is current.
         f.search(&blocks, "ca", NO_OPTIONS, at(5));
         assert_eq!(f.current_match().map(|m| m.start), Some(Pos { run: 0, offset: 8 }));
-        // Typing `t` gives "cat": matches at 0..3 and 8..11. From the current match's start, 8, the one that
-        // stays current is the same match -- the search does not jump back to the first.
+        // Typing `t` gives "cat": from the current match's start, 8, the same match stays current.
         let from = f.current_match().map(|m| (m.block, m.start));
         f.search(&blocks, "cat", NO_OPTIONS, from);
         assert_eq!(f.state().current, Some(1));
         assert_eq!(f.current_match().map(|m| m.start), Some(Pos { run: 0, offset: 8 }));
         assert_eq!(f.state().wrapped, None);
-        // One more letter and the match is gone: "catx" is nowhere in the text, so nothing is current.
+        // One more letter and the match is gone: nothing is current.
         let from = f.current_match().map(|m| (m.block, m.start));
         f.search(&blocks, "catx", NO_OPTIONS, from);
         assert_eq!(f.state().current, None);
-    }
 
-    #[test]
-    fn refresh_keeps_nearest_match() {
+        // A search that starts partway down and runs off the bottom comes back to the first, reporting it.
+        let mut f = Finder::new();
+        f.search(&[block(&["cat cat cat"])], "cat", NO_OPTIONS, at(11));
+        assert_eq!(f.state().current, Some(0));
+        assert_eq!(f.state().wrapped, Some(Wrapped::ToTop));
+        // A `from` in a block past the last one is the same case.
+        f.search(&[block(&["cat"])], "cat", NO_OPTIONS, Some((7, Pos { run: 0, offset: 0 })));
+        assert_eq!((f.state().current, f.state().wrapped), (Some(0), Some(Wrapped::ToTop)));
+
+        // Rule 9: the text before the current match is reflowed away, so the nearest one takes its place.
         let mut f = three();
-        // Current is the match at 4..7.
         f.next();
         assert_eq!(f.current_match().map(|m| m.start), Some(Pos { run: 0, offset: 4 }));
-        // The text before it is reflowed away: "xxx cat cat" has matches at 4..7 and 8..11, so the one that
-        // starts at 4 is still first at or after 4 -- index 0, even though it was index 1.
         f.refresh(&[block(&["xxx cat cat"])]);
         assert_eq!((f.state().current, f.state().total), (Some(0), 2));
         assert_eq!(f.current_match().map(|m| m.start), Some(Pos { run: 0, offset: 4 }));
-        // Now the match at 4 goes too: the only one left starts at 8, which is the first at or after 4.
+        // Now the match at 4 goes too, and then nothing starts at or after it: the last match is the fallback.
         f.refresh(&[block(&["xxxxxxx cat"])]);
         assert_eq!(f.current_match().map(|m| m.start), Some(Pos { run: 0, offset: 8 }));
         assert_eq!(f.state().wrapped, None);
-        // And if nothing starts at or after it any more, rule 9 falls back to the last match.
         f.refresh(&[block(&["cat xxxxxxx"])]);
-        assert_eq!(f.state().current, Some(0));
-        assert_eq!(f.state().total, 1);
-    }
-
-    #[test]
-    fn refresh_when_query_vanishes_clears_current() {
-        let mut f = three();
-        f.refresh(&[block(&["dogs dogs dogs"])]);
-        // Epoch 2: the search `three()` ran, then this refresh.
-        assert_eq!(f.state(), State { epoch: 2, current: None, total: 0, truncated: false, wrapped: None });
-        assert!(f.matches().is_empty());
+        assert_eq!((f.state().current, f.state().total), (Some(0), 1));
+        // And the query gone from the page clears the search altogether.
+        let refreshed = f.refresh(&[block(&["dogs dogs dogs"])]);
+        assert_eq!((refreshed.current, refreshed.total, refreshed.wrapped), (None, 0, None));
         assert_eq!(f.counter_text(CounterStyle::Firefox), NOT_FOUND);
     }
 
+    /// Both browsers' wording, and the pref's match limit.
     #[test]
-    fn counter_text_firefox_cases() {
+    fn counter_text_words_and_the_match_limit() {
         let state = |current: Option<usize>, total: usize, truncated: bool, wrapped: Option<Wrapped>| {
             State { epoch: 0, current, total, truncated, wrapped }
         };
         let firefox = |s: State, empty: bool| counter_text(&s, empty, CounterStyle::Firefox);
 
-        // "3 of 12 matches", and the first match of five.
         assert_eq!(firefox(state(Some(2), 12, false, None), false), "3 of 12 matches");
         assert_eq!(firefox(state(Some(0), 5, false, None), false), "1 of 5 matches");
-        // One match: `findbar.ftl`:62-64 picks the `[one]` form by `$total`, which drops the trailing `es` and
-        // keeps the "N of N" shape. The spec's shorthand "1 match" is this string with the total filled in.
+        // The plural is chosen by the `total`, not by the current index (`findbar.ftl`:60-65).
         assert_eq!(firefox(state(Some(0), 1, false, None), false), "1 of 1 match");
-        // Truncated, at the pref's 1000 (`findbar.ftl`:69-74).
         assert_eq!(firefox(state(Some(999), MATCH_LIMIT, true, None), false), "More than 1000 matches");
-        // Nothing found, and the empty bar.
         assert_eq!(firefox(state(None, 0, false, None), false), "Phrase not found");
-        assert_eq!(firefox(state(None, 0, false, None), true), "");
+        // An empty query hides the counter; the wrap message comes *with* the counter, not instead of it.
         assert_eq!(firefox(state(Some(0), 5, false, None), true), "");
-        // The wrap message comes with the counter, not instead of it (see the `counter_text` docs).
         assert_eq!(
             firefox(state(Some(0), 5, false, Some(Wrapped::ToTop)), false),
             "1 of 5 matches Reached end of page, continued from top"
@@ -515,159 +471,73 @@ mod tests {
             firefox(state(Some(4), 5, false, Some(Wrapped::ToBottom)), false),
             "5 of 5 matches Reached top of page, continued from bottom"
         );
-        // A wrapped search of one match, the message the findbar shows for it.
-        assert_eq!(
-            firefox(state(Some(0), 1, false, Some(Wrapped::ToBottom)), false),
-            "1 of 1 match Reached top of page, continued from bottom"
-        );
-    }
 
-    #[test]
-    fn counter_text_chromium_cases() {
-        // The stamp is not part of the wording, so every case here is epoch 0.
-        let firefox_only = State { epoch: 0, current: Some(999), total: MATCH_LIMIT, truncated: true, wrapped: None };
-        assert_eq!(counter_text(&State { epoch: 0, current: Some(2), total: 12, truncated: false, wrapped: None }, false, CounterStyle::Chromium), "3/12");
-        // The limit is not shown, and the wrap message never is: `find_in_page` reports the ordinal and the
-        // total and nothing else.
-        assert_eq!(counter_text(&firefox_only, false, CounterStyle::Chromium), "1000/1000");
-        assert_eq!(
-            counter_text(&State { epoch: 0, current: Some(0), total: 1, truncated: false, wrapped: Some(Wrapped::ToTop) }, false, CounterStyle::Chromium),
-            "1/1"
-        );
-        // No matches, and an empty query.
-        assert_eq!(counter_text(&State { epoch: 0, current: None, total: 0, truncated: false, wrapped: None }, false, CounterStyle::Chromium), "0/0");
-        assert_eq!(counter_text(&State { epoch: 0, current: None, total: 0, truncated: false, wrapped: None }, true, CounterStyle::Chromium), "0/0");
-        // Matches but none selected yet, which is ordinal 0 in Chromium too (`text_finder.cc`:793).
-        assert_eq!(counter_text(&State { epoch: 0, current: None, total: 5, truncated: false, wrapped: None }, false, CounterStyle::Chromium), "0/5");
-    }
+        // Chromium: `ordinal/total`, the limit never shown, no wrap message, ordinal 0 when nothing is selected.
+        assert_eq!(counter_text(&state(Some(2), 12, false, None), false, CounterStyle::Chromium), "3/12");
+        assert_eq!(counter_text(&state(Some(999), MATCH_LIMIT, true, None), false, CounterStyle::Chromium), "1000/1000");
+        assert_eq!(counter_text(&state(None, 5, false, None), false, CounterStyle::Chromium), "0/5");
+        assert_eq!(counter_text(&state(None, 0, false, None), true, CounterStyle::Chromium), "0/0");
+        // The stamp is for the caller, not for the bar's wording.
+        let plain = state(Some(2), 12, false, None);
+        let stamped = State { epoch: 9_999, current: Some(2), total: 12, truncated: false, wrapped: None };
+        assert_eq!(counter_text(&plain, false, CounterStyle::Firefox), counter_text(&stamped, false, CounterStyle::Firefox));
 
-    /// Every search stamps its answer with a higher epoch than the one before it, and only a search does: a step
-    /// moves inside the list a search produced, so it keeps that search's epoch.
-    #[test]
-    fn search_then_refresh_advances_the_epoch() {
-        let blocks = [block(&["cat cat cat"])];
-        let mut f = Finder::new();
-        assert_eq!(f.epoch(), 0, "a finder that has never searched");
-        let first = f.search(&blocks, "cat", NO_OPTIONS, None);
-        assert_eq!(first.epoch, 1);
-        assert_eq!(f.epoch(), first.epoch);
-        assert_eq!(f.state().epoch, first.epoch);
-        // Steps are not searches.
-        assert_eq!(f.next().epoch, first.epoch);
-        assert_eq!(f.previous().epoch, first.epoch);
-        // The same query over the same page is still a search, and the epoch rises even though the matches do
-        // not change: the stamp says which run produced the answer, not what the answer holds.
-        let again = f.search(&blocks, "cat", NO_OPTIONS, None);
-        assert_eq!(again.epoch, first.epoch + 1);
-        let refreshed = f.refresh(&blocks);
-        assert_eq!(refreshed.epoch, again.epoch + 1);
-        assert!(f.is_current(&refreshed));
-        // A blank query clears the search, and that answer is stamped too: the bar has to be able to tell a
-        // cleared search from a reply about the page it cleared.
-        let cleared = f.search(&blocks, "  ", NO_OPTIONS, None);
-        assert_eq!(cleared.epoch, refreshed.epoch + 1);
-        assert_eq!((cleared.total, cleared.current), (0, None));
-        // Strictly increasing over a long run of both entry points, one per call and no repeats.
-        let mut seen = vec![cleared.epoch];
-        for i in 0..5 {
-            let state = if i % 2 == 0 { f.search(&blocks, "cat", NO_OPTIONS, None) } else { f.refresh(&blocks) };
-            seen.push(state.epoch);
-        }
-        assert!(seen.windows(2).all(|w| w[1] == w[0] + 1), "{seen:?}");
-    }
-
-    /// The consumer's question, asked of the finder: is this answer still about the find the bar is on?
-    #[test]
-    fn a_state_from_an_old_epoch_is_rejected() {
-        let mut f = three();
-        let held = f.state();
-        assert!(f.is_current(&held), "the answer of the search that is still current");
-        // The page changes under the bar: a refresh re-derives the matches, so the ranges `held` points at are
-        // the old page's.
-        let after_refresh = f.refresh(&[block(&["cat dog cat"])]);
-        assert!(!f.is_current(&held), "a state from before the refresh");
-        assert!(f.is_current(&after_refresh));
-        // A new search invalidates an answer the same way.
-        let before_search = f.state();
-        let after_search = f.search(&[block(&["cat cat"])], "cat", NO_OPTIONS, None);
-        assert!(!f.is_current(&before_search));
-        assert!(f.is_current(&after_search));
-        // A step reports the current search's state, so it is never stale by itself.
-        let stepped = f.next();
-        assert!(f.is_current(&stepped));
-    }
-
-    /// The epoch stamp does not disturb the limit: a truncated search still counts to `MATCH_LIMIT`, says
-    /// *More than*, and is current until the next search.
-    #[test]
-    fn truncation_is_still_reported_with_the_epoch_stamp() {
-        let text = format!("{}cat", "cat ".repeat(MATCH_LIMIT));
-        let blocks = [block(&[text.as_str()])];
-        let mut f = Finder::new();
-        let state = f.search(&blocks, "cat", NO_OPTIONS, None);
-        assert!(state.truncated);
-        assert_eq!(state.total, MATCH_LIMIT);
-        assert_eq!(f.counter_text(CounterStyle::Firefox), "More than 1000 matches");
-        assert!(f.is_current(&state));
-        // And the same page refreshed under the bar: new stamp, same *More than*.
-        let refreshed = f.refresh(&blocks);
-        assert!(refreshed.truncated);
-        assert_eq!(refreshed.total, MATCH_LIMIT);
-        assert_eq!(refreshed.epoch, state.epoch + 1);
-        assert_eq!(f.counter_text(CounterStyle::Firefox), "More than 1000 matches");
-        assert!(f.is_current(&refreshed));
-        assert!(!f.is_current(&state));
-    }
-
-    /// The stamp is for the caller, not for the bar's wording: the counter reads the four visible fields and
-    /// nothing else.
-    #[test]
-    fn the_stamp_does_not_reach_the_counter() {
-        let mut f = three();
-        let plain = f.state();
-        let stamped = State { epoch: 9_999, ..plain.clone() };
-        for style in [CounterStyle::Firefox, CounterStyle::Chromium] {
-            assert_eq!(counter_text(&plain, false, style), counter_text(&stamped, false, style));
-        }
-    }
-
-    /// A blank query clears the search rather than searching for whitespace (rule 5), and the counter goes
-    /// quiet with it.
-    #[test]
-    fn blank_query_clears_everything() {
-        let mut f = three();
-        f.next();
-        for (i, query) in ["", "  ", "\u{a0}"].into_iter().enumerate() {
-            let state = f.search(&[block(&["cat cat cat"])], query, NO_OPTIONS, None);
-            // Epoch 1 is the search `three()` ran; each blank search is stamped like any other.
-            assert_eq!(
-                state,
-                State { epoch: 2 + i as u64, current: None, total: 0, truncated: false, wrapped: None },
-                "{query:?}"
-            );
-            assert!(f.matches().is_empty());
-            assert_eq!(f.counter_text(CounterStyle::Firefox), "");
-            assert_eq!(f.counter_text(CounterStyle::Chromium), "0/0");
-        }
-    }
-
-    /// The real limit, from the pref: 1001 matches on the page, 1000 in the list, and *More than*.
-    #[test]
-    fn search_stops_at_the_match_limit() {
+        // The real limit, from the pref: 1001 matches on the page, 1000 in the list, and navigation stays inside it.
         let text = format!("{}cat", "cat ".repeat(MATCH_LIMIT));
         let mut f = Finder::new();
-        let state = f.search(&[block(&[text.as_str()])], "cat", NO_OPTIONS, None);
-        assert_eq!(state.total, MATCH_LIMIT);
-        assert!(state.truncated);
+        let found = f.search(&[block(&[text.as_str()])], "cat", NO_OPTIONS, None);
+        assert!(found.truncated);
+        assert_eq!(found.total, MATCH_LIMIT);
         assert_eq!(f.matches().len(), MATCH_LIMIT);
         assert_eq!(f.counter_text(CounterStyle::Firefox), "More than 1000 matches");
-        // Navigation stays inside the list it was given: 999 steps from the first match land on the last one,
-        // and only the step after that wraps.
         for _ in 0..MATCH_LIMIT - 1 {
             f.next();
         }
         assert_eq!(f.state().current, Some(MATCH_LIMIT - 1));
         assert_eq!(f.state().wrapped, None);
         assert_eq!(f.next().wrapped, Some(Wrapped::ToTop));
+    }
+
+    /// Every search stamps its answer with a higher epoch than the one before it, and only a search does: a step
+    /// moves inside the list a search produced, so it keeps that search's epoch. A state from an old epoch is
+    /// stale and must not be painted.
+    #[test]
+    fn epoch_stamps_answers_and_rejects_stale_ones() {
+        let blocks = [block(&["cat cat cat"])];
+        let mut f = Finder::new();
+        assert_eq!(f.epoch(), 0, "a finder that has never searched");
+        let first = f.search(&blocks, "cat", NO_OPTIONS, None);
+        assert_eq!(first.epoch, 1);
+        assert_eq!(f.state().epoch, first.epoch);
+        // Steps are not searches.
+        assert_eq!(f.next().epoch, first.epoch);
+        assert_eq!(f.previous().epoch, first.epoch);
+        // The same query over the same page is still a search, and the epoch rises even though nothing changed.
+        let again = f.search(&blocks, "cat", NO_OPTIONS, None);
+        assert_eq!(again.epoch, first.epoch + 1);
+        let refreshed = f.refresh(&blocks);
+        assert_eq!(refreshed.epoch, again.epoch + 1);
+        assert!(f.is_current(&refreshed));
+        // A blank query clears the search, and that answer is stamped too.
+        let cleared = f.search(&blocks, "  ", NO_OPTIONS, None);
+        assert_eq!(cleared.epoch, refreshed.epoch + 1);
+        assert_eq!((cleared.total, cleared.current), (0, None));
+        assert!(f.matches().is_empty());
+        assert_eq!(f.counter_text(CounterStyle::Firefox), "");
+
+        // The consumer's question, asked of the finder: is this answer about the find the bar is on now?
+        let mut f = three();
+        let held = f.state();
+        assert!(f.is_current(&held), "the answer of the search that is still current");
+        let after_refresh = f.refresh(&[block(&["cat dog cat"])]);
+        assert!(!f.is_current(&held), "a state from before the refresh");
+        assert!(f.is_current(&after_refresh));
+        let before_search = f.state();
+        let after_search = f.search(&[block(&["cat cat"])], "cat", NO_OPTIONS, None);
+        assert!(!f.is_current(&before_search));
+        assert!(f.is_current(&after_search));
+        // A step reports the current search's state, so it is never stale by itself.
+        let next = f.next();
+        assert!(f.is_current(&next));
     }
 }

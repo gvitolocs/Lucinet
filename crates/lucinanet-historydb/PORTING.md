@@ -1,6 +1,6 @@
 # lucinanet-historydb porting record
 
-Firefox sources, MPL-2.0 (same licence as Lucinet), read at `mozilla-firefox/firefox` @ `33abb900fc1646fef2e5ffed2d6b22e806ae10c1`. All paths existed at the pinned sha.
+Firefox sources, MPL-2.0 (same licence as LucinaNet), read at `mozilla-firefox/firefox` @ `33abb900fc1646fef2e5ffed2d6b22e806ae10c1`. All paths existed at the pinned sha.
 
 | File | Decision | Taken |
 | --- | --- | --- |

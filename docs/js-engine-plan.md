@@ -1,4 +1,4 @@
-# A Rust JavaScript engine for Lucinet: plan
+# A Rust JavaScript engine for LucinaNet: plan
 
 Written 2026-11-02. **Status: paused by the owner before the swap started.** SpiderMonkey stays. No JavaScript has run on a
 Rust engine inside Servo yet; everything below about behaviour at run time is a plan or an estimate, and it says so.
@@ -17,7 +17,7 @@ the second crate, so that crate can be replaced and Servo left alone:
 - `tools/gen-jsapi` rewrites `mozjs_sys`'s bindgen output: the C++ structs stay as Rust, and each of the 1,235 C++ functions becomes
   either a re-export of a Rust implementation, checked against the C++ signature at compile time, or a stub that names itself
   and aborts.
-- The engine is chosen with `[patch.crates-io]` in Lucinet's `Cargo.toml`, the mechanism already used for webrender and swgl.
+- The engine is chosen with `[patch.crates-io]` in LucinaNet's `Cargo.toml`, the mechanism already used for webrender and swgl.
   Removing the entries gives SpiderMonkey back.
 - `mozjs` needs a small patch of its own: `get_object_class` and `get_object_realm` read SpiderMonkey's object layout directly,
   and `throw_js_error` calls a C-variadic function, which stable Rust can't define.
@@ -41,7 +41,7 @@ globals, the module loader, structured clone, finalizers.
 
 ## Which engine
 
-V8 suite on nezopt, in one window with load around 60-130. Higher is better.
+V8 suite on the build host, in one window with load around 60-130. Higher is better.
 
 | Engine | Licence | V8 score | test262 | Verdict |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ V8 suite on nezopt, in one window with load around 60-130. Higher is better.
 | Nova | MPL-2.0 | crashed: RangeError, maximum call stack | 79.9%, trynova.dev, May 2026; 40,692 of 53,616 in its repo's `metrics.json` | **reject** |
 
 For scale, Boa's CI (another machine, so not comparable with the table) publishes sm-jitless 785, QuickJS 1217, v8-jitless 2566, boa 223.
-Not measured: SpiderMonkey with its JIT, which is what Lucinet ships (`js_jit`). Others seen and not evaluated: yavashark (small,
+Not measured: SpiderMonkey with its JIT, which is what LucinaNet ships (`js_jit`). Others seen and not evaluated: yavashark (small,
 MIT); Kiesel is Zig, not Rust. Southstar's Boa fork claims full test262 but is GPL or its own licence, so reference at most.
 
 Why Brimstone, beyond being about 10x faster than Boa on this suite: it is built like SpiderMonkey. Objects are raw heap pointers,
@@ -90,7 +90,7 @@ gain, and not first. Compiling everything on arrival doesn't pay even with Crane
 
 ### Cost, measured
 
-nezopt x86 under load, per simulated `Add` (load two registers, tag check, add, overflow check, box, store, slow-path call):
+the build host x86 under load, per simulated `Add` (load two registers, tag check, add, overflow check, box, store, slow-path call):
 
 | Cranelift setting | Compile, us/op | Code, bytes/op |
 |---|---|---|
@@ -154,7 +154,7 @@ takes about a minute to run.
 
 ### Security
 
-Lucinet runs Servo in one process and Juno has no seccomp, so any engine bug already reaches the whole browser process. A JIT adds
+LucinaNet runs Servo in one process and Juno has no seccomp, so any engine bug already reaches the whole browser process. A JIT adds
 miscompiles that become attacker-shaped code, and executable memory as a target. A55 and A76 are Armv8.2, with no PAC or BTI
 (from Arm's documentation, not read from the device).
 
@@ -173,7 +173,7 @@ bytecode cache has the same trust problem, because the VM trusts its bytecode, s
 
 ## Where the work is
 
-All local on nezopt, none of it pushed anywhere.
+All local on the build host, none of it pushed anywhere.
 
 | What | Where | State |
 |---|---|---|
@@ -182,5 +182,5 @@ All local on nezopt, none of it pushed anywhere.
 | Probe binary, V8 suite, Brimstone and Nova checkouts, logs | `~/scratch/lucinanet/js-engine/` | Throwaway |
 
 The `mozjs` copy is 0.26.13 and the bindings are from `mozjs_sys` 153.6.0-1 on aarch64 musl (MPL-2.0). When this resumes, follow
-SecretaryIOS `docs/porting-guidelines.md`: SpiderMonkey's behaviour and test262 are the reference, `jsglue.cpp` and `jsapi.cpp` in
+our porting guidelines: SpiderMonkey's behaviour and test262 are the reference, `jsglue.cpp` and `jsapi.cpp` in
 `mozjs_sys` are the original for the glue, and the pin goes in `docs/upstreams.toml`.

@@ -1,7 +1,7 @@
 # The non-Rust leftovers: SQLite, zstd, runtimes (2026-11-04)
 
 Servo patches on branch `rust-store` of `LucinaNet-servo` (plus `rust-store-net`, `rust-store-zstd` until merged). Porting guidelines:
-SecretaryIOS `docs/porting-guidelines.md`. The original is Servo at `docs/servo-pin` with our patches.
+our porting guidelines. The original is Servo at `docs/servo-pin` with our patches.
 
 ## What used SQLite, and what did not
 
@@ -14,7 +14,7 @@ SecretaryIOS `docs/porting-guidelines.md`. The original is Servo at `docs/servo-
 | Cookies, HSTS, HTTP auth | **not SQLite**: `cookie_jar.json`, `hsts_list.json`, `auth_cache.json`, written only at exit by truncating in place, no fsync | same files and format, written atomically (temp file, fsync, rename, fsync of the directory) every 30 s when changed and at exit |
 | localStorage origin list | `localstorage.json`, same writer | atomic, as above |
 
-Lucinet set no profile directory, so on Juno nothing persisted at all before this work.
+LucinaNet set no profile directory, so on Juno nothing persisted at all before this work.
 
 ## Candidates for the store (guidelines section 3)
 
@@ -43,7 +43,7 @@ quotas, what survives a restart. Differences, each commented in the code:
    instead of panicking.
 4. zstd: windows over 8 MiB are refused (RFC 9659; Firefox sets `ZSTD_d_windowLogMax` 23, as Chromium does). libzstd as Servo used it allowed 128 MiB.
 
-## Proofs (D-011)
+## Proofs
 
 Run: `verify-gate -- scripts/verify-shipped.sh` and `verify-gate -- verification/mutants.sh` (16 planted bugs, all refused, 2026-11-04).
 
@@ -73,11 +73,11 @@ Not proved: redb itself (its own tests, plus our power-cut test), the byte reads
   flushed first); a fresh registry could sweep an old profile's directories; disk walks under the registry's write lock. The storage
   lane found that a `flush` could return while another was still writing (fixed).
 - The Juno binary (`juno` profile) has no SQLite or libzstd left: `sqlite_master` 19 times before, 0 after; libzstd's error strings gone.
-- **Laptop, 2026-11-04, generation 29**, binary run from `/data/lucina/rust-store/`, not installed (the installed Lucinet stays the
+- **Laptop, 2026-11-04, generation 29**, binary run from `/data/lucina/rust-store/`, not installed (the installed LucinaNet stays the
   `lucinanet` session's tree until it adopts this): `tests/profile/restart.sh` PASS. httpbin.org set cookie `lucina=juno1006`, the page wrote
   localStorage and IndexedDB, the engine ran 40 s and ended with `_exit` (a kill: no exit-time save); the next run read back all three.
-- IndexedDB is experimental in Servo and off by default (`dom_indexeddb_enabled`), in Lucinet too: the test turns it on. Whether
-  Lucinet turns it on for everyone is the `lucinanet` session's call.
+- IndexedDB is experimental in Servo and off by default (`dom_indexeddb_enabled`), in LucinaNet too: the test turns it on. Whether
+  LucinaNet turns it on for everyone is the `lucinanet` session's call.
 - **QEMU power cuts on Juno** (LucinaOS `scripts/qemu-juno-disk.sh`, part `store`: 12 cuts at random times while `store_cut` commits to
   `/data/lucina/net-cut/profile.redb`, the next boot checks what it finds):
   - First run, 2026-11-04: **all 12 cuts came back empty**, 16340 commits lost that had been reported durable. On the disk image the

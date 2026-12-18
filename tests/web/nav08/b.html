@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>nav08 b: a visible opacity and transform pulse</title>
+<style>
+  html, body { margin: 0; background: #fff; font: 16px sans-serif; }
+  @keyframes pulse { 0% { transform: scale(0); opacity: 0 } 25% { transform: scale(.1); opacity: .1 }
+    50% { transform: scale(.3); opacity: .3 } 75% { transform: scale(.5); opacity: .5 } 100% { transform: scale(1); opacity: 0 } }
+  #dot { position: absolute; left: 200px; top: 120px; width: 36px; height: 36px; }
+  #dot::before { content: ""; position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%;
+                 background: #36c; opacity: 0; animation: pulse 3s ease-out infinite; }
+</style>
+<p>A static page with one visible pulse that animates only transform and opacity.</p>
+<p>Second paragraph, so that the page has something that must stay pixel-identical.</p>
+<div id="dot"></div>

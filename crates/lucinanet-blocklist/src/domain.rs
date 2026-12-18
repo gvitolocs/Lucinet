@@ -89,8 +89,10 @@ pub fn is_third_party(request_host: &str, source_host: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// The host of an http/https/ws/wss URL without a URL parser: no userinfo, no port, IPv6 brackets kept, and nothing
+    /// at all for anything else.
     #[test]
-    fn userinfo_and_port_in_host_of() {
+    fn host_of_reads_the_host_and_nothing_else() {
         assert_eq!(host_of("https://user:pw@example.com:8443/a?b#c"), Some("example.com"));
         assert_eq!(host_of("http://example.com"), Some("example.com"));
         assert_eq!(host_of("http://example.com?x=1"), Some("example.com"));
@@ -98,17 +100,15 @@ mod tests {
         assert_eq!(host_of("wss://a@b@c.org/"), Some("c.org"));
         assert_eq!(host_of("http://192.168.0.1:80/"), Some("192.168.0.1"));
         assert_eq!(host_of("HTTP://x.org/"), Some("x.org"));
-    }
-
-    #[test]
-    fn host_of_rejects_non_http() {
         for u in ["ftp://x.org/", "data:text/html,hi", "example.com", "//x.org/", "https://", "http://:80/", "http://[::1/", ""] {
             assert_eq!(host_of(u), None, "{u}");
         }
     }
 
+    /// The heuristic registrable domain — the last two labels, or three under a common two-label public suffix — and the
+    /// third-party test on it, which folds case and compares whole addresses.
     #[test]
-    fn registrable_domain_cases() {
+    fn the_registrable_domain_and_the_third_party_test_on_it() {
         assert_eq!(registrable_domain("example.com"), "example.com");
         assert_eq!(registrable_domain("a.b.example.com"), "example.com");
         assert_eq!(registrable_domain("www.example.co.uk"), "example.co.uk");
@@ -119,10 +119,7 @@ mod tests {
         assert_eq!(registrable_domain("[::1]"), "[::1]");
         assert_eq!(registrable_domain("x.example.com."), "example.com");
         assert_eq!(registrable_domain("a.shop.com.au"), "shop.com.au");
-    }
 
-    #[test]
-    fn is_third_party_cases() {
         assert!(!is_third_party("example.com", "cdn.example.com"));
         assert!(is_third_party("example.co.uk", "other.co.uk"));
         assert!(!is_third_party("a.example.co.uk", "b.example.co.uk"));

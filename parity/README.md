@@ -1,6 +1,6 @@
-# Parity: Lucinet's engines against headless Chromium
+# Parity: LucinaNet's engines against headless Chromium
 
-Chromium is a test reference on nezopt only: never on Juno, never linked. Build and run:
+Chromium is a test reference on the build host only: never on Juno, never linked. Build and run:
 
 ```sh
 cd parity && cargo run --release -- --engine /path/to/lucinanet-blitz --name blitz --out ../evidence/parity/blitz sites.txt
@@ -15,6 +15,6 @@ For every site it loads Chromium and the engine at 1920x1000, scale 1, and write
 - `score`: their mean. A load that fails or crashes scores 0.
 
 `--render` runs headless in an engine, at scale 1, with the same fonts Juno has if `LUCINANET_FONT_DIRS` says so. Chromium uses
-nezopt's fonts: expect a few points of pixel difference from that alone.
+the build host's fonts: expect a few points of pixel difference from that alone.
 
 The owner's Secretary web app needs a login; add it with a cookie once there is a test account.

@@ -45,7 +45,7 @@ Not offloaded to Qwen/Vibe: this is a frozen-snapshot, read-only audit whose onl
 
 ## Audited Snapshot
 
-- Repository: `/home/nez/scratch/unsafe-audit/snap/lucinanet-raster@ac81a94adc`, HEAD `e76f77e` ("snapshot"), clean.
+- Repository: `/home/user/scratch/unsafe-audit/snap/lucinanet-raster@ac81a94adc`, HEAD `e76f77e` ("snapshot"), clean.
 - Generated artifacts: `shaders.rs` from `raster/glsl-to-rust` in `build.rs` (`OUT_DIR`). It was not generated or inspected,
   except for the generator text for `bind_textures` (`glsl-to-rust/src/lib.rs:3425-3443`), which shows `lookup_sampler` is
   only called from `init_batch`, on the calling thread (`gl.rs:2371`).
@@ -54,7 +54,7 @@ Not offloaded to Qwen/Vibe: this is a frozen-snapshot, read-only audit whose onl
 
 ## Theorem-Domain and Configuration Closure
 
-- DOMAIN-CFG: target ∈ {x86_64-unknown-linux-gnu (nezopt, `scripts/build-desktop.sh`), aarch64-unknown-linux-musl (Juno,
+- DOMAIN-CFG: target ∈ {x86_64-unknown-linux-gnu (the build host, `scripts/build-desktop.sh`), aarch64-unknown-linux-musl (Juno,
   `scripts/build-juno-blitz.sh:12`)} × profile ∈ {dev, release, juno, probe} × `debug_assertions` ∈ {on, off} × panic=unwind
   (no `panic = "abort"` in `raster/core/Cargo.toml`). The crate has no Cargo features. The only cfg axes are `target_arch` and
   `test`.
@@ -125,7 +125,7 @@ Not offloaded to Qwen/Vibe: this is a frozen-snapshot, read-only audit whose onl
   `done` clone. `assert!(sent == …)` runs only after the loop. `resume_unwind` runs only after the loop. The only early exit
   is the payload drop.
 - **Reproducer:** add `raster/core/tests/pool_unwind.rs` with the code above. Under Miri
-  (`cargo +nightly miri test --test pool_unwind`, target dir `/home/nez/scratch/unsafe-audit/target-raster`) it should report
+  (`cargo +nightly miri test --test pool_unwind`, target dir `/home/user/scratch/unsafe-audit/target-raster`) it should report
   a use-after-free / dangling access in worker 2. Natively, use ASan (`RUSTFLAGS=-Zsanitizer=address`) with `data` as a
   `Box<[u8]>` that is dropped right after the unwind.
 - **Fix (not applied):**

@@ -1,11 +1,11 @@
 #!/bin/bash
-# LucinaNet Linux x86_64 desktop build on an old-glibc base (LN-C068). Run on nezopt, as the build user (not root).
+# LucinaNet Linux x86_64 desktop build on an old-glibc base. Run on the build host, as the build user (not root).
 #   tools/release/build-linux-desktop.sh [OUT_DIR]      default OUT_DIR=$HOME/scratch/lucinanet/public-release/linux-build
 # Builds `cargo build --release -p lucinanet-servo --features desktop,media` inside Debian 12 (glibc 2.36), offline.
 # Mounts: source export (read-only, git archive of HEAD), ~/.cargo/registry and ~/.cargo/git (read-only), each local fork repo the
 # Cargo.lock names (read-only, same absolute path), and ONE writable bind: OUT_DIR/target. Never --privileged, never a home bind.
 #
-# RELEASE PRECONDITION (LN-C111, comment only — this script does not run it): before the binary this builds is pushed
+# RELEASE PRECONDITION (comment only — this script does not run it): before the binary this builds is pushed
 # publicly or installed, the nightly zero-network result for this commit must be GREEN:
 #   tests/zero-network/release-check.sh "$HOME/scratch/lucinanet/nightly/zero-network.log" <commit>   # must exit 0
 # A red or stale nightly blocks the push and the install. See docs/release-checklist.md.
@@ -13,7 +13,7 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=tools/release/harness-guard.sh
 . "$REPO/tools/release/harness-guard.sh"
-# LN-C116: the shipped binary never has the `harness` feature. `--verify-binary <file>` runs only the refusal on a file.
+# the shipped binary never has the `harness` feature. `--verify-binary <file>` runs only the refusal on a file.
 FEATURES=desktop,media
 refuse_harness_features build-linux-desktop "$FEATURES"
 if [ "${1:-}" = --verify-binary ]; then refuse_harness_binary build-linux-desktop "${2:?--verify-binary needs a file}"; echo "build-linux-desktop: $2 is not a harness build"; exit 0; fi
@@ -24,7 +24,7 @@ mkdir -p "$OUT/target" "$OUT/tmp" "$SRC"
 if [ -z "$(ls -A "$SRC")" ]; then git -C "$REPO" archive HEAD | tar -x -C "$SRC"; fi
 docker build -f "$REPO/tools/release/Dockerfile.linux-desktop" -t "$IMG" "$OUT/tmp"
 # The fork repos the lock names, plus LucinaNet-fonts-rs and LucinaNet-swgl: the Servo fork reaches them by absolute path deps.
-forks=$( { grep -o "git+file://[^?#\"]*" "$SRC/Cargo.lock" | sed "s|git+file://||"; printf '%s\n' /home/nez/Projects/Lucina/LucinaNet-fonts-rs /home/nez/Projects/Lucina/LucinaNet-swgl; } | sort -u)
+forks=$( { grep -o "git+file://[^?#\"]*" "$SRC/Cargo.lock" | sed "s|git+file://||"; printf '%s\n' /home/user/Projects/Lucina/LucinaNet-fonts-rs /home/user/Projects/Lucina/LucinaNet-swgl; } | sort -u)
 binds=()
 for f in $forks; do binds+=(-v "$f:$f:ro"); done
 time docker run --rm --user "$(id -u):$(id -g)" \

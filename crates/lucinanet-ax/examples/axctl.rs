@@ -1,4 +1,4 @@
-//! LucinaNet's accessibility socket by hand, with the requests `lucina-devd` sends (`lucina-ax`'s protocol), for nezopt,
+//! LucinaNet's accessibility socket by hand, with the requests `lucina-devd` sends (`lucina-ax`'s protocol), for the build host,
 //! where there is no `/run/lucina` and so no `lucina-ax` command target:
 //!
 //! ```text

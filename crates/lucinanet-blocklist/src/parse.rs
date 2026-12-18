@@ -360,67 +360,51 @@ mod tests {
         type_bit(t)
     }
 
+    /// A list file is mostly not filters: comments, a header, blank lines, cosmetic lines and regexes are counted and
+    /// left out, never errors — and a report names the 1-based line it came from.
     #[test]
-    fn comments_headers_and_blank_lines() {
+    fn lines_that_are_not_filters_are_counted_not_errors() {
         let (e, r) = Engine::from_text("[Adblock Plus 2.0]\n! comment\n# note\n\n   \r\n||a.test^\n");
         assert_eq!((r.comments, r.accepted, e.len()), (3, 1, 1));
         assert!(r.unsupported.is_empty() && r.invalid.is_empty());
-    }
 
-    #[test]
-    fn cosmetic_filters_are_counted_not_errors() {
         let (e, r) = Engine::from_text("a.test##.ad\na.test#@#.ad\n#?#div\n#$#body{}\n#%#//x\nfoo$$script[x]\n");
         assert_eq!(r.cosmetic_skipped, 6);
         assert!(e.is_empty() && r.invalid.is_empty() && r.unsupported.is_empty());
-    }
 
-    #[test]
-    fn regex_filter_is_unsupported() {
         let (e, r) = Engine::from_text("/ad[0-9]+/\n@@/ok.*/$script\n");
         assert!(e.is_empty());
         assert_eq!(r.unsupported, vec![(1, "regex".to_string()), (2, "regex".to_string())]);
+
+        let (_, r) = Engine::from_lines(["! c", "||a^$foo", "/x/", "", "||b^$"]);
+        assert_eq!(r.unsupported, vec![(2, "foo".to_string()), (3, "regex".to_string())]);
+        assert_eq!(r.accepted, 1);
+        let (_, r) = Engine::from_lines(["", "$"]);
+        assert_eq!(r.invalid.len(), 1);
+        assert_eq!(r.invalid[0].0, 2);
     }
 
+    /// An option this matcher does not understand must never turn into "block everything": the filter is reported as
+    /// unsupported and left out, and the request it would have matched is allowed.
     #[test]
-    fn unknown_option_is_unsupported_not_blocking_everything() {
+    fn an_option_this_matcher_does_not_implement_is_unsupported_not_blocking_everything() {
         let (e, r) = Engine::from_text("||a.test^$frobnicate\n$denyallow=a.com\n||b.test^$specify-header\n");
         assert!(e.is_empty());
         assert_eq!(r.unsupported.len(), 3);
         assert_eq!(r.unsupported[0].1, "frobnicate");
         let q = crate::Request { url: "https://a.test/", source_host: None, resource: ResourceType::Script, third_party: None };
         assert_eq!(e.check(&q), crate::Verdict::Allow);
-    }
 
-    #[test]
-    fn removeparam_and_csp_stay_unsupported() {
         let (e, r) = Engine::from_text("||b.test^$removeparam=x\n||c.test^$csp=default-src 'none'\n");
         assert!(e.is_empty());
         let names: Vec<_> = r.unsupported.iter().map(|u| u.1.as_str()).collect();
         assert_eq!(names, ["removeparam", "csp"]);
     }
 
+    /// The type and party options and the aliases the filter syntax allows, including the negations: `~third-party` is
+    /// first party, `~strict1p` is strict third.
     #[test]
-    fn redirect_options_keep_their_resource_name() {
-        assert_eq!(filter("||a.test^$redirect=noop.js").action, Action::Redirect("noop.js".into()));
-        assert_eq!(filter("||a.test^$redirect-rule=noopcss").action, Action::RedirectRule("noopcss".into()));
-        assert_eq!(filter("||a.test^$empty").action, Action::Redirect("empty".into()));
-        assert_eq!(filter("||a.test^$redirect=empty").action, Action::Redirect("empty".into()));
-    }
-
-    #[test]
-    fn a_redirect_the_matcher_cannot_honour_is_dropped_not_ignored() {
-        // Reading `$redirect=x` as a plain block would answer a request the filter author did not mean to cancel, and
-        // reading a broken one as "no action" would let an advert through, so both are errors rather than guesses.
-        assert!(matches!(parse_line("||a^$redirect="), Parsed::Invalid(_)));
-        assert!(matches!(parse_line("||a^$~redirect=noop"), Parsed::Invalid(_)));
-        assert!(matches!(parse_line("||a^$redirect=noop,redirect-rule=noop"), Parsed::Invalid(_)));
-        assert!(matches!(parse_line("||a^$redirect=noop,empty"), Parsed::Invalid(_)));
-        assert!(matches!(parse_line("||a^$empty,redirect=noop"), Parsed::Invalid(_)));
-        assert!(matches!(parse_line("@@||a^$empty"), Parsed::Filter(_)));
-    }
-
-    #[test]
-    fn badfilter_and_the_options_that_used_to_be_unsupported() {
+    fn type_and_party_options_and_their_aliases() {
         let f = filter("||a.test^$badfilter");
         assert!(f.badfilter);
         assert_eq!(filter("||a^$popup").include, bit(ResourceType::Popup));
@@ -430,6 +414,17 @@ mod tests {
             assert_ne!(all & bit(t), 0, "$all skips {t:?}");
         }
         assert_eq!(filter("||a^$main_frame,sub_frame").include, bit(ResourceType::Document) | bit(ResourceType::Subdocument));
+        assert_eq!(filter("||a^$doc").include, bit(ResourceType::Document));
+        assert_eq!(filter("||a^$3p,css,xhr,frame").include, bit(ResourceType::Stylesheet) | bit(ResourceType::XmlHttpRequest) | bit(ResourceType::Subdocument));
+        let f = filter("||a^$~script,~image");
+        assert_eq!(f.include, 0);
+        assert_eq!(f.exclude, bit(ResourceType::Script) | bit(ResourceType::Image));
+
+        assert_eq!(filter("||a^$3p").party, Party::Third);
+        assert_eq!(filter("||a^$1p").party, Party::First);
+        assert_eq!(filter("||a^$first-party").party, Party::First);
+        assert_eq!(filter("||a^$~third-party").party, Party::First);
+        assert_eq!(filter("||a^$~1p").party, Party::Third);
         assert_eq!(filter("||a^$strict3p").party, Party::StrictThird);
         assert_eq!(filter("||a^$strict-third-party").party, Party::StrictThird);
         assert_eq!(filter("||a^$strict1p").party, Party::StrictFirst);
@@ -437,81 +432,57 @@ mod tests {
         assert!(matches!(parse_line("||a^$3p,strict1p"), Parsed::Invalid(_)));
     }
 
+    /// The rest of what one option can set: the redirect action and its resource name, an include/exclude domain list,
+    /// the `@@` and `$important` and `$match-case` flags, an empty pattern that still carries options, and a `$` inside
+    /// the pattern itself, which splits at the last one.
     #[test]
-    fn options_parse_aliases() {
-        let f = filter("||a^$3p,css,xhr,frame");
-        assert_eq!(f.party, Party::Third);
-        assert_eq!(f.include, bit(ResourceType::Stylesheet) | bit(ResourceType::XmlHttpRequest) | bit(ResourceType::Subdocument));
-        assert_eq!(filter("||a^$1p").party, Party::First);
-        assert_eq!(filter("||a^$first-party").party, Party::First);
-        assert_eq!(filter("||a^$~third-party").party, Party::First);
-        assert_eq!(filter("||a^$~1p").party, Party::Third);
-        assert_eq!(filter("||a^$doc").include, bit(ResourceType::Document));
-    }
+    fn the_flags_and_lists_a_filter_carries() {
+        assert_eq!(filter("||a.test^$redirect=noop.js").action, Action::Redirect("noop.js".into()));
+        assert_eq!(filter("||a.test^$redirect-rule=noopcss").action, Action::RedirectRule("noopcss".into()));
+        assert_eq!(filter("||a.test^$empty").action, Action::Redirect("empty".into()));
+        assert_eq!(filter("||a.test^$redirect=empty").action, Action::Redirect("empty".into()));
 
-    #[test]
-    fn negated_types() {
-        let f = filter("||a^$~script,~image");
-        assert_eq!(f.include, 0);
-        assert_eq!(f.exclude, bit(ResourceType::Script) | bit(ResourceType::Image));
-    }
-
-    #[test]
-    fn domain_option_include_and_exclude() {
         let f = filter("||a^$domain=x.com|~y.x.com|Z.org");
         assert_eq!(f.dom_inc, ["x.com", "z.org"]);
         assert_eq!(f.dom_exc, ["y.x.com"]);
         assert!(matches!(parse_line("||a^$domain="), Parsed::Invalid(_)));
         assert!(matches!(parse_line("||a^$domain=a.com||b.com"), Parsed::Invalid(_)));
-    }
 
-    #[test]
-    fn empty_pattern_with_options() {
+        assert!(filter("@@||a.test^").exception);
+        assert!(!filter("||a.test^").exception);
+        assert_eq!(filter("@@||a.test^").text, "@@||a.test^");
+        assert!(filter("||a.test^$important").important);
+        assert!(!filter("||a.test^").important);
+
+        let f = filter("/AdX$match-case");
+        assert!(f.match_case);
+        assert!(f.pattern.segs[0].contains(&crate::pattern::El::Lit(b'A')));
+        let g = filter("/AdX");
+        assert!(g.pattern.segs[0].contains(&crate::pattern::El::Lit(b'a')));
+
         let f = filter("$script,domain=a.com");
         assert!(f.pattern.is_empty());
         assert_eq!(f.dom_inc, ["a.com"]);
         assert!(matches!(parse_line("$"), Parsed::Invalid(_)));
         assert!(matches!(parse_line("@@"), Parsed::Invalid(_)));
         assert!(matches!(parse_line("||"), Parsed::Invalid(_)));
-    }
 
-    #[test]
-    fn exception_prefix() {
-        assert!(filter("@@||a.test^").exception);
-        assert!(!filter("||a.test^").exception);
-        assert_eq!(filter("@@||a.test^").text, "@@||a.test^");
-    }
-
-    #[test]
-    fn important_option() {
-        assert!(filter("||a.test^$important").important);
-        assert!(!filter("||a.test^").important);
-    }
-
-    #[test]
-    fn match_case_option() {
-        let f = filter("/AdX$match-case");
-        assert!(f.match_case);
-        assert!(f.pattern.segs[0].contains(&crate::pattern::El::Lit(b'A')));
-        let g = filter("/AdX");
-        assert!(g.pattern.segs[0].contains(&crate::pattern::El::Lit(b'a')));
-    }
-
-    #[test]
-    fn trailing_options_split_at_last_dollar() {
         let f = filter("/a$b/*$script");
         assert_eq!(f.include, bit(ResourceType::Script));
         assert!(f.pattern.segs[0].contains(&crate::pattern::El::Lit(b'$')));
         assert_eq!(f.pattern.segs[0].len(), 5); // "/a$b/"
     }
 
+    /// A redirect the matcher cannot honour is dropped, not ignored.
+    /// Reading `$redirect=x` as a plain block would answer a request the filter author did not mean to cancel, and
+    /// reading a broken one as "no action" would let an advert through, so both are errors rather than guesses.
     #[test]
-    fn report_line_numbers_are_one_based() {
-        let (_, r) = Engine::from_lines(["! c", "||a^$foo", "/x/", "", "||b^$"]);
-        assert_eq!(r.unsupported, vec![(2, "foo".to_string()), (3, "regex".to_string())]);
-        assert_eq!(r.accepted, 1);
-        let (_, r) = Engine::from_lines(["", "$"]);
-        assert_eq!(r.invalid.len(), 1);
-        assert_eq!(r.invalid[0].0, 2);
+    fn a_redirect_the_matcher_cannot_honour_is_dropped_not_ignored() {
+        assert!(matches!(parse_line("||a^$redirect="), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$~redirect=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$redirect=noop,redirect-rule=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$redirect=noop,empty"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("||a^$empty,redirect=noop"), Parsed::Invalid(_)));
+        assert!(matches!(parse_line("@@||a^$empty"), Parsed::Filter(_)));
     }
 }

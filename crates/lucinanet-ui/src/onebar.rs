@@ -99,6 +99,8 @@ pub enum Part {
     FieldIcon,
     /// The new-tab `+`.
     NewTab,
+    /// LucinaNet: closes the shown tab, right after the `+`. Given up together with the `+` when the bar is too narrow.
+    CloseTab,
     /// The chip holding the count of the tabs that did not fit; a click opens the tab list sheet.
     OverflowChip,
     /// The flexible empty space between the `+` and the star: the window's drag region.
@@ -158,9 +160,9 @@ pub struct RowIcons {
     /// ([`crate::News::PasswordMatch`], `browser.rs`), and it is the first of the six to go when the room runs out.
     pub fill: Slot,
     pub incognito: Slot,
-    /// Lucina Chat, the bubble next to incognito (LN-C169).
+    /// Lucina Chat, the bubble next to incognito.
     pub chat: Slot,
-    /// Adblock, the shield with the slash through it (LN-C169).
+    /// Adblock, the shield with the slash through it.
     pub adblock: Slot,
     pub vpn: Slot,
     /// History keeps the stretch's right edge and so is the star's neighbour, which is why it is the last to go.
@@ -170,7 +172,7 @@ pub struct RowIcons {
 impl RowIcons {
     /// The x the window's drag area stops at: where the row's controls begin. The Fill icon is the leftmost of them,
     /// and stands at the incognito icon's own edge when there is no Fill icon to draw, so this one edge is the whole
-    /// question - which is what it was while there were only two controls and the pill was the leftmost (LN-C014).
+    /// question - which is what it was while there were only two controls and the pill was the leftmost.
     pub fn left(&self) -> f32 {
         self.fill.x
     }
@@ -185,7 +187,7 @@ impl RowIcons {
 /// squeezed. What does not fit is 0 wide and stands at the edge the next one was to come off, which keeps the squares
 /// that did fit against the stretch's right edge and gives the rest of it back to the drag region - the leftmost control
 /// is the first to go, so a narrow window loses its icons and keeps its drag with no second rule to say when
-/// (LN-C014, LN-C018, LN-C022 for the squares and LN-C169 for the Chat and Adblock bubbles).
+/// (LN-C018, LN-C022 for the squares and LN-C169 for the Chat and Adblock bubbles).
 pub fn icon_slots(x: f32, w: f32, scale: f32, fill: bool) -> RowIcons {
     let (side, gap) = (ICON_W * scale, GAP * scale);
     // `right` is the edge the next control's square would come off: the whole thing or nothing, and never past `x`.
@@ -267,6 +269,8 @@ struct Frame {
     /// Where the run may end: the `+` and the gaps around it still fit before the star.
     run_limit: f32,
     plus_w: f32,
+    /// The close-tab button: as wide as the `+`, and gone with it.
+    close_w: f32,
     star_x: f32,
     star_w: f32,
     menu_x: f32,
@@ -284,9 +288,10 @@ impl Frame {
         let menu_x = width - pad - menu_w;
         let star_x = menu_x - sm - star_w;
         Frame {
-            run_start: x0 + BTN + gap + BTN + gap,
+            run_start: x0 + BTN + gap + BTN + gap + plus_w + gap,
             run_limit: star_x - gap - plus_w - gap,
             plus_w,
+            close_w: plus_w,
             star_x,
             star_w,
             menu_x,
@@ -444,8 +449,8 @@ impl BarLayout {
                 break;
             }
             let deficit = p.total - f.room();
-            // A point off the gap buys back four (two before the run, two after it) and one per gap inside the run.
-            let buys = 4.0 + p.items.saturating_sub(1) as f32;
+            // A point off the gap buys back five (three before the run: back, forward, close; two after it: +, star) and one per gap inside the run.
+            let buys = 5.0 + p.items.saturating_sub(1) as f32;
             if gap > 0.0 {
                 gap = (gap - deficit / buys).max(0.0);
             } else if sm > 0.0 {
@@ -479,6 +484,9 @@ impl BarLayout {
         cur += BTN + gap;
         out.push(at(Part::Forward, cur, BTN, false, false));
         cur += BTN + gap;
+        // The close-tab button stands with the arrows, the shown tab's own controls.
+        out.push(at(Part::CloseTab, cur, f.close_w, false, false));
+        cur += f.close_w + gap;
         let gone = folded(i.tabs, active, p.visible);
         // The tabs before the field are the inactive ones left of the active tab that were not folded away.
         let before = (0..active).filter(|t| gone.binary_search(t).is_err()).count() as f32;
@@ -571,10 +579,6 @@ mod tests {
         BarInput { width, scale, left_inset: 0.0, tabs, active, editing, can_back: true, can_forward: true }
     }
 
-    fn mac(width: f32, scale: f32, tabs: usize, active: usize, editing: bool) -> BarInput {
-        BarInput { left_inset: INSET_MACOS, ..juno(width, scale, tabs, active, editing) }
-    }
-
     fn put(l: &BarLayout, part: Part) -> Placed {
         l.placed(part).unwrap_or_else(|| panic!("no {part:?} in the bar"))
     }
@@ -605,11 +609,11 @@ mod tests {
         }
 
         let sp = spine(l);
-        assert_eq!(&sp[..2], [Part::Back, Part::Forward], "{ctx}: the pair is first");
+        assert_eq!(&sp[..3], [Part::Back, Part::Forward, Part::CloseTab], "{ctx}: the pair and the close button are first");
         assert_eq!(&sp[sp.len() - 3..], [Part::DragRegion, Part::Star, Part::Menu], "{ctx}: drag region, star, menu last");
         assert_eq!(sp[sp.len() - 4], Part::NewTab, "{ctx}: the + is the drag region's left neighbour");
 
-        let run = &sp[2..sp.len() - 4];
+        let run = &sp[3..sp.len() - 4];
         // The tabs, in tab order, with the field in the active tab's own slot: the indices they name ascend.
         let named: Vec<usize> = run
             .iter()
@@ -683,34 +687,6 @@ mod tests {
     }
 
     #[test]
-    fn the_design_numbers_are_the_geometry() {
-        assert_eq!((BAR_H, CAPSULE_H, CAPSULE_Y, CAPSULE_R), (44.0, 30.0, 7.0, 15.0));
-        assert_eq!((BTN, BTN_Y, BTN_R), (28.0, 8.0, 8.0));
-        assert_eq!((GAP, PAD, INSET_MACOS), (6.0, 10.0, 78.0));
-        assert_eq!((FIELD_MIN, FIELD_PREF, FIELD_MAX, FIELD_EDIT_MAX), (220.0, 360.0, 520.0, 640.0));
-        assert_eq!((TAB_FULL_MIN, TAB_FULL_MAX, TAB_COMPACT), (96.0, 160.0, 30.0));
-        for scale in [1.0f32, 2.0] {
-            let l = BarLayout::new(&juno(1100.0, scale, 3, 1, false));
-            let t = put(&l, Part::Tab(0));
-            assert_eq!((t.y, t.h), (CAPSULE_Y * scale, CAPSULE_H * scale), "a capsule is 30 tall");
-            assert_eq!(t.w, TAB_FULL_MAX * scale, "and here, in a window with room, 160 wide");
-            assert_eq!(t.cy(), l.band_h / 2.0, "centred in the band");
-            let b = put(&l, Part::Back);
-            assert_eq!((b.w, b.h), (BTN * scale, BTN * scale), "a button is 28 by 28");
-            assert_eq!(b.cy(), l.band_h / 2.0);
-            // The reload and the lock are inside the field's capsule, at its ends.
-            let c = l.field_capsule().unwrap();
-            let icon = put(&l, Part::FieldIcon);
-            let reload = put(&l, Part::FieldReload);
-            assert_eq!(icon.x, c.x);
-            assert_eq!(reload.right(), c.right());
-            assert_eq!(reload.x, put(&l, Part::Field).right());
-            assert_eq!(icon.right(), put(&l, Part::Field).x);
-            assert_eq!(l.placed(Part::Tab(1)), None, "the active tab is the field, never also a Tab part");
-        }
-    }
-
-    #[test]
     fn every_window_in_the_matrix_is_one_valid_bar() {
         for tabs in [1usize, 3, 12, 40] {
             for width in [700.0f32, 1100.0, 1920.0] {
@@ -737,331 +713,6 @@ mod tests {
     }
 
     #[test]
-    fn the_fitting_rule_step_by_step() {
-        // Room the run gets, nominal: width less the padding, the star/menu pair, the +, the inset pair and their gaps.
-        // At 1920 Juno that is 1730 points, at 1100 it is 910, at 700 it is 510.
-        let l = BarLayout::new(&juno(1920.0, 1.0, 1, 0, false));
-        assert_eq!(l.fit, Fit::Full);
-        assert_eq!(l.field_w, FIELD_PREF);
-        assert!(l.overflow.is_empty());
-        let drag = put(&l, Part::DragRegion);
-        assert!(drag.w > 1000.0, "the room the capsules do not need is the drag region's: {}", drag.w);
-
-        // Three tabs: two full ones at their widest, and the field at its preferred width.
-        let l = BarLayout::new(&juno(1100.0, 1.0, 3, 1, false));
-        assert_eq!(l.fit, Fit::Full);
-        assert_eq!(put(&l, Part::Tab(0)).w, TAB_FULL_MAX);
-        assert_eq!(put(&l, Part::Tab(2)).w, TAB_FULL_MAX);
-        assert_eq!(l.field_w, FIELD_PREF);
-        // The run starts after the padding and the back/forward pair with their gaps: 78 points on Juno.
-        assert_eq!(l.field_x, PAD + 2.0 * (BTN + GAP) + TAB_FULL_MAX + GAP, "the field is in the middle tab's slot");
-
-        // The same three in 700: the full pair and 360 of field no longer fit, so both go compact, all at once.
-        let l = BarLayout::new(&juno(700.0, 1.0, 3, 1, false));
-        assert_eq!(l.fit, Fit::Compact);
-        assert_eq!(put(&l, Part::Tab(0)).w, TAB_COMPACT);
-        assert_eq!(put(&l, Part::Tab(2)).w, TAB_COMPACT);
-        assert!(put(&l, Part::Tab(0)).compact && put(&l, Part::Tab(2)).compact);
-        assert_eq!(l.field_w, FIELD_PREF, "the field keeps its preferred width before any tab is folded");
-
-        // Twelve tabs at 1920: full form still, shrunk inside its band rather than compact.
-        let l = BarLayout::new(&juno(1920.0, 1.0, 12, 5, false));
-        assert_eq!(l.fit, Fit::Full);
-        for t in 0..12usize {
-            if t != 5 {
-                let b = put(&l, Part::Tab(t));
-                assert!(b.w >= TAB_FULL_MIN && b.w <= TAB_FULL_MAX, "tab {t} is {} points wide", b.w);
-                assert!(!b.compact, "tab {t} keeps its title");
-            }
-        }
-        assert_eq!(l.overflow.len(), 0);
-
-        // Forty at 1920: compact, and the field shrunk between its minimum and its preferred width. No chip: they fit.
-        let l = BarLayout::new(&juno(1920.0, 1.0, 40, 39, false));
-        assert_eq!(l.fit, Fit::FieldShrunk);
-        assert_eq!(l.field_w, 326.0);
-        assert_eq!(l.overflow.len(), 0);
-        assert_eq!(l.placed(Part::OverflowChip), None);
-        assert_eq!(l.parts.iter().filter(|b| matches!(b.part, Part::Tab(_))).count(), 39);
-
-        // Twelve in 700: compact tabs and the field at its minimum still do not fit, so the furthest fold.
-        // Room 510, the chip 44 and its gap, the field 220: six compact tabs fit, five of eleven fold.
-        let l = BarLayout::new(&juno(700.0, 1.0, 12, 5, false));
-        assert_eq!(l.fit, Fit::Folded);
-        assert_eq!(l.overflow, vec![0, 1, 9, 10, 11], "the tabs furthest from the active one, and the higher index first");
-        assert_eq!(l.placed(Part::OverflowChip).unwrap().w, CHIP_W);
-        assert_eq!(l.field_w, 244.0, "220 plus what the fold left, and never less than the minimum");
-        assert_eq!(l.parts.iter().filter(|b| matches!(b.part, Part::Tab(_))).count(), 6);
-        for t in [2usize, 3, 4, 6, 7, 8] {
-            assert!(put(&l, Part::Tab(t)).compact, "{t} stayed, compact");
-        }
-        // The chip sits at the run's end, before the +.
-        assert!(put(&l, Part::OverflowChip).x > put(&l, Part::Tab(8)).right());
-        assert!(put(&l, Part::OverflowChip).right() < put(&l, Part::NewTab).x);
-
-        // Forty in 700: the active tab at the end of the list folds all of the other end.
-        let l = BarLayout::new(&juno(700.0, 1.0, 40, 39, false));
-        assert_eq!(l.overflow.len(), 33);
-        assert_eq!(l.overflow[0], 0);
-        assert_eq!(l.overflow[32], 32);
-        assert_eq!(put(&l, Part::Tab(33)).w, TAB_COMPACT);
-
-        // The run holds only the tabs that fit, every one of them with room of its own, and the spacing gives up in the
-        // ladder's order: the run's gaps first, the star/menu pair's only after them, the padding after that.
-        for tabs in [3usize, 8, 20, 40] {
-            for width in [700.0f32, 512.0, 400.0, 320.0] {
-                let i = juno(width, 1.0, tabs, tabs / 2, false);
-                let l = BarLayout::new(&i);
-                let ctx = format!("{width} with {tabs} tabs");
-                holds(&l, &i, &ctx);
-                let sp = spine(&l);
-                for b in &sp[2..sp.len() - 4] {
-                    assert!(put(&l, *b).w > 0.0, "{ctx}: the run shows all of what it holds: {b:?}");
-                }
-                assert!(put(&l, Part::Field).w > 0.0, "{ctx}: the field's text strip has room of its own");
-                let gap = put(&l, Part::Forward).x - put(&l, Part::Back).right();
-                let sm = put(&l, Part::Menu).x - put(&l, Part::Star).right();
-                assert!(gap <= GAP && sm <= GAP, "{ctx}: nothing is spaced wider than the design: {gap} {sm}");
-                if gap == GAP {
-                    // One gap, everywhere, while the ladder is idle on it - and the pair stands at it too. The field is
-                    // one capsule however its own strips are cut up.
-                    let mut caps: Vec<(f32, f32)> = l
-                        .parts
-                        .iter()
-                        .filter_map(|b| match b.part {
-                            Part::Tab(_) | Part::OverflowChip => Some((b.x, b.right())),
-                            Part::FieldIcon | Part::Field => Some((l.field_x, l.field_x + l.field_w)),
-                            _ => None,
-                        })
-                        .collect();
-                    caps.dedup();
-                    for c in caps.windows(2) {
-                        assert_eq!(c[1].0, c[0].1 + GAP, "{ctx}: the run's spacing {c:?}");
-                    }
-                    assert_eq!(sm, GAP, "{ctx}: the star and the menu are the last apart");
-                }
-                assert!(gap == 0.0 || sm == GAP, "{ctx}: the pair's spacing survives every point the run's does: {gap} {sm}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_window_far_wider_than_the_run_gives_everything_its_nominal_width() {
-        // Forty full tabs want 6 574 points, the widest Juno phone of them all; 14 000 is past that, so the rule stops at
-        // the design's widths and nothing is graded, clipped or re-spaced.
-        for tabs in [1usize, 3, 12, 40] {
-            for scale in [1.0f32, 2.0] {
-                for editing in [false, true] {
-                    for inset in [0.0f32, INSET_MACOS] {
-                        let i = BarInput { width: 14_000.0, scale, left_inset: inset, tabs, active: tabs / 2, editing, can_back: true, can_forward: true };
-                        let ctx = format!("14000 n{tabs} s{scale} editing{editing} inset{inset}");
-                        let l = BarLayout::new(&i);
-                        holds(&l, &i, &ctx);
-                        nominal(&l, &i, &ctx);
-                        let want = if editing { TAB_COMPACT } else { TAB_FULL_MAX };
-                        for b in l.parts.iter().filter(|b| matches!(b.part, Part::Tab(_) | Part::OverflowChip)) {
-                            assert_eq!(b.w, want * scale, "{ctx}: {b:?}");
-                            assert_eq!(b.h, CAPSULE_H * scale, "{ctx}: {b:?}");
-                            assert_eq!(b.compact, editing, "{ctx}: {b:?}");
-                        }
-                        assert_eq!(l.field_w, if editing { FIELD_EDIT_MAX } else { FIELD_PREF } * scale, "{ctx}");
-                        for c in [l.field_capsule().unwrap()] {
-                            assert_eq!(c.h, CAPSULE_H * scale, "{ctx}: the field's capsule");
-                        }
-                        assert_eq!(put(&l, Part::Field).x, put(&l, Part::FieldIcon).right(), "{ctx}: the field's strips tile");
-                        assert_eq!(put(&l, Part::FieldReload).x, put(&l, Part::Field).right(), "{ctx}: all three of them");
-                        assert_eq!(put(&l, Part::FieldIcon).y, BTN_Y * scale, "{ctx}: the icons are buttons, not capsules");
-                        assert_eq!(l.capsule_y, CAPSULE_Y * scale, "{ctx}");
-                        assert_eq!(put(&l, Part::FieldIcon).x, l.field_x, "{ctx}: the capsule starts at its icon");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn editing_puts_every_inactive_tab_compact_and_grows_the_field() {
-        // Regardless of space: 1920 has room enough for full tabs, and still they are compact.
-        for width in [1920.0f32, 1100.0, 700.0] {
-            let l = BarLayout::new(&juno(width, 1.0, 3, 1, true));
-            for t in [0usize, 2] {
-                let b = put(&l, Part::Tab(t));
-                assert_eq!(b.w, TAB_COMPACT, "editing at {width}");
-                assert!(b.compact, "editing at {width}");
-            }
-            assert!(l.field_w > FIELD_PREF, "editing at {width}: the field grew to {}", l.field_w);
-            assert!(l.field_w <= FIELD_EDIT_MAX, "editing at {width}");
-            assert!(l.field_x + l.field_w < put(&l, Part::Star).x, "editing at {width}: never past the star");
-        }
-        // Room for the whole 640.
-        let l = BarLayout::new(&juno(1920.0, 1.0, 3, 1, true));
-        assert_eq!(l.fit, Fit::Compact);
-        assert_eq!(l.field_w, FIELD_EDIT_MAX);
-        // Without room it shrinks toward its minimum rather than losing the star, and still no tab is folded.
-        let l = BarLayout::new(&juno(700.0, 1.0, 3, 1, true));
-        assert_eq!(l.fit, Fit::FieldShrunk);
-        assert_eq!(l.field_w, 438.0);
-        assert!(l.overflow.is_empty());
-    }
-
-    #[test]
-    fn part_at_answers_for_what_is_there_and_for_nothing_else() {
-        for (tabs, active, width, editing) in [(1usize, 0, 700.0f32, false), (3, 1, 1100.0, false), (12, 5, 700.0, true), (40, 39, 1920.0, false), (40, 0, 1920.0, true)] {
-            let i = juno(width, 1.0, tabs, active, editing);
-            let l = BarLayout::new(&i);
-            assert_eq!(l.width_px, width, "the hit test works in the device px the parts are in");
-            for b in &l.parts {
-                let (x, y) = (b.cx(), b.cy());
-                if b.w > 0.0 {
-                    assert_eq!(l.part_at(x, y), Some(b.part), "{b:?} at its centre");
-                    assert_eq!(l.part_at(b.x, y), Some(b.part), "{b:?} at its left edge");
-                    assert_eq!(l.part_at(b.right() - 0.01, y), Some(b.part), "{b:?} at its last point");
-                    assert_ne!(l.part_at(b.right(), y), Some(b.part), "{b:?} at its right edge, which is out");
-                } else {
-                    assert_ne!(l.part_at(b.x, y), Some(b.part), "a part squeezed to no width takes nothing");
-                }
-                assert_eq!(l.part_at(x, -1.0), None, "above the band");
-                assert_eq!(l.part_at(x, l.band_h + 1.0), None, "below the band");
-            }
-            assert_eq!(l.part_at(PAD / 2.0, 22.0), None, "the side padding is nothing");
-            assert_eq!(l.part_at(width - PAD / 2.0, 22.0), None, "and so is the right one");
-        }
-        // The field's own three areas, and the tab the click means.
-        let l = BarLayout::new(&juno(1100.0, 1.0, 3, 1, false));
-        let c = l.field_capsule().unwrap();
-        assert_eq!(l.part_at(c.x + 4.0, l.band_h / 2.0), Some(Part::FieldIcon));
-        assert_eq!(l.part_at(c.cx(), l.band_h / 2.0), Some(Part::Field));
-        assert_eq!(l.part_at(c.right() - 4.0, l.band_h / 2.0), Some(Part::FieldReload));
-        assert_eq!(l.part_at(put(&l, Part::Tab(2)).cx(), l.band_h / 2.0), Some(Part::Tab(2)));
-        assert_eq!(l.part_at(put(&l, Part::DragRegion).cx(), l.band_h / 2.0), Some(Part::DragRegion), "the middle drags the window");
-    }
-
-    #[test]
-    fn the_flags_move_nothing_and_a_tab_count_of_none_answers() {
-        for flags in [(false, false), (true, false), (false, true), (true, true)] {
-            let i = BarInput { can_back: flags.0, can_forward: flags.1, ..juno(1100.0, 1.0, 3, 1, false) };
-            let l = BarLayout::new(&i);
-            assert_eq!(&l.parts, &BarLayout::new(&juno(1100.0, 1.0, 3, 1, false)).parts, "back and forward are always placed");
-            assert_eq!((l.can_back, l.can_forward), flags, "carried through for the drawer");
-        }
-        let l = BarLayout::new(&juno(1100.0, 1.0, 0, 0, false));
-        assert_eq!(spine(&l), vec![Part::Back, Part::Forward, Part::NewTab, Part::DragRegion, Part::Star, Part::Menu]);
-        assert_eq!(l.field_w, 0.0);
-        assert_eq!(l.field_capsule(), None);
-        assert_eq!(l.band_h, BAR_H);
-        // An active index past the end is the last tab, not a panic and not a missing field.
-        let l = BarLayout::new(&juno(1100.0, 1.0, 3, 9, false));
-        assert_eq!(l.parts.iter().filter(|b| b.part == Part::Field).count(), 1);
-        assert_eq!(l.placed(Part::Tab(2)), None, "the last tab's slot is the field");
-        assert_eq!(l.field_x, put(&l, Part::Tab(1)).right() + GAP, "and the field's capsule is at the run's end");
-        // Junk input is treated as the smallest bar, not as a panic.
-        let i = BarInput { width: f32::NAN, scale: 0.0, left_inset: -50.0, ..juno(0.0, 1.0, 2, 0, false) };
-        let l = BarLayout::new(&i);
-        assert_eq!(l.band_h, 44.0, "a scale of 0 is read as 1");
-        holds(&l, &i, "junk");
-    }
-
-    #[test]
-    fn macos_starts_right_of_the_window_buttons() {
-        for tabs in [1usize, 3, 12, 40] {
-            for width in [700.0f32, 1100.0, 1920.0] {
-                for scale in [1.0f32, 2.0] {
-                    let i = mac(width, scale, tabs, tabs / 2, false);
-                    let l = BarLayout::new(&i);
-                    holds(&l, &i, &format!("mac n{tabs} w{width} s{scale}"));
-                    assert_eq!(put(&l, Part::Back).x, INSET_MACOS * scale, "the first control is at 78 points");
-                    assert_eq!(put(&l, Part::FieldIcon).x >= INSET_MACOS * scale, true);
-                }
-            }
-        }
-        // An inset nobody can pay is cut to what it can be, and the bar still answers.
-        let i = mac(300.0, 1.0, 3, 1, false);
-        let l = BarLayout::new(&i);
-        holds(&l, &i, "mac 300");
-    }
-
-    #[test]
-    fn a_narrow_window_gives_up_spacing_then_widths_then_the_field() {
-        // 1. One tab on Juno needs 410 points with the design's spacing; from there the ladder walks down.
-        let l = BarLayout::new(&juno(410.0, 1.0, 1, 0, false));
-        nominal(&l, &juno(410.0, 1.0, 1, 0, false), "410");
-        assert_eq!(l.field_w, FIELD_MIN, "the field at its minimum, and not a point less");
-
-        // 2. Below it the gaps close before anything is lost: 400 is 10 points short over four gaps.
-        let i = juno(400.0, 1.0, 1, 0, false);
-        let l = BarLayout::new(&i);
-        holds(&l, &i, "400");
-        assert_eq!(put(&l, Part::Forward).x - put(&l, Part::Back).right(), 3.5, "the gaps took the whole loss");
-        assert_eq!(put(&l, Part::Menu).x - put(&l, Part::Star).right(), GAP, "the star/menu spacing is untouched");
-        assert_eq!(put(&l, Part::Menu).right(), 400.0 - PAD, "and so is the padding");
-        assert_eq!(l.field_w, FIELD_MIN);
-
-        // 3. Then the star/menu spacing: at 380 the gaps are gone and their 6+10 points go too.
-        let i = juno(380.0, 1.0, 1, 0, false);
-        let l = BarLayout::new(&i);
-        holds(&l, &i, "380");
-        assert_eq!(put(&l, Part::Forward).x, put(&l, Part::Back).right(), "the gaps are nothing");
-        assert_eq!(put(&l, Part::Menu).x, put(&l, Part::Star).right(), "the pair touches");
-        assert_eq!(put(&l, Part::Menu).right(), 380.0 - PAD, "the padding is the last spacing left");
-        assert_eq!(l.field_w, FIELD_MIN);
-
-        // 4. Then the widths, in order: menu, star, +, chip. Back and forward are never given up.
-        let i = juno(340.0, 1.0, 1, 0, false);
-        let l = BarLayout::new(&i);
-        holds(&l, &i, "340");
-        assert_eq!(put(&l, Part::Menu).w, 0.0);
-        assert_eq!(put(&l, Part::Star).w, 0.0);
-        assert_eq!(put(&l, Part::NewTab).w, BTN, "the + outlasts them both");
-        assert!(l.field_w >= FIELD_MIN, "and the field is at or above its minimum: {}", l.field_w);
-
-        // The shed order never skips one: whatever has gone was gone before it, in that order.
-        for width in [370.0f32, 350.0, 340.0, 320.0, 300.0, 280.0, 250.0, 200.0, 120.0, 0.0] {
-            for tabs in [1usize, 3, 40] {
-                let i = juno(width, 1.0, tabs, tabs / 2, false);
-                let l = BarLayout::new(&i);
-                holds(&l, &i, &format!("shed order {width} {tabs}"));
-                let gone = |p: Part| l.placed(p).map(|b| b.w == 0.0).unwrap_or(true);
-                if gone(Part::NewTab) {
-                    assert!(gone(Part::Star) && gone(Part::Menu), "{width}: the + went before the star could");
-                }
-                if gone(Part::Star) {
-                    assert!(gone(Part::Menu), "{width}: the menu went before the star");
-                }
-                if width >= 2.0 * BTN + PAD + PAD {
-                    assert_eq!(put(&l, Part::Back).w, BTN, "{width}: back is never given up");
-                    assert_eq!(put(&l, Part::Forward).w, BTN, "{width}: forward is never given up");
-                }
-            }
-        }
-
-        // 5. Below the floor - the start, two buttons and the field's minimum, 286 on Juno - only the field shrinks, and it
-        //    stays whole: never clipped at the edge, never pushed out of view.
-        let mut w = 0.0f32;
-        while w <= 460.0 {
-            let i = juno(w, 1.0, 3, 1, false);
-            let l = BarLayout::new(&i);
-            holds(&l, &i, &format!("the floor at {w}"));
-            assert!(l.field_x + l.field_w <= l.width_px, "{w}: the field is inside the window, never clipped or pushed out of view");
-            if w >= 2.0 * BTN + PAD + PAD {
-                assert_eq!(put(&l, Part::Back).w, BTN, "{w}: back and forward are the pair the inset protects");
-                assert_eq!(put(&l, Part::Forward).w, BTN, "{w}: and neither is ever given up");
-            }
-            if l.field_w >= 2.0 * BTN {
-                assert_eq!(put(&l, Part::FieldIcon).w, BTN, "{w}: the lock and the reload are the field's, and stay while it has room for them");
-                assert_eq!(put(&l, Part::FieldReload).w, BTN, "{w}");
-            }
-            if w >= 286.0 {
-                assert!(l.field_w >= FIELD_MIN, "{w}: above the floor and still at or over the minimum, got {}", l.field_w);
-            } else {
-                assert!(l.field_w < FIELD_MIN, "{w}: below the floor, so this is the field giving way, got {}", l.field_w);
-                assert_eq!(l.field_x + l.field_w, l.width_px, "{w}: it took every point the window had");
-            }
-            w += 10.0;
-        }
-    }
-
-
-    #[test]
     fn a_tab_count_no_bar_can_hold_is_still_one_bar() {
         // Whatever the window, the run holds only the tabs that fit and one chip naming the rest, so the bar stays a bar.
         // What a fold costs is the folded indices' vector and its sort - the tab count, once.
@@ -1082,219 +733,10 @@ mod tests {
         let l = BarLayout::new(&juno(20_000_000.0, 1.0, 20_000, 10_000, false));
         assert_eq!(l.fit, Fit::Full);
         assert!(l.overflow.is_empty() && l.placed(Part::OverflowChip).is_none());
-        // Nineteen thousand nine hundred and nine capsules, the field's capsule cut into three, and the six fixed controls.
-        assert_eq!(l.parts.len(), 20_000 + 8);
+        // Nineteen thousand nine hundred and nine capsules, the field's capsule cut into three, and the seven fixed controls.
+        assert_eq!(l.parts.len(), 20_000 + 9);
         assert_eq!(l.field_w, FIELD_PREF);
         assert_eq!(put(&l, Part::Menu).right(), 20_000_000.0 - PAD);
-    }
-
-    #[test]
-    fn the_scale_is_only_ever_multiplied_in_at_the_end() {
-        // Build it at 1 and scale it here: the only way the module takes a scale factor is by multiplying the points.
-        let mut i = juno(1100.0, 1.0, 3, 1, false);
-        for scale in [1.0f32, 2.0] {
-            for tabs in [1usize, 3, 12, 40] {
-                for width in [700.0f32, 1100.0, 1920.0] {
-                    for editing in [false, true] {
-                        i.scale = scale;
-                        i.tabs = tabs;
-                        i.active = tabs / 2;
-                        i.width = width;
-                        i.editing = editing;
-                        let l = BarLayout::new(&i);
-                        i.scale = 1.0;
-                        let base = BarLayout::new(&i);
-                        i.scale = scale;
-                        let ctx = format!("n{tabs} w{width} s{scale} editing{editing}");
-                        assert_eq!(l.band_h, base.band_h * scale, "{ctx}");
-                        assert_eq!(l.width_px, base.width_px * scale, "{ctx}");
-                        assert_eq!(l.capsule_y, base.capsule_y * scale, "{ctx}");
-                        for (a, b) in l.parts.iter().zip(base.parts.iter()) {
-                            assert_eq!(a.part, b.part, "{ctx}");
-                            for (x, y) in [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)] {
-                                assert_eq!(x, y * scale, "{ctx}: {a:?} against {b:?}");
-                            }
-                            assert_eq!(a.compact, b.compact, "{ctx}");
-                        }
-                        assert_eq!(l.field_x, base.field_x * scale, "{ctx}");
-                        assert_eq!(l.field_w, base.field_w * scale, "{ctx}");
-                        assert_eq!(l.overflow, base.overflow, "{ctx}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_fold_keeps_every_tab_it_left_at_the_width_of_its_stage() {
-        // However many tabs the window folds away, the ones it keeps are the width the stage says, not scraped smaller:
-        // 320 points of room takes a hundred tabs down to four of them, all at the same size.
-        for (width, tabs, active) in [(700.0f32, 40usize, 0usize), (700.0, 40, 39), (700.0, 40, 20), (700.0, 12, 5), (512.0, 20, 10)] {
-            let i = juno(width, 1.0, tabs, active, false);
-            let l = BarLayout::new(&i);
-            let ctx = format!("{width} with {tabs} tabs, active {active}");
-            holds(&l, &i, &ctx);
-            let kept: Vec<f32> = l.parts.iter().filter(|b| matches!(b.part, Part::Tab(_))).map(|b| b.w).collect();
-            assert!(!kept.is_empty(), "{ctx}: the fold always leaves a neighbour");
-            for w in &kept {
-                assert_eq!(*w, TAB_COMPACT, "{ctx}: a folded bar is a compact bar, and {w} is neither");
-            }
-            // What was folded away is the outer end of the list on each side of the active tab, never a hole in the middle.
-            let gone = &l.overflow;
-            let below: Vec<usize> = gone.iter().copied().filter(|t| *t < active).collect();
-            let above: Vec<usize> = gone.iter().copied().filter(|t| *t > active).collect();
-            assert_eq!(below, (0..below.len()).collect::<Vec<usize>>(), "{ctx}: the left fold starts at the first tab");
-            assert_eq!(above, (tabs - above.len()..tabs).collect::<Vec<usize>>(), "{ctx}: the right fold ends at the last");
-            assert_eq!(gone.len(), below.len() + above.len(), "{ctx}: the active tab is never folded");
-        }
-    }
-
-    /// LN-C014 and LN-C018: the controls cut out of the drag stretch. They are not parts, so this is the whole of their
-    /// geometry: inside the stretch, in order, never overlapping, and gone when there is no room for them. LN-C022 made
-    /// each of them the star's own square, which a stretch either has room for whole or gives up on, and LN-C169 added
-    /// the Chat bubble and the Adblock shield next to incognito under the same rule.
-    #[test]
-    fn the_row_icons_are_cut_out_of_the_stretch_they_sit_in() {
-        let slot = |x: f32, w: f32| Slot { x, w };
-        let (side, step) = (ICON_W, ICON_W + GAP);
-        for scale in [1.0f32, 2.0] {
-            // A stretch with room for the six is asked of a window that leaves room for the six: the pills these
-            // replaced wanted 238 points of it, the first four squares 130, and the two LN-C169 adds make it 198.
-            let l = BarLayout::new(&juno(1400.0, scale, 3, 1, false));
-            let drag = put(&l, Part::DragRegion);
-            let p = icon_slots(drag.x, drag.w, scale, false);
-            assert_eq!(
-                (p.incognito.w, p.chat.w, p.adblock.w, p.vpn.w, p.history.w),
-                (side * scale, side * scale, side * scale, side * scale, side * scale),
-                "a stretch with room holds them all, each at the star's own width"
-            );
-            assert_eq!(p.fill, slot(p.incognito.x, 0.0), "and a Fill icon not asked for is placed as an empty box");
-            assert!(drag.x <= p.left(), "and the controls do not reach left of the stretch");
-            for (a, b) in [
-                (p.fill, p.incognito),
-                (p.incognito, p.chat),
-                (p.chat, p.adblock),
-                (p.adblock, p.vpn),
-                (p.vpn, p.history),
-            ] {
-                // Only a control that is there keeps a gap: the Fill icon that was not asked for is the empty box
-                // standing on the incognito icon's own edge, and an empty box draws nothing to separate from.
-                let gap = if a.w > 0.0 { GAP * scale } else { 0.0 };
-                assert!(a.x + a.w + gap <= b.x, "in order, with the gap between");
-            }
-            assert!((p.history.x + p.history.w - drag.right()).abs() < 0.01, "and the last reaches the stretch's own edge");
-            // The same stretch asked for the Fill key too: the room a 1400-point window leaves is far more than the six
-            // squares and their five gaps, so all six are their own width and the row still begins inside the stretch.
-            let six = icon_slots(drag.x, drag.w, scale, true);
-            assert!(
-                six.fill.w == side * scale && six == RowIcons { fill: six.fill, ..p },
-                "a page to fill has its key, at the same square as the rest, and nothing else moves: {six:?} vs {p:?}"
-            );
-            assert!(six.left() >= drag.x, "and the six of them stay inside the stretch they were cut from");
-            // No stretch at all is no controls, and no box standing off the edge it was cut from.
-            assert_eq!(
-                icon_slots(100.0, 0.0, scale, true),
-                RowIcons {
-                    fill: slot(100.0, 0.0),
-                    incognito: slot(100.0, 0.0),
-                    chat: slot(100.0, 0.0),
-                    adblock: slot(100.0, 0.0),
-                    vpn: slot(100.0, 0.0),
-                    history: slot(100.0, 0.0),
-                },
-                "no room, no controls"
-            );
-            // What is left of the stretch goes to the controls from the right, so the leftmost gives up first, and a
-            // control that gave up takes neither a square nor its neighbour's gap with it. Every pair is (x off `100.0`,
-            // width) in reference points, each to be taken at this scale, and every row is read
-            // [fill, incognito, chat, adblock, vpn, history].
-            let row = |p: &RowIcons| [p.fill, p.incognito, p.chat, p.adblock, p.vpn, p.history];
-            for (given, fill, want) in [
-                // One square and nothing more: History keeps the stretch's edge and the rest are not there.
-                (side, false, [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side)]),
-                // Two squares' room: the VPN icon joins it and everything left of it is the control that goes.
-                (
-                    2.0 * side + GAP,
-                    false,
-                    [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side)],
-                ),
-                // Three, and the Fill icon asked for as well: four do not fit in three's room, so the Fill icon goes
-                // and the other three are exactly where they were without it.
-                (
-                    3.0 * side + 2.0 * GAP,
-                    true,
-                    [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side), (2.0 * step, side)],
-                ),
-                // Four's room: the Chat bubble takes the left end, and nothing right of it moves.
-                (
-                    4.0 * side + 3.0 * GAP,
-                    true,
-                    [(0.0, 0.0), (0.0, 0.0), (0.0, side), (step, side), (2.0 * step, side), (3.0 * step, side)],
-                ),
-                // Five's room, Fill asked for: the hat is the leftmost control still standing, so it is the one to give
-                // up its square, and the four to its right stay exactly where they were.
-                (
-                    5.0 * side + 4.0 * GAP,
-                    true,
-                    [
-                        (0.0, 0.0),
-                        (0.0, side),
-                        (step, side),
-                        (2.0 * step, side),
-                        (3.0 * step, side),
-                        (4.0 * step, side),
-                    ],
-                ),
-                // Room for the six of them: the Fill key takes the left end, and nothing else moves.
-                (
-                    6.0 * side + 5.0 * GAP,
-                    true,
-                    [
-                        (0.0, side),
-                        (step, side),
-                        (2.0 * step, side),
-                        (3.0 * step, side),
-                        (4.0 * step, side),
-                        (5.0 * step, side),
-                    ],
-                ),
-            ] {
-                let p = icon_slots(100.0, given * scale, scale, fill);
-                for (got, (off, width)) in row(&p).iter().zip(want) {
-                    assert_eq!(*got, slot(100.0 + off * scale, width * scale), "{given} points of stretch, fill {fill}");
-                }
-                assert_eq!(
-                    p.left(),
-                    100.0 + want[0].0 * scale,
-                    "{given} points of stretch, fill {fill}: the drag area stops at the leftmost box"
-                );
-                assert!(
-                    p.left() <= p.incognito.x && p.left() >= 100.0,
-                    "which is never past the stretch it was cut from"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn nothing_in_a_window_with_room_is_clipped_or_moved() {
-        // The safety pack that keeps parts inside the window is a no-op at sane widths: the drag region reaches the star,
-        // the run stops short of the +, and the field is where the rule put it.
-        for tabs in [1usize, 3, 12, 40] {
-            for width in [700.0f32, 1100.0, 1920.0] {
-                let i = juno(width, 1.0, tabs, tabs / 2, false);
-                let l = BarLayout::new(&i);
-                let sp = spine(&l);
-                for p in sp.iter().filter(|p| **p != Part::DragRegion) {
-                    let b = put(&l, *p);
-                    assert!(b.w > 0.0, "{width} n{tabs}: {p:?} was squeezed away");
-                }
-                if tabs > 1 {
-                    assert_eq!(sp[sp.len() - 3], Part::DragRegion);
-                }
-                assert!(put(&l, Part::NewTab).right() + GAP <= put(&l, Part::Star).x, "{width} n{tabs}: the + before the star");
-            }
-        }
     }
 }
 

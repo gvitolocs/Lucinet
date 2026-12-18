@@ -590,23 +590,25 @@ mod tests {
         list.iter().map(|s| s.url.as_str()).collect()
     }
 
+    fn inline_origin_of(world: &World, typed: &str, history: &[HistoryEntry], bookmarks: &[BookmarkEntry]) -> Option<InlineOrigin> {
+        let cx = Context { default_engine: Some(&world.default_engine), keywords: &world.keywords, allow_single_label_hosts: false };
+        inline_origin(&RankInput { typed, cursor_at_end: true, deleting: false, now_us: NOW, history, bookmarks, remote: &[], cx: &cx })
+    }
+
+    /// What Enter does is always the first row, at `i32::MAX`, whatever the history holds; nothing comes back for
+    /// empty text; and the list stops at `MAX_SUGGESTIONS` however many candidates there are.
     #[test]
-    fn suggest_empty_input_gives_nothing() {
+    fn suggest_starts_with_the_heuristic_and_caps_at_max() {
         let world = World::new();
         let history = [page("https://example.com/", "Example", 3, 0, 0)];
         assert!(world.run("", &history, &[], &["x"]).is_empty());
         assert!(world.run("   ", &history, &[], &["x"]).is_empty());
         assert!(world.run("?", &history, &[], &[]).is_empty());
-    }
 
-    #[test]
-    fn suggest_first_is_heuristic() {
-        let world = World::new();
-        let history = [page("https://example.com/", "Example", 3, 0, 0)];
         let out = world.run("exam", &history, &[], &[]);
         assert_eq!(out[0].kind, Kind::Heuristic);
         assert_eq!(out[0].score, i32::MAX);
-        assert_eq!(out[0].url.as_str(), "https://duckduckgo.com/html/?q=exam");
+        assert_eq!(out[0].url.as_str(), "https://duckduckgo.com/?q=exam&kae=d");
         assert_eq!(out[0].text, "exam");
         assert_eq!(out[0].title, "exam \u{2014} search");
         assert_eq!(out[1].kind, Kind::History);
@@ -616,10 +618,19 @@ mod tests {
         assert_eq!(nav[0].kind, Kind::Heuristic);
         assert_eq!(nav[0].url.as_str(), "https://example.com/x");
         assert_eq!(nav[0].text, "https://example.com/x");
+
+        let history: Vec<HistoryEntry> = (0..20).map(|i| page(&format!("https://site.org/p{i:02}"), "", 1, 0, 1)).collect();
+        assert_eq!(world.run("site", &history, &[], &[]).len(), MAX_SUGGESTIONS);
+        let remote: Vec<String> = (0..30).map(|i| format!("site {i}")).collect();
+        let remote: Vec<&str> = remote.iter().map(String::as_str).collect();
+        assert_eq!(world.run("site", &history, &[], &remote).len(), MAX_SUGGESTIONS);
     }
 
+    /// The rest of the list: score descending then recency then URL, one row per destination however the scheme,
+    /// `www.` and a trailing slash were written, a history page that is also a bookmark kept as history with the star
+    /// and the larger score, and the destination the heuristic item already opens not listed again.
     #[test]
-    fn suggest_orders_by_score_then_recency_then_url() {
+    fn suggest_orders_dedupes_and_merges_history_with_bookmarks() {
         let world = World::new();
         // Equal scores (one visit within four days, same shape), so recency decides, then the URL.
         let history = [
@@ -636,22 +647,7 @@ mod tests {
         assert!(out[1].score > out[2].score);
         assert_eq!(out[2].score, out[3].score);
         assert_eq!(out[3].score, out[4].score);
-    }
 
-    #[test]
-    fn suggest_caps_at_max() {
-        let world = World::new();
-        let history: Vec<HistoryEntry> = (0..20).map(|i| page(&format!("https://site.org/p{i:02}"), "", 1, 0, 1)).collect();
-        let out = world.run("site", &history, &[], &[]);
-        assert_eq!(out.len(), MAX_SUGGESTIONS);
-        let remote: Vec<String> = (0..30).map(|i| format!("site {i}")).collect();
-        let remote: Vec<&str> = remote.iter().map(String::as_str).collect();
-        assert_eq!(world.run("site", &history, &[], &remote).len(), MAX_SUGGESTIONS);
-    }
-
-    #[test]
-    fn suggest_dedupes_scheme_www_and_slash() {
-        let world = World::new();
         let history = [
             page("http://www.example.com/page/", "", 1, 0, 1),
             page("https://example.com/page", "", 3, 0, 1),
@@ -663,11 +659,7 @@ mod tests {
         // The better-scored duplicate (3 visits) is the one kept.
         assert_eq!(pages[0].url.as_str(), "https://example.com/page");
         assert_eq!(pages[1].url.as_str(), "https://example.com/other");
-    }
 
-    #[test]
-    fn suggest_bookmark_and_history_merge_with_star() {
-        let world = World::new();
         let history = [page("https://example.com/", "Example Domain", 1, 0, 0)];
         let marks = [bookmark("https://example.com/", "Example Domain")];
         let out = world.run("exam", &history, &marks, &[]);
@@ -693,11 +685,7 @@ mod tests {
 
         // A word that starts no word in title or URL is not a match.
         assert_eq!(world.run("xample", &[], &marks, &[]).len(), 1);
-    }
 
-    #[test]
-    fn suggest_drops_item_equal_to_heuristic() {
-        let world = World::new();
         let history = [
             page("https://example.com/", "Example", 5, 5, 0),
             page("http://www.example.com", "Example", 5, 0, 0),
@@ -708,21 +696,21 @@ mod tests {
         assert_eq!(urls(&out[1..]), ["https://example.com/other"]);
     }
 
+    /// The remote rows: Chromium's relevance (600 plus the number of results after it, 300 for address-like text), the
+    /// engine's own order kept, the typed text itself and repeats dropped, never one above the weakest history or
+    /// bookmark item that starts like the typed text, none at all for a keyword search, and the plain default-engine
+    /// search shown beside one.
     #[test]
-    fn suggest_remote_keeps_engine_order_and_skips_verbatim() {
+    fn suggest_remote_rows() {
         let world = World::new();
         let out = world.run("rust", &[], &[], &["rust lang", "Rust", "rustup", "rust lang"]);
         let remote: Vec<(&str, i32)> = out.iter().filter(|s| s.kind == Kind::RemoteSearch).map(|s| (s.text.as_str(), s.score)).collect();
         // 600 plus the number of results after it (4 in the engine's list): 603, then 601 for the third.
         assert_eq!(remote, [("rust lang", 603), ("rustup", 601)]);
-        assert_eq!(out[1].url.as_str(), "https://duckduckgo.com/html/?q=rust+lang");
-    }
+        assert_eq!(out[1].url.as_str(), "https://duckduckgo.com/?q=rust+lang&kae=d");
 
-    #[test]
-    fn suggest_remote_not_shown_for_url_input() {
         // Choice: for text that reads as an address, search suggestions are left out (Chromium lists them at 300).
         // Address-like text with a space is a different case and shows them at the lower base.
-        let world = World::new();
         let out = world.run("example.com", &[], &[], &["example.com login"]);
         assert_eq!(out.len(), 1);
         let spaced = world.run("example.com/a b", &[], &[], &["example.com login"]);
@@ -730,11 +718,7 @@ mod tests {
         assert_eq!((spaced[1].kind, spaced[1].score), (Kind::RemoteSearch, 300));
         // Keyword searches never list the default engine's suggestions.
         assert!(world.run("w rust", &[], &[], &["rust lang"]).iter().all(|s| s.kind != Kind::RemoteSearch));
-    }
 
-    #[test]
-    fn suggest_remote_never_above_prefix_matching_history() {
-        let world = World::new();
         // 100 days old: weight 0.19; x3 for the single match: 0.57 -> 550 + 75 * 0.57 = 592.
         let history = [page("https://rust-lang.org/", "", 1, 0, 100)];
         let out = world.run("rust", &history, &[], &["rust lang", "rustup"]);
@@ -743,27 +727,26 @@ mod tests {
         assert_eq!(out[1].score, 592);
         // Capped one under the history item, still in the engine's order.
         assert_eq!((out[2].score, out[3].score), (591, 590));
-    }
 
-    #[test]
-    fn suggest_keyword_search_adds_the_plain_search() {
-        let world = World::new();
         let out = world.run("w rust lang", &[], &[], &[]);
         assert_eq!(out[0].kind, Kind::Heuristic);
         assert_eq!(out[0].url.as_str(), "https://en.wikipedia.org/w/index.php?search=rust+lang");
         assert_eq!(out[0].title, "rust lang \u{2014} Wikipedia");
         assert_eq!((out[1].kind, out[1].score), (Kind::KeywordSearch, 250));
-        assert_eq!(out[1].url.as_str(), "https://duckduckgo.com/html/?q=w+rust+lang");
+        assert_eq!(out[1].url.as_str(), "https://duckduckgo.com/?q=w+rust+lang&kae=d");
     }
 
+    /// The inline completion: the tail of the most visited origin the typed text starts, over the scheme the visits and
+    /// bookmarks used and ignoring a typed `www.`; the whole URL once a `/` is typed; never while deleting, with the
+    /// caret short of the end, with a space in the text, or over a typed engine keyword.
     #[test]
-    fn suggest_inline_completes_origin() {
+    fn suggest_inline_completion() {
         let world = World::new();
         let history = [page("https://example.com/page", "", 3, 0, 0)];
         let out = world.run("exa", &history, &[], &[]);
         assert_eq!(out[0].inline_completion.as_deref(), Some("mple.com/"));
         // The heuristic item is still what the typed text alone does.
-        assert_eq!(out[0].url.as_str(), "https://duckduckgo.com/html/?q=exa");
+        assert_eq!(out[0].url.as_str(), "https://duckduckgo.com/?q=exa&kae=d");
         // Only the first item carries it.
         assert!(out[1..].iter().all(|s| s.inline_completion.is_none()));
         // The most visited origin wins.
@@ -775,22 +758,12 @@ mod tests {
         // A typed slash switches to whole URLs (Firefox), and a scheme alone completes nothing.
         assert_eq!(world.run("example.com/", &history, &[], &[])[0].inline_completion.as_deref(), Some("page"));
         assert_eq!(world.run("https://", &history, &[], &[])[0].inline_completion, None);
-    }
 
-    #[test]
-    fn suggest_inline_completes_full_url_when_typed_has_slash() {
-        let world = World::new();
+        // With a slash the completion is a whole URL, and a typed scheme stays part of the shown text.
         let history = [page("https://example.com/page", "", 3, 0, 0), page("https://example.com/path/deep", "", 1, 0, 0)];
-        let out = world.run("example.com/pa", &history, &[], &[]);
-        assert_eq!(out[0].inline_completion.as_deref(), Some("ge"));
-        // With the scheme typed, the scheme stays part of the shown text.
-        let out = world.run("https://example.com/pat", &history, &[], &[]);
-        assert_eq!(out[0].inline_completion.as_deref(), Some("h/deep"));
-    }
+        assert_eq!(world.run("example.com/pa", &history, &[], &[])[0].inline_completion.as_deref(), Some("ge"));
+        assert_eq!(world.run("https://example.com/pat", &history, &[], &[])[0].inline_completion.as_deref(), Some("h/deep"));
 
-    #[test]
-    fn suggest_inline_ignores_scheme_and_www() {
-        let world = World::new();
         let cases = [
             ("exa", "http://www.example.com/x", "mple.com/"),
             ("exa", "https://example.com/x", "mple.com/"),
@@ -803,32 +776,26 @@ mod tests {
             assert_eq!(out[0].inline_completion.as_deref(), Some(tail), "{typed} / {url}");
         }
         // Not a prefix of the host: no completion.
-        let out = world.run("ample", &[page("https://example.com/", "", 2, 0, 0)], &[], &[]);
-        assert_eq!(out[0].inline_completion, None);
-    }
+        assert_eq!(world.run("ample", &[page("https://example.com/", "", 2, 0, 0)], &[], &[])[0].inline_completion, None);
 
-    #[test]
-    fn suggest_no_inline_when_deleting() {
-        let world = World::new();
+        // A Backspace/Delete, a caret short of the end, a space anywhere, and a typed keyword each suppress it.
         let history = [page("https://example.com/page", "", 3, 0, 0)];
-        let out = world.run_with("exa", true, true, &history, &[], &[]);
-        assert_eq!(out[0].inline_completion, None);
+        assert_eq!(world.run_with("exa", true, true, &history, &[], &[])[0].inline_completion, None);
         assert_eq!(world.run_with("exa", true, false, &history, &[], &[])[0].inline_completion.as_deref(), Some("mple.com/"));
-    }
-
-    #[test]
-    fn suggest_no_inline_with_space_or_cursor_not_at_end() {
-        let world = World::new();
-        let history = [page("https://example.com/page", "", 3, 0, 0)];
         assert_eq!(world.run_with("exa", false, false, &history, &[], &[])[0].inline_completion, None);
         assert_eq!(world.run("exa ", &history, &[], &[])[0].inline_completion, None);
         assert_eq!(world.run("exa mple", &history, &[], &[])[0].inline_completion, None);
-    }
-    fn inline_origin_of(world: &World, typed: &str, history: &[HistoryEntry], bookmarks: &[BookmarkEntry]) -> Option<InlineOrigin> {
-        let cx = Context { default_engine: Some(&world.default_engine), keywords: &world.keywords, allow_single_label_hosts: false };
-        inline_origin(&RankInput { typed, cursor_at_end: true, deleting: false, now_us: NOW, history, bookmarks, remote: &[], cx: &cx })
+
+        // "w" is the Wikipedia keyword: history for an origin that starts with it does not take the text over.
+        let history = [page("https://wikipedia.org/", "", 9, 0, 0)];
+        assert_eq!(world.run("w", &history, &[], &[])[0].inline_completion, None);
+        // The keyword compares whole, case-folded: "wi" is not it.
+        assert_eq!(world.run("wi", &history, &[], &[])[0].inline_completion.as_deref(), Some("kipedia.org/"));
+        assert_eq!(world.run("W", &history, &[], &[])[0].inline_completion, None);
     }
 
+    /// The origin the completion opens, which is the stored one rather than the scheme the history happened to use, and
+    /// only for text with no `/` in it.
     #[test]
     fn inline_origin_names_the_most_visited_origin_over_the_scheme_the_history_has() {
         let world = World::new();
@@ -843,20 +810,11 @@ mod tests {
         // A bookmark counts, as it does for the tail.
         let marks = [bookmark("https://Docs.Rs/crate", "docs")];
         assert_eq!(inline_origin_of(&world, "d", &[], &marks).expect("docs.rs").url, "https://docs.rs/");
-        // No history, nothing to open; a typed slash is a URL completion, not an origin one.
+        // No history, nothing to open; a typed slash is a URL completion, not an origin one; a typed keyword is the
+        // person's, so no origin takes the text over.
         assert_eq!(inline_origin_of(&world, "w", &[], &[]), None);
         assert_eq!(inline_origin_of(&world, "wikipedia.org/", &history, &[]), None);
-    }
-
-    #[test]
-    fn suggest_no_inline_for_a_typed_keyword() {
-        let world = World::new();
-        // "w" is the Wikipedia keyword: history for an origin that starts with it does not take the text over.
-        let history = [page("https://wikipedia.org/", "", 9, 0, 0)];
-        assert_eq!(world.run("w", &history, &[], &[])[0].inline_completion, None);
-        assert_eq!(inline_origin_of(&world, "w", &history, &[]), None);
-        // The keyword compares whole, case-folded: "wi" is not it.
-        assert_eq!(world.run("wi", &history, &[], &[])[0].inline_completion.as_deref(), Some("kipedia.org/"));
-        assert_eq!(world.run("W", &history, &[], &[])[0].inline_completion, None);
+        let keyword = [page("https://wikipedia.org/", "", 9, 0, 0)];
+        assert_eq!(inline_origin_of(&world, "w", &keyword, &[]), None);
     }
 }

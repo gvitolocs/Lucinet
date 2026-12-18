@@ -28,9 +28,9 @@ const CONNECT_WAIT: Duration = Duration::from_secs(4);
 /// The gap between probes while a forward comes up.
 const POLL: Duration = Duration::from_millis(50);
 
-/// The machine `~/bin/lubmi-resi` lives on. Rotation is nezopt's business: it is the host that talks to
+/// The machine `~/bin/lubmi-resi` lives on. Rotation is the build host's business: it is the host that talks to
 /// the residential service, not this one.
-const ROTATE_HOST: &str = "nezopt";
+const ROTATE_HOST: &str = "the build host";
 
 /// How much of ssh's last complaint is kept for an error message, in characters: enough to name the
 /// reason, not enough for a banner to push the reason out of view.
@@ -174,7 +174,7 @@ impl LubmiTunnel {
 
     /// Bring the residential proxy up on `127.0.0.1:<local_port>` and say where it is.
     ///
-    /// 1. If the port already answers, the tunnel is not needed: `lubmi-resi up` on nezopt, a forward
+    /// 1. If the port already answers, the tunnel is not needed: `lubmi-resi up` on the build host, a forward
     ///    started before this window opened, or this same tunnel asked twice. It is adopted as
     ///    `Connected`, and no second `ssh` is started for a port that is already open.
     /// 2. Otherwise the routes are tried in order — the Lubmi box by its LAN address, then by its tailnet
@@ -237,7 +237,7 @@ impl LubmiTunnel {
     /// through whatever a menu said cannot reach the remote shell; the command itself is argv, so the local
     /// half never sees a shell either. The answer is `lubmi-resi`'s own stdout, trimmed.
     ///
-    /// Note this does not need a tunnel of its own: the rotation runs on nezopt, which is where the
+    /// Note this does not need a tunnel of its own: the rotation runs on the build host, which is where the
     /// residential service is whether or not `127.0.0.1:<local_port>` was opened by [`connect`](LubmiTunnel::connect).
     pub fn rotate_country(&self, country: Option<&str>) -> Result<String, String> {
         let args = ssh_args_rotate(country)?;

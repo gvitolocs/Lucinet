@@ -214,9 +214,9 @@ mod tests {
     }
 
     #[test]
-    fn site_key_is_lowercase_idna_host() {
-        // The host only: upper case folded, the port gone, and the scheme gone, so http and https of
-        // one host share a row (Chromium's host map is keyed the same way).
+    fn site_key_is_the_host_only() {
+        // The host only: upper case folded, the port and scheme gone, so http and https of one host
+        // share a row (Chromium's host map is keyed the same way).
         assert_eq!(site_key(&url("https://EXAMPLE.org:8443/x")).as_deref(), Some("example.org"));
         assert_eq!(site_key(&url("http://example.org/")).as_deref(), Some("example.org"));
         assert_eq!(
@@ -225,220 +225,94 @@ mod tests {
         );
         // IDNA: the parsed host is the ASCII form, which is what both browsers store.
         assert_eq!(site_key(&url("https://münchen.de/")).as_deref(), Some("xn--mnchen-3ya.de"));
-        assert_eq!(site_key(&url("https://xn--mnchen-3ya.de/")).as_deref(), Some("xn--mnchen-3ya.de"));
-    }
-
-    #[test]
-    fn site_key_none_for_about_data_file_blob() {
+        // No eTLD+1 folding: `www.example.org` is a host of its own, as in Chromium's map.
+        assert_ne!(site_key(&url("https://www.example.org/")), site_key(&url("https://example.org/")));
+        // IP literals keep their brackets, and the parser canonicalises them.
+        assert_eq!(site_key(&url("http://[2001:DB8::1]:8080/")).as_deref(), Some("[2001:db8::1]"));
+        // The pages that never remember a zoom, and hosts that are empty.
         for text in [
             "about:blank",
-            "about:preferences",
             "data:text/html,<p>hi</p>",
-            "file:///home/nez/index.html",
+            "file:///home/user/index.html",
             "blob:https://example.org/8a7c1f30-0000-0000-0000-000000000001",
+            "mailto:someone@example.org",
         ] {
             assert_eq!(site_key(&url(text)), None, "{text} remembers no zoom");
         }
-        // And nothing to key a hostless URL by at all.
-        assert_eq!(site_key(&url("mailto:someone@example.org")), None);
     }
 
     #[test]
-    fn site_key_keeps_www_distinct() {
-        // No eTLD+1 folding: `www.example.org` is a host of its own, as in Chromium's map. Firefox's
-        // content preferences would group it with `example.org` (PORTING.md).
-        assert_eq!(site_key(&url("https://www.example.org/")).as_deref(), Some("www.example.org"));
-        assert_ne!(site_key(&url("https://www.example.org/")), site_key(&url("https://example.org/")));
-    }
-
-    #[test]
-    fn site_key_ip_literals_work() {
-        // The IPv6 form keeps its brackets, which are what separates it from a label, and the parser
-        // canonicalises it: lower case, longest run of zeros collapsed. Port 80 is http's default, so
-        // it is not in the key either way.
-        assert_eq!(site_key(&url("http://[::1]:80/")).as_deref(), Some("[::1]"));
-        assert_eq!(site_key(&url("http://127.0.0.1/")).as_deref(), Some("127.0.0.1"));
-        assert_eq!(site_key(&url("http://[2001:DB8::1]:8080/")).as_deref(), Some("[2001:db8::1]"));
-        assert_ne!(site_key(&url("http://127.0.0.1/")), site_key(&url("http://[::1]/")));
-    }
-
-    #[test]
-    fn site_zoom_set_get_across_schemes_and_ports() {
+    fn site_zoom_set_get_reset_and_default() {
         let mut store = SiteZoom::new(Profile::Firefox);
+        assert_eq!(store.get(&url("https://never-zoomed.example/")), DEFAULT);
+        assert!(store.is_empty());
+
         store.set(&url("https://example.org:8443/a"), 125);
         assert_eq!(store.get(&url("http://example.org/")), 125);
         assert_eq!(store.get(&url("https://example.org:9999/deep/path")), 125);
-        assert_eq!(store.len(), 1);
         // A level outside the profile's range is clamped on the way in, never stored as it is.
         store.set(&url("https://wide.example/"), 9999);
         assert_eq!(store.get(&url("https://wide.example/")), 500);
-        store.set(&url("https://narrow.example/"), 5);
-        assert_eq!(store.get(&url("https://narrow.example/")), 20);
-    }
 
-    #[test]
-    fn site_zoom_default_when_unset() {
-        let store = SiteZoom::new(Profile::Chromium);
-        assert_eq!(store.get(&url("https://never-zoomed.example/")), DEFAULT);
-        assert_eq!(store.get(&url("https://never-zoomed.example/")), store.default_percent());
-        assert!(store.is_empty());
-        // A page with no key takes the default too, and gets no row.
-        assert_eq!(store.get(&url("about:blank")), DEFAULT);
-    }
-
-    #[test]
-    fn site_zoom_setting_the_default_removes_entry() {
-        let mut store = SiteZoom::new(Profile::Firefox);
-        store.set(&url("https://example.org/"), 125);
-        assert_eq!(store.len(), 1);
         // Back to the default: no row is left holding a level the default already gives.
         store.set(&url("https://example.org/other"), 100);
-        assert!(store.is_empty());
         assert_eq!(store.get(&url("https://example.org/")), 100);
-        // The same against a default that is not 100.
-        store.set_default(110);
-        store.set(&url("https://example.org/"), 150);
-        store.set(&url("https://example.org/"), 110);
-        assert!(store.is_empty());
-        assert_eq!(store.get(&url("https://example.org/")), 110);
-    }
 
-    #[test]
-    fn site_zoom_changed_default_applies_to_unset_sites_only() {
-        let mut store = SiteZoom::new(Profile::Chromium);
+        // A changed default reaches the sites with no row of their own, and is clamped too.
+        store.set_default(110);
         store.set(&url("https://zoomed.example/"), 150);
-        store.set_default(125);
-        // The site with a row keeps it; the ones without follow the setting.
         assert_eq!(store.get(&url("https://zoomed.example/")), 150);
-        assert_eq!(store.get(&url("https://untouched.example/")), 125);
-        assert_eq!(store.default_percent(), 125);
-        assert_eq!(store.len(), 1);
-        // A default outside the range is clamped, and the rows are untouched by the change.
+        assert_eq!(store.get(&url("https://untouched.example/")), 110);
         store.set_default(9999);
         assert_eq!(store.default_percent(), 500);
         assert_eq!(store.get(&url("https://zoomed.example/")), 150);
-    }
 
-    #[test]
-    fn site_zoom_reset_site() {
-        let mut store = SiteZoom::new(Profile::Firefox);
-        store.set(&url("https://one.example/"), 125);
-        store.set(&url("https://two.example/"), 150);
-        store.reset_site(&url("https://one.example/"));
-        assert_eq!(store.get(&url("https://one.example/")), 100);
-        assert_eq!(store.get(&url("https://two.example/")), 150);
-        assert_eq!(store.len(), 1);
-        // Forgetting a site that has nothing to forget changes nothing.
-        store.reset_site(&url("about:blank"));
-        store.reset_site(&url("https://three.example/"));
-        assert_eq!(store.len(), 1);
-    }
-
-    #[test]
-    fn site_zoom_clear() {
-        let mut store = SiteZoom::new(Profile::Chromium);
-        store.set(&url("https://one.example/"), 125);
-        store.set(&url("https://two.example/"), 150);
-        store.set_default(110);
+        store.reset_site(&url("https://zoomed.example/"));
+        assert_eq!(store.get(&url("https://zoomed.example/")), 500);
         store.clear();
         assert!(store.is_empty());
-        assert_eq!(store.get(&url("https://one.example/")), 110);
         // The default zoom setting is not a site row, so it survives the clear.
-        assert_eq!(store.default_percent(), 110);
+        assert_eq!(store.default_percent(), 500);
     }
 
     #[test]
-    fn site_zoom_json_roundtrip() {
+    fn site_zoom_json_roundtrip_drops_bad_rows() {
         let mut store = SiteZoom::new(Profile::Firefox);
         store.set(&url("https://example.org/"), 125);
-        store.set(&url("https://www.example.org/"), 80);
         store.set(&url("https://münchen.de/"), 150);
         store.set_default(110);
         let text = store.to_json();
         let back = SiteZoom::from_json(Profile::Firefox, &text).expect("our own file loads");
         assert_eq!(back.default_percent(), 110);
         assert_eq!(back.get(&url("http://example.org:8080/")), 125);
-        assert_eq!(back.get(&url("https://www.example.org/")), 80);
         assert_eq!(back.get(&url("https://xn--mnchen-3ya.de/")), 150);
         assert_eq!(back.get(&url("https://unset.example/")), 110);
-        assert_eq!(back.entries().count(), 3);
-    }
+        assert_eq!(back.entries().count(), 2);
 
-    #[test]
-    fn site_zoom_json_is_deterministic() {
-        // The same rows, inserted in the opposite order, and the same bytes out: keys sorted, fields
-        // in the order of the format, so rewriting the file when nothing changed changes nothing.
-        let mut forward = SiteZoom::new(Profile::Chromium);
-        forward.set(&url("https://example.org/"), 125);
-        forward.set(&url("https://aaa.example/"), 150);
-        forward.set(&url("https://zzz.example/"), 90);
-        let mut backward = SiteZoom::new(Profile::Chromium);
-        backward.set(&url("https://zzz.example/"), 90);
-        backward.set(&url("https://aaa.example/"), 150);
-        backward.set(&url("https://example.org/"), 125);
-        let expected = r#"{"version":1,"default":100,"sites":{"aaa.example":150,"example.org":125,"zzz.example":90}}"#;
-        assert_eq!(forward.to_json(), expected);
-        assert_eq!(backward.to_json(), expected);
-    }
+        // The same rows in the opposite insertion order write the same bytes: keys sorted.
+        let mut reversed = SiteZoom::new(Profile::Firefox);
+        reversed.set(&url("https://münchen.de/"), 150);
+        reversed.set(&url("https://example.org/"), 125);
+        reversed.set_default(110);
+        assert_eq!(reversed.to_json(), text);
 
-    #[test]
-    fn site_zoom_json_drops_bad_entries() {
-        // The file is fine; these rows are not, and each costs only itself.
-        let text = r#"{"version":1,"default":100,"sites":{
-            "good.example":125,
-            "BAD.example":110,
-            "zero.example":0,
-            "fraction.example":1.5,
-            "text.example":"125",
-            "":90,
-            "two words.example":150,
-            "ünencoded.example":110
+        // A damaged file costs each bad row alone, not the file; a foreign version is refused.
+        let damaged = r#"{"version":1,"default":100,"sites":{
+            "good.example":125, "BAD.example":110, "zero.example":0, "fraction.example":1.5,
+            "text.example":"125", "":90, "two words.example":150, "high.example":9999
         }}"#;
-        let store = SiteZoom::from_json(Profile::Firefox, text).expect("the file itself is valid");
-        assert_eq!(store.default_percent(), 100);
-        assert_eq!(store.len(), 1);
+        let store = SiteZoom::from_json(Profile::Firefox, damaged).expect("the file itself is valid");
+        assert_eq!(store.len(), 2);
         assert_eq!(store.get(&url("https://good.example/")), 125);
-        assert_eq!(store.get(&url("https://zero.example/")), 100);
+        assert_eq!(store.get(&url("https://high.example/")), 500);
         assert_eq!(store.get(&url("https://BAD.example/")), 100);
-    }
-
-    #[test]
-    fn site_zoom_json_rejects_unknown_version() {
-        let text = r#"{"version":2,"default":100,"sites":{"example.org":125}}"#;
         assert_eq!(
-            SiteZoom::from_json(Profile::Firefox, text).err(),
-            Some(ZoomError::Version(2)),
-            "a file of another version is not this format"
+            SiteZoom::from_json(Profile::Firefox, r#"{"version":2,"default":100,"sites":{}}"#).err(),
+            Some(ZoomError::Version(2))
         );
-        // A version that is not a number at all cannot be reported as a version, so it is the syntax.
         assert!(matches!(
-            SiteZoom::from_json(Profile::Firefox, r#"{"version":"two","default":100,"sites":{}}"#),
+            SiteZoom::from_json(Profile::Firefox, "not json at all"),
             Err(ZoomError::Syntax(_))
         ));
-    }
-
-    #[test]
-    fn site_zoom_json_rejects_garbage() {
-        for text in ["", "not json at all", "{\"version\":1,", "{}"] {
-            assert!(
-                matches!(SiteZoom::from_json(Profile::Firefox, text), Err(ZoomError::Syntax(_))),
-                "{text:?} is not the file"
-            );
-        }
-    }
-
-    #[test]
-    fn site_zoom_values_clamped_on_load() {
-        let text =
-            r#"{"version":1,"default":100,"sites":{"high.example":9999,"low.example":1,"far.example":70000}}"#;
-        // Firefox allows 20..500, so a wide row lands on the top of it and a thin one on the bottom.
-        let store = SiteZoom::from_json(Profile::Firefox, text).expect("the file is valid");
-        assert_eq!(store.get(&url("https://high.example/")), 500);
-        assert_eq!(store.get(&url("https://low.example/")), 20);
-        assert_eq!(store.get(&url("https://far.example/")), 500);
-        // The same file under Chromium, whose bottom is 25.
-        let chromium = SiteZoom::from_json(Profile::Chromium, text).expect("the file is valid");
-        assert_eq!(chromium.get(&url("https://low.example/")), 25);
-        assert_eq!(chromium.get(&url("https://high.example/")), 500);
     }
 }

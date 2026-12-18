@@ -22,4 +22,4 @@ TimeoutStartSec=90min
 # and its Xvfb socket; ProtectPtrace/PtraceAttach= would break "strace -f" on the engine child, which is
 # the observer; ProtectHome= would remove the cargo registry and scratch the build needs. Nothing here
 # needs network: run.sh allows loopback and AF_UNIX/AF_NETLINK, and the build runs offline in Docker.
-# No OnFailure= alert unit: a failed night already blocks release-check.sh, and the coordinator wires alerts.
+# No OnFailure= alert unit: a failed night already blocks release-check.sh, and the project lead wires alerts.

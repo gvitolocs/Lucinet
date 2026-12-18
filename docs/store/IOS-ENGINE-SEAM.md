@@ -1,4 +1,4 @@
-# The iPhone app's WebKit behind one seam, and a second (EU) app target (CO-R266, CO-C140)
+# The iPhone app's WebKit behind one seam, and a second (EU) app target
 
 Two iPhone apps from one code base, as the owner decided on 2026-12-05: the rest of the world on Apple's
 WebKit (App Review Guideline 2.5.6 leaves no choice there), and an EU-only app on LucinaEngine under Apple's
@@ -180,7 +180,7 @@ icon the grid and the bar show, the `barCollapsed`/`pageIsLight` answers, and th
 | StartPage.swift | 94 | 94 | 93 | 86 | 86 | 86 | comments only |
 | **total** | **1,896** | **2,170** | **1,893** | **1,589** | **1,764** | **1,637** | |
 
-Against the owner's rule, honestly:
+Against the project's rule, honestly:
 
 - **The total Swift is 1,893 lines, three under the merge base's 1,896** — the number the review asked for. The
   file the reviewer named, `BrowserTab.swift`, is 369 lines of which 31 are comments and 31 blank (round 1: 584
@@ -204,7 +204,7 @@ Against the owner's rule, honestly:
   lines are what it would have to allow. The Swift the EU target alone pays for (24 lines) is
   `#if LUCINA_ENGINE_EU`, so it never enters the shipping binary.
 
-Against the owner's rule, honestly:
+Against the project's rule, honestly:
 
 - **The rest-of-world build grows by 126 code lines** — the file goes from 246 code lines to 372 once the
   55 EU-only lines are excluded. 53 of those are the seam's declarations: two protocols, two enums,
@@ -427,7 +427,7 @@ lines **54 → 78**.
 **The check the brief named was refused here, verbatim:**
 
 ```
-$ ~/.local/bin/bq run --class long -- cargo test -p lucinanet-ios --offline
+$ ~/.local/bin/cargo test -p lucinanet-ios --offline
 lane shim: run qoder-20261205T143114-0903 is `--cost light`, mis-classed (it may read and edit, not build): resubmit with --cost build
 ```
 

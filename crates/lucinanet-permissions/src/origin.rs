@@ -47,27 +47,23 @@ mod tests {
         origin_of(&Url::parse(s).expect("test url"))
     }
 
+    /// The key an origin is stored under — `scheme://host[:port]`, default port left out, host lower-case IDNA, and
+    /// nothing at all for an origin that cannot hold a permission — and the secure-context test on that string.
     #[test]
-    fn origin_of_strips_default_port_lowercases_idna() {
+    fn origin_of_is_the_host_only_key_and_loopback_is_secure() {
         assert_eq!(o("https://EXAMPLE.org:443/x"), Some("https://example.org".into()));
         assert_eq!(o("http://example.org:80/"), Some("http://example.org".into()));
         assert_eq!(o("http://localhost:3000/"), Some("http://localhost:3000".into()));
         assert_eq!(o("https://example.org:8443/a?b#c"), Some("https://example.org:8443".into()));
         // "münchen" -> xn--mnchen-3ya (RFC 3492 / IDNA).
         assert_eq!(o("https://münchen.de"), Some("https://xn--mnchen-3ya.de".into()));
-    }
 
-    #[test]
-    fn origin_of_none_for_opaque_and_file() {
         assert_eq!(o("about:blank"), None);
         assert_eq!(o("data:text/plain,hi"), None);
         assert_eq!(o("blob:https://example.org/1234"), None);
         assert_eq!(o("file:///x"), None);
         assert_eq!(o("ftp://example.org/"), None);
-    }
 
-    #[test]
-    fn localhost_and_loopback_are_secure() {
         assert!(is_secure_origin("https://example.org"));
         assert!(is_secure_origin("http://localhost"));
         assert!(is_secure_origin("http://localhost:3000"));

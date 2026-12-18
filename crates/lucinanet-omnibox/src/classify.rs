@@ -376,93 +376,72 @@ mod tests {
         }
     }
 
+    /// Blank text does nothing, and [`to_url`] returns exactly the address Enter opens — never a search URL for blank
+    /// text, never anything for `about:blank`'s twin.
     #[test]
-    fn empty_and_blank_are_empty() {
+    fn blank_text_is_empty_and_to_url_gives_the_address_enter_opens() {
         for text in ["", "   ", "\t", "\n", " \r\n "] {
             assert_eq!(run(text), Action::Empty, "{text:?}");
         }
-    }
-
-    #[test]
-    fn bare_host_gets_https_and_untyped_scheme() {
-        navigates("example.com", "https://example.com/", false);
-        navigates("  Example.COM  ", "https://example.com/", false);
-        navigates("www.example.co.uk", "https://www.example.co.uk/", false);
-        navigates("//shorthand.example.com", "https://shorthand.example.com/", false);
-    }
-
-    #[test]
-    fn to_url_matches_todays_behaviour_host() {
         assert_eq!(url_of("example.com"), "https://example.com/");
-    }
-
-    #[test]
-    fn to_url_matches_todays_behaviour_scheme_url() {
         assert_eq!(url_of("https://example.com/a"), "https://example.com/a");
         assert_eq!(url_of("https://a.b/c"), "https://a.b/c");
-    }
-
-    #[test]
-    fn to_url_matches_todays_behaviour_about() {
         assert_eq!(url_of("about:blank"), "about:blank");
         navigates("about:blank", "about:blank", true);
-    }
-
-    #[test]
-    fn to_url_matches_todays_behaviour_search() {
-        assert_eq!(url_of("lucina os"), "https://duckduckgo.com/html/?q=lucina+os");
-        assert_eq!(url_of("foo bar"), "https://duckduckgo.com/html/?q=foo+bar");
+        assert_eq!(url_of("lucina os"), "https://duckduckgo.com/?q=lucina+os&kae=d");
+        assert_eq!(url_of("foo bar"), "https://duckduckgo.com/?q=foo+bar&kae=d");
         let (default_engine, keywords) = engines();
         let cx = Context { default_engine: Some(&default_engine), keywords: &keywords, allow_single_label_hosts: false };
         assert!(to_url("   ", &cx).is_none());
     }
 
+    /// A bare name gets `https://` and a scheme we added ourselves; `localhost` and its subdomains and every IP literal
+    /// get plain `http://`; a port keeps the name's own scheme; and a path, query or fragment is left where it was.
     #[test]
-    fn localhost_and_ports_use_http() {
+    fn bare_hosts_get_https_and_localhost_and_literals_get_http() {
+        navigates("example.com", "https://example.com/", false);
+        navigates("  Example.COM  ", "https://example.com/", false);
+        navigates("www.example.co.uk", "https://www.example.co.uk/", false);
+        navigates("//shorthand.example.com", "https://shorthand.example.com/", false);
+        navigates("example.com/a/b?x=1#frag", "https://example.com/a/b?x=1#frag", false);
+        navigates("example.com?q=1", "https://example.com/?q=1", false);
+        navigates("example.com#top", "https://example.com/#top", false);
+        // Non-ASCII letters are punycoded.
+        navigates("münchen.de", "https://xn--mnchen-3ya.de/", false);
+        navigates("münchen.de/straße", "https://xn--mnchen-3ya.de/stra%C3%9Fe", false);
+
         navigates("localhost", "http://localhost/", false);
         navigates("localhost:8080", "http://localhost:8080/", false);
         navigates("localhost:3000/app?x=1", "http://localhost:3000/app?x=1", false);
         navigates("app.localhost", "http://app.localhost/", false);
         navigates("example.com:8443", "https://example.com:8443/", false);
+        // A port that cannot be one makes the text a search.
         searches("example.com:99999", "example.com:99999");
         searches("example.com:", "example.com:");
-    }
 
-    #[test]
-    fn ipv4_and_ipv6_literals_navigate() {
         navigates("192.168.1.1", "http://192.168.1.1/", false);
         navigates("10.0.0.1:8080/x", "http://10.0.0.1:8080/x", false);
         navigates("[::1]", "http://[::1]/", false);
         navigates("[::1]:3000", "http://[::1]:3000/", false);
+        navigates("[2001:db8::1]", "http://[2001:db8::1]/", false);
         searches("999.1.1.1", "999.1.1.1");
         searches("[nonsense]", "[nonsense]");
     }
 
+    /// Text that is not an address: two or three dot-separated numbers, a label with a bad character or an empty one,
+    /// a space anywhere, and a single word — which is an address only with a port, a trailing slash, or the setting on.
     #[test]
-    fn host_with_path_query_fragment() {
-        navigates("example.com/a/b?x=1#frag", "https://example.com/a/b?x=1#frag", false);
-        navigates("example.com?q=1", "https://example.com/?q=1", false);
-        navigates("example.com#top", "https://example.com/#top", false);
-    }
-
-    #[test]
-    fn numbers_with_a_dot_are_searches() {
+    fn numbers_single_labels_and_spaces_are_searches_not_hosts() {
         searches("3.14", "3.14");
         searches("1.5", "1.5");
         searches("v1.2.3", "v1.2.3");
         // A trailing slash is an explicit "address" (Chromium Parse()).
         navigates("13.5/", "http://13.0.0.5/", false);
-    }
 
-    #[test]
-    fn trailing_dot_and_double_dot_are_not_hosts() {
         for text in ["example.com.", "a..b", ".com", "hello.", "a.-b.com", "a. b"] {
             assert!(matches!(run(text), Action::Search { .. }), "{text}");
         }
-    }
 
-    #[test]
-    fn single_label_is_search_unless_allowed() {
         searches("intranet", "intranet");
         match run_intranet("intranet") {
             Action::Navigate { url, typed_scheme } => {
@@ -474,17 +453,17 @@ mod tests {
         // Chromium Parse(): a trailing slash or a port forces the address reading.
         navigates("intranet/", "https://intranet/", false);
         navigates("intranet:8080", "https://intranet:8080/", false);
-    }
 
-    #[test]
-    fn spaces_make_a_search_even_with_a_dot() {
         searches("foo.com bar", "foo.com bar");
         searches("what is example.com", "what is example.com");
+        // Chromium Parse(): user@host without a scheme is an email, not an HTTP login.
         searches("user@example.com", "user@example.com");
     }
 
+    /// A navigable scheme opens as typed, and the scheme typos [`crate::fixup`] repairs still open; an absolute path
+    /// becomes a `file://` URL; an unparseable scheme URL and a doubled `view-source:` are searches.
     #[test]
-    fn scheme_urls_navigate_as_typed() {
+    fn scheme_urls_navigate_as_typed_typos_are_fixed_and_paths_become_files() {
         navigates("https://a.b/c", "https://a.b/c", true);
         navigates("HTTP://Example.com/Path", "http://example.com/Path", true);
         navigates("ftp://files.example.com/x", "ftp://files.example.com/x", true);
@@ -495,14 +474,16 @@ mod tests {
         searches("view-source:view-source:example.com", "view-source:view-source:example.com");
         // A scheme the bar does not know ("site:") is a search operator, not an address.
         searches("site:example.com rust", "site:example.com rust");
-    }
 
-    #[test]
-    fn scheme_typos_are_fixed() {
         navigates("http:/example.com", "http://example.com/", true);
         navigates("http:example.com", "http://example.com/", true);
         navigates("https//x.org", "https://x.org/", true);
         navigates("htps://x.org/a", "https://x.org/a", true);
+
+        navigates("/usr/share", "file:///usr/share", true);
+        navigates("/home/me/my docs/a#b.txt", "file:///home/me/my%20docs/a%23b.txt", true);
+        // No home directory is known here, so "~/x" is a search.
+        searches("~/x", "~/x");
     }
 
     fn refused(typed: &str) {
@@ -512,7 +493,11 @@ mod tests {
         assert_eq!(url_of(typed), "", "{typed:?}");
     }
 
-    /// LN-C119: `javascript:` is refused (it was a search before), never run and never sent to an engine.
+    fn run_without_engine(typed: &str) -> Action {
+        classify(typed, &Context { default_engine: None, keywords: &[], allow_single_label_hosts: false })
+    }
+
+    /// `javascript:` is refused (it was a search before), never run and never sent to an engine.
     #[test]
     fn javascript_is_refused_not_searched() {
         for typed in ["javascript:alert(1)", "JavaScript:void(0)", "JAVASCRIPT:alert(1)", "  javascript:alert(1)  ", "\tJAVASCRIPT:x", "view-source:javascript:alert(1)"] {
@@ -524,9 +509,10 @@ mod tests {
         searches("javascript tutorial", "javascript tutorial");
     }
 
-    /// LN-C119: the all-zeros "this host" literal never reaches a socket from the bar: it is loopback.
+    /// the all-zeros "this host" literal never reaches a socket from the bar: it is loopback. So is the IPv6
+    /// unspecified address. Every other numeric host is untouched.
     #[test]
-    fn zero_zero_zero_zero_is_localhost() {
+    fn the_all_zeros_host_is_loopback_and_nothing_else_is() {
         navigates("0.0.0.0", "http://localhost/", false);
         navigates("  0.0.0.0  ", "http://localhost/", false);
         navigates("0.0.0.0:8080", "http://localhost:8080/", false);
@@ -534,16 +520,12 @@ mod tests {
         navigates("0.0.0.0/a/b", "http://localhost/a/b", false);
         navigates("//0.0.0.0:3000/x", "http://localhost:3000/x", false);
         navigates("0.0.0.0:80", "http://localhost/", false);
-        // Every other numeric host is untouched.
         navigates("127.0.0.1", "http://127.0.0.1/", false);
         navigates("127.0.0.1:8080/x", "http://127.0.0.1:8080/x", false);
         navigates("10.0.0.0", "http://10.0.0.0/", false);
         navigates("0.0.0.1", "http://0.0.0.1/", false);
         navigates("255.255.255.255", "http://255.255.255.255/", false);
-    }
 
-    #[test]
-    fn double_colon_is_localhost() {
         navigates("::", "http://localhost/", false);
         navigates("[::]", "http://localhost/", false);
         navigates("[::]:80", "http://localhost/", false);
@@ -555,24 +537,15 @@ mod tests {
         navigates("[2001:db8::1]", "http://[2001:db8::1]/", false);
     }
 
+    /// A leading `?` forces a search of the rest and a lone `?` is nothing; a first word equal to an engine keyword runs
+    /// that engine, case-insensitively and only as a whole word, and a lone keyword is a plain search.
     #[test]
-    fn file_paths_become_file_urls() {
-        navigates("/usr/share", "file:///usr/share", true);
-        navigates("/home/me/my docs/a#b.txt", "file:///home/me/my%20docs/a%23b.txt", true);
-        // No home directory is known here, so "~/x" is a search.
-        searches("~/x", "~/x");
-    }
-
-    #[test]
-    fn question_mark_forces_search() {
+    fn a_question_mark_forces_a_search_and_a_typed_keyword_runs_its_engine() {
         searches("?example.com", "example.com");
         searches("? foo bar", "foo bar");
         searches("?localhost", "localhost");
         assert_eq!(run("?"), Action::Empty);
-    }
 
-    #[test]
-    fn keyword_runs_keyword_search() {
         match run("w rust lang") {
             Action::Keyword { engine, terms, url } => {
                 assert_eq!(engine.name, "Wikipedia");
@@ -583,16 +556,8 @@ mod tests {
         }
         // The keyword wins over the host rule for its rest.
         assert!(matches!(run("w example.com"), Action::Keyword { .. }));
-    }
-
-    #[test]
-    fn lone_keyword_is_plain_search() {
         searches("w", "w");
         searches("w   ", "w");
-    }
-
-    #[test]
-    fn keyword_is_case_insensitive() {
         match run("W Rust") {
             Action::Keyword { terms, .. } => assert_eq!(terms, "Rust"),
             other => panic!("{other:?}"),
@@ -601,26 +566,19 @@ mod tests {
         searches("wx rust", "wx rust");
     }
 
+    /// Terms are `application/x-www-form-urlencoded` (space as `+`, `&` as `%26`) and both placeholders are filled; a
+    /// `%s` inside the terms is encoded rather than taken for a placeholder; a template that will not parse is `None`.
     #[test]
-    fn unicode_host_is_idna_encoded() {
-        navigates("münchen.de", "https://xn--mnchen-3ya.de/", false);
-        navigates("münchen.de/straße", "https://xn--mnchen-3ya.de/stra%C3%9Fe", false);
-    }
-
-    #[test]
-    fn search_url_encodes_terms() {
+    fn search_terms_are_encoded_and_both_placeholders_are_filled() {
         match run("a&b c") {
             Action::Search { url, terms, .. } => {
                 assert_eq!(terms, "a&b c");
-                assert_eq!(url.as_str(), "https://duckduckgo.com/html/?q=a%26b+c");
+                assert_eq!(url.as_str(), "https://duckduckgo.com/?q=a%26b+c&kae=d");
             }
             other => panic!("{other:?}"),
         }
         searches("  padded  terms  ", "padded  terms");
-    }
 
-    #[test]
-    fn engine_template_supports_both_placeholders() {
         let chromium = SearchEngine { name: "c".into(), keyword: None, template: "https://s.example/?q={searchTerms}&x=1".into() };
         let firefox = SearchEngine { name: "f".into(), keyword: None, template: "https://s.example/?q=%s&x=1".into() };
         assert_eq!(chromium.url_for("x y").unwrap().as_str(), "https://s.example/?q=x+y&x=1");
@@ -632,32 +590,20 @@ mod tests {
         assert_eq!(broken.url_for("a b"), None);
     }
 
-    fn run_without_engine(typed: &str) -> Action {
-        classify(typed, &Context { default_engine: None, keywords: &[], allow_single_label_hosts: false })
-    }
-
-    /// With no engine configured a typed non-URL is refused, never sent anywhere.
+    /// With no engine configured a typed non-URL is refused, never sent anywhere; addresses and blank text do not need
+    /// an engine; and an engine whose template cannot be filled is no engine, for the default and for a keyword.
     #[test]
-    fn no_engine_refuses_a_search() {
+    fn with_no_engine_a_search_goes_nowhere_but_an_address_still_opens() {
         for text in ["rust lang", "?rust", "rust"] {
             assert!(matches!(run_without_engine(text), Action::NoEngine { .. }), "{text}");
         }
         assert_eq!(run_without_engine("some words"), Action::NoEngine { terms: "some words".to_owned(), reason: NoEngineReason::Missing });
         let cx = Context { default_engine: None, keywords: &[], allow_single_label_hosts: false };
         assert_eq!(to_url("some words", &cx), None);
-    }
-
-    /// Addresses and blank text do not need an engine.
-    #[test]
-    fn no_engine_still_opens_addresses() {
         assert!(matches!(run_without_engine("example.org/a"), Action::Navigate { .. }));
         assert!(matches!(run_without_engine("https://example.org/"), Action::Navigate { .. }));
         assert_eq!(run_without_engine("   "), Action::Empty);
-    }
 
-    /// An engine whose template cannot be filled is no engine, for the default and for a keyword.
-    #[test]
-    fn unusable_template_is_no_engine() {
         let broken = SearchEngine { name: "b".into(), keyword: Some("b".into()), template: "not a url {searchTerms}".into() };
         let keywords = [broken.clone()];
         let cx = Context { default_engine: Some(&broken), keywords: &keywords, allow_single_label_hosts: false };

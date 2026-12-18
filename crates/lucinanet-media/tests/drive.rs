@@ -10,7 +10,7 @@
 //! `ffmpeg -i <clip> -an -f framemd5 -pix_fmt yuv420p`): the decoders are exact, so the frames must be too, in display order, none
 //! missing and none repeated.
 //!
-//! Clips (`tests/media/`): synthetic, made on nezopt with FFmpeg's `testsrc2` and `sine` (no one's footage):
+//! Clips (`tests/media/`): synthetic, made on the build host with FFmpeg's `testsrc2` and `sine` (no one's footage):
 //!   h264-aac.mp4             640x360 24 fps 4 s, x264 high, AAC 48 kHz, moov first
 //!   h264-aac-moov-at-end.mp4 the same, moov last (the player must fetch the end first and come back)
 //!   vp9-vorbis.webm          640x360 24 fps 4 s, libvpx-vp9, Vorbis 44.1 kHz
@@ -324,27 +324,23 @@ fn plays_to_the_end_like_ffmpeg(name: &str, framemd5: &str) {
     let _ = std::fs::remove_file(dump.with_extension("pts"));
     assert_eq!(total, 96);
     assert_eq!(same, shown, "every picture shown equal to FFmpeg's at its time");
-    // Dropped only when the CPU fell behind: on nezopt that is none or a few, under load.
+    // Dropped only when the CPU fell behind: on the build host that is none or a few, under load.
     assert!(shown >= 88, "only {shown} of 96 shown");
 }
 
+/// Every clip, over the byte cache as a page drives it: the pictures come out exact against FFmpeg's, in display order,
+/// with the index at the end fetched first and come back to.
 #[test]
-fn h264_aac_mp4_plays_to_the_end_frame_exact() {
+fn every_clip_plays_to_the_end_frame_exact() {
     plays_to_the_end_like_ffmpeg("h264-aac.mp4", "h264-aac.framemd5");
-}
-
-#[test]
-fn an_mp4_with_its_index_at_the_end_fetches_it_and_comes_back() {
     plays_to_the_end_like_ffmpeg("h264-aac-moov-at-end.mp4", "h264-aac-moov-at-end.framemd5");
-}
-
-#[test]
-fn vp9_vorbis_webm_plays_to_the_end_frame_exact() {
     plays_to_the_end_like_ffmpeg("vp9-vorbis.webm", "vp9-vorbis.framemd5");
 }
 
+/// Sound alone: an MP3 plays by itself and takes its own length of time, and an Ogg - for which symphonia gives no length -
+/// gets one from its last page, which the element needs (WPT `audio_loop_seek_to_eos` seeks to `duration`).
 #[test]
-fn an_mp3_plays_by_itself() {
+fn sound_alone_plays_by_itself_and_an_ogg_gets_its_length() {
     let run = Run::new(&clip("tone.mp3"), true, None);
     let playing = run.wait_for(Duration::from_secs(10), |s| matches!(s, Seen::State(x) if x == "Playing")).expect("playing");
     let end = run.wait_for(Duration::from_secs(15), |s| matches!(s, Seen::End)).expect("EndOfStream");
@@ -354,11 +350,7 @@ fn an_mp3_plays_by_itself() {
     assert!(run.shown.0.lock().unwrap().is_empty());
     let Some(Seen::Metadata(md)) = run.seen().into_iter().find(|s| matches!(s, Seen::Metadata(_))) else { panic!() };
     assert!(md.video_tracks.is_empty() && md.audio_tracks.len() == 1, "{md:?}");
-}
 
-#[test]
-fn ogg_vorbis_gets_its_length_from_the_last_page() {
-    // symphonia gives no length for Ogg; the element needs one (WPT audio_loop_seek_to_eos seeks to `duration`).
     let run = Run::new(&clip("tone.ogg"), false, None);
     run.wait_for(Duration::from_secs(10), |s| matches!(s, Seen::Metadata(_))).expect("metadata");
     let Some(Seen::Metadata(md)) = run.seen().into_iter().find(|s| matches!(s, Seen::Metadata(_))) else { panic!() };
@@ -384,8 +376,10 @@ fn a_seek_lands_where_asked_and_plays_on() {
     assert_eq!(run.player.lock().unwrap().seek(60.0), Err(PlayerError::SeekOutOfRange));
 }
 
+/// Paused shows one picture and does not run, and runs once played; bytes that are not media at all are an error rather
+/// than a hang.
 #[test]
-fn paused_shows_the_first_picture_and_does_not_run() {
+fn paused_shows_one_picture_and_bytes_that_are_not_media_are_an_error() {
     let run = Run::new(&clip("h264-aac.mp4"), false, None);
     run.wait_for(Duration::from_secs(10), |s| matches!(s, Seen::State(x) if x == "Paused")).expect("paused");
     std::thread::sleep(Duration::from_millis(500));
@@ -398,10 +392,7 @@ fn paused_shows_the_first_picture_and_does_not_run() {
     let n = run.shown.0.lock().unwrap().len();
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(run.shown.0.lock().unwrap().len(), n, "no pictures while paused");
-}
 
-#[test]
-fn what_is_not_media_is_an_error() {
     let bogus = tmp("bogus.mp4");
     std::fs::write(&bogus, vec![0x42u8; 100_000]).unwrap();
     let run = Run::new(&bogus, true, None);

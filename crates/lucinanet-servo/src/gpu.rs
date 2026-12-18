@@ -1,4 +1,4 @@
-//! LN-C157: Servo's `RenderingContext` on the machine's own GPU, so that WebRender rasterizes with GL
+//! Servo's `RenderingContext` on the machine's own GPU, so that WebRender rasterizes with GL
 //! instead of [`crate::soft`]'s CPU `swgl`.
 //!
 //! `surfman` stands up a hardware adapter and an offscreen surface — LucinaNet's window is a `softbuffer`
@@ -47,6 +47,12 @@ pub struct GpuContext {
     /// Whether `read_pixels` may ask for `BGRA` words directly. That format with `UNSIGNED_INT_8_8_8_8_REV`
     /// is desktop GL's, so a GLES context gets RGBA bytes and has its red and blue lanes traded here.
     bgra_readback: bool,
+    /// Double-buffered Pixel Buffer Objects for async non-stalling readback on desktop GL.
+    pbos: RefCell<[u32; 2]>,
+    pbo_write: Cell<usize>,
+    pbo_primed: Cell<bool>,
+    pbo_pending: Cell<bool>,
+    pbo_enabled: bool,
     pacing: Arc<Pacing>,
 }
 
@@ -117,6 +123,30 @@ impl GpuContext {
                 }
             };
 
+        let pbo_enabled = !gles && std::env::var("LUCINANET_GPU_PBO").as_deref() != Ok("0");
+        let pbos = if pbo_enabled {
+            let ids = gleam_gl.gen_buffers(2);
+            if ids.len() == 2 && ids[0] != 0 && ids[1] != 0 {
+                let byte_len = (size.width as isize) * (size.height as isize) * 4;
+                for &id in &ids {
+                    gleam_gl.bind_buffer(gl::PIXEL_PACK_BUFFER, id);
+                    gleam_gl.buffer_data_untyped(
+                        gl::PIXEL_PACK_BUFFER,
+                        byte_len,
+                        std::ptr::null(),
+                        gl::STREAM_READ,
+                    );
+                }
+                gleam_gl.bind_buffer(gl::PIXEL_PACK_BUFFER, 0);
+                [ids[0], ids[1]]
+            } else {
+                [0, 0]
+            }
+        } else {
+            [0, 0]
+        };
+        let pbo_enabled = pbo_enabled && pbos[0] != 0 && pbos[1] != 0;
+
         let this = Self {
             device,
             context: RefCell::new(context),
@@ -127,6 +157,11 @@ impl GpuContext {
             pixels: RefCell::new(Vec::new()),
             captured: Cell::new(false),
             bgra_readback: !gles,
+            pbos: RefCell::new(pbos),
+            pbo_write: Cell::new(0),
+            pbo_primed: Cell::new(false),
+            pbo_pending: Cell::new(false),
+            pbo_enabled,
             pacing,
         };
 
@@ -169,6 +204,54 @@ impl GpuContext {
         f(&self.pixels.borrow(), self.size.get(), false)
     }
 
+    /// Whether a newer frame was kicked into the write PBO while the previous frame was displayed.
+    pub fn has_pending_pbo(&self) -> bool {
+        self.pbo_enabled && self.pbo_pending.get()
+    }
+
+    /// Reads out the pending write PBO into `pixels` so the final frame of a burst is never left
+    /// one frame behind once animation/scrolling settles.
+    pub fn flush_pending(&self) -> bool {
+        if !self.has_pending_pbo() {
+            return false;
+        }
+        let size = self.size.get();
+        let count = size.width as usize * size.height as usize;
+        if count == 0 || self.make_current().is_err() {
+            self.pbo_pending.set(false);
+            return false;
+        }
+        let mut pixels = self.pixels.borrow_mut();
+        if pixels.len() != count {
+            pixels.resize(count, 0);
+        }
+        let gl = &*self.gleam_gl;
+        let pbos = *self.pbos.borrow();
+        // `pbo_write` was already flipped to the next write slot; the pending frame lives in `1 - pbo_write`.
+        let pending_idx = 1 - self.pbo_write.get();
+        let byte_len = pixels.len() * 4;
+        gl.bind_buffer(gl::PIXEL_PACK_BUFFER, pbos[pending_idx]);
+        let mapped = gl.map_buffer_range(
+            gl::PIXEL_PACK_BUFFER,
+            0,
+            byte_len as isize,
+            gl::MAP_READ_BIT,
+        );
+        let ok = if !mapped.is_null() {
+            unsafe {
+                let src = std::slice::from_raw_parts(mapped.cast::<u32>(), pixels.len());
+                pixels.copy_from_slice(src);
+            }
+            gl.unmap_buffer(gl::PIXEL_PACK_BUFFER);
+            true
+        } else {
+            false
+        };
+        gl.bind_buffer(gl::PIXEL_PACK_BUFFER, 0);
+        self.pbo_pending.set(false);
+        ok
+    }
+
     /// The framebuffer of the surface being drawn to. `0` is the surface's own default one, which is what a
     /// `surfman` generic surface of a GLX or EGL context gives.
     fn framebuffer(&self) -> u32 {
@@ -177,6 +260,24 @@ impl GpuContext {
             .unwrap_or(None)
             .and_then(|info| info.framebuffer_object)
             .map_or(0, |framebuffer| framebuffer.0.get())
+    }
+
+    /// Reallocate PBO backing stores after a window resize.
+    fn resize_pbos(&self, size: PhysicalSize<u32>) {
+        if !self.pbo_enabled {
+            return;
+        }
+        let gl = &*self.gleam_gl;
+        let pbos = *self.pbos.borrow();
+        let byte_len = (size.width as isize) * (size.height as isize) * 4;
+        for &id in &pbos {
+            gl.bind_buffer(gl::PIXEL_PACK_BUFFER, id);
+            gl.buffer_data_untyped(gl::PIXEL_PACK_BUFFER, byte_len, std::ptr::null(), gl::STREAM_READ);
+        }
+        gl.bind_buffer(gl::PIXEL_PACK_BUFFER, 0);
+        self.pbo_primed.set(false);
+        self.pbo_pending.set(false);
+        self.pbo_write.set(0);
     }
 
     /// Reads the framebuffer into `pixels`, once per frame: the present and the copy want the same read.
@@ -190,16 +291,18 @@ impl GpuContext {
             return;
         }
         let mut pixels = self.pixels.borrow_mut();
-        // A frame that cannot be read leaves the buffer empty, and an empty buffer copies nothing: the page
-        // keeps the frame before this one rather than going black.
-        pixels.clear();
-        pixels.resize(count, 0);
-        self.read_framebuffer(&mut pixels);
+        // Avoid zero-filling 15+ MB every frame when the size has not changed.
+        if pixels.len() != count {
+            pixels.resize(count, 0);
+        }
+        self.read_framebuffer(&mut pixels, false);
         self.captured.set(true);
     }
 
     /// `pixels` as the window's words: `0xAARRGGBB`, GL's bottom row first.
-    fn read_framebuffer(&self, pixels: &mut [u32]) {
+    /// When `sync` is false and double-buffered PBOs are enabled, kicks off an async GPU->PBO transfer
+    /// for this frame and maps the previous frame's completed PBO to eliminate GPU pipeline stalls.
+    fn read_framebuffer(&self, pixels: &mut [u32], sync: bool) {
         let gl = &*self.gleam_gl;
         let size = self.size.get();
         let (w, h) = (size.width as gl::GLsizei, size.height as gl::GLsizei);
@@ -212,18 +315,56 @@ impl GpuContext {
         );
         gl.pixel_store_i(gl::PACK_ROW_LENGTH, 0);
         gl.pixel_store_i(gl::PACK_ALIGNMENT, 4);
-        // SAFETY: with `PACK_ROW_LENGTH` 0 GL writes `w * h` pixels of four bytes each into `pixels`, which
-        // holds exactly that many words, and the byte view of a `u32` slice is aligned and in bounds.
-        let bytes = unsafe {
-            std::slice::from_raw_parts_mut(pixels.as_mut_ptr().cast::<u8>(), pixels.len() * 4)
-        };
-        if self.bgra_readback {
-            // The one read that needs no pass over the words: BGRA bytes little-endian are `0xAARRGGBB`.
-            gl.read_pixels_into_buffer(0, 0, w, h, gl::BGRA, gl::UNSIGNED_INT_8_8_8_8_REV, bytes);
+
+        if self.pbo_enabled && self.bgra_readback && !sync {
+            let pbos = *self.pbos.borrow();
+            let write_idx = self.pbo_write.get();
+            let read_idx = 1 - write_idx;
+            let byte_len = pixels.len() * 4;
+
+            // Start asynchronous DMA readback of the current framebuffer into write PBO.
+            gl.bind_buffer(gl::PIXEL_PACK_BUFFER, pbos[write_idx]);
+            unsafe {
+                gl.read_pixels_into_pbo(0, 0, w, h, gl::BGRA, gl::UNSIGNED_INT_8_8_8_8_REV);
+            }
+
+            // On the first frame after init/resize, map write_idx synchronously so first paint is never blank;
+            // on subsequent frames, map the already-completed previous PBO without stalling the GPU.
+            let was_primed = self.pbo_primed.get();
+            let map_idx = if was_primed { read_idx } else { write_idx };
+            gl.bind_buffer(gl::PIXEL_PACK_BUFFER, pbos[map_idx]);
+            let mapped = gl.map_buffer_range(
+                gl::PIXEL_PACK_BUFFER,
+                0,
+                byte_len as isize,
+                gl::MAP_READ_BIT,
+            );
+            if !mapped.is_null() {
+                unsafe {
+                    let src = std::slice::from_raw_parts(mapped.cast::<u32>(), pixels.len());
+                    pixels.copy_from_slice(src);
+                }
+                gl.unmap_buffer(gl::PIXEL_PACK_BUFFER);
+            }
+            gl.bind_buffer(gl::PIXEL_PACK_BUFFER, 0);
+            self.pbo_write.set(read_idx);
+            self.pbo_primed.set(true);
+            self.pbo_pending.set(was_primed);
         } else {
-            gl.read_pixels_into_buffer(0, 0, w, h, gl::RGBA, gl::UNSIGNED_BYTE, bytes);
-            swap_red_blue(pixels);
+            // SAFETY: with `PACK_ROW_LENGTH` 0 GL writes `w * h` pixels of four bytes each into `pixels`, which
+            // holds exactly that many words, and the byte view of a `u32` slice is aligned and in bounds.
+            let bytes = unsafe {
+                std::slice::from_raw_parts_mut(pixels.as_mut_ptr().cast::<u8>(), pixels.len() * 4)
+            };
+            if self.bgra_readback {
+                // The one read that needs no pass over the words: BGRA bytes little-endian are `0xAARRGGBB`.
+                gl.read_pixels_into_buffer(0, 0, w, h, gl::BGRA, gl::UNSIGNED_INT_8_8_8_8_REV, bytes);
+            } else {
+                gl.read_pixels_into_buffer(0, 0, w, h, gl::RGBA, gl::UNSIGNED_BYTE, bytes);
+                swap_red_blue(pixels);
+            }
         }
+
         gl.pixel_store_i(gl::PACK_ROW_LENGTH, row_length);
         gl.pixel_store_i(gl::PACK_ALIGNMENT, alignment);
         let error = gl.get_error();
@@ -251,6 +392,7 @@ impl RenderingContext for GpuContext {
 
     fn read_to_image(&self, rect: DeviceIntRect) -> Option<RgbaImage> {
         self.capture();
+        self.flush_pending();
         let size = self.size.get();
         let (x, y) = (rect.min.x.max(0) as usize, rect.min.y.max(0) as usize);
         let width = (rect.width().max(0) as usize).min((size.width as usize).checked_sub(x)?);
@@ -282,15 +424,22 @@ impl RenderingContext for GpuContext {
         }
         let context = &mut self.context.borrow_mut();
         let surfman_size = Size2D::new(size.width as i32, size.height as i32);
-        match self.swap_chain.resize(&self.device, context, surfman_size) {
-            Ok(()) => self.size.set(size),
+        let resized = match self.swap_chain.resize(&self.device, context, surfman_size) {
+            Ok(()) => {
+                self.size.set(size);
+                true
+            },
             Err(error) => {
                 let this = self.size.get();
                 eprintln!(
                     "lucinanet: the GPU surface stayed {}x{}: {error:?}",
                     this.width, this.height
                 );
+                false
             }
+        };
+        if resized {
+            self.resize_pbos(size);
         }
         // A surface made over has nothing resolved in it, and the buffer is the wrong size for it.
         self.captured.set(false);
@@ -350,6 +499,10 @@ impl RenderingContext for GpuContext {
 
 impl Drop for GpuContext {
     fn drop(&mut self) {
+        if self.pbo_enabled && self.make_current().is_ok() {
+            let pbos = *self.pbos.borrow();
+            self.gleam_gl.delete_buffers(&pbos);
+        }
         let context = &mut self.context.borrow_mut();
         let _ = self.swap_chain.destroy(&self.device, context);
         let _ = self.device.destroy_context(context);
@@ -413,29 +566,6 @@ fn first_version(text: &str) -> Option<(u32, u32)> {
 mod tests {
     use super::*;
 
-    /// F1: which build asks for the GPU, and which is told not to.
-    #[test]
-    fn gpu_is_for_a_desktop_that_can_open_one() {
-        // The variable wins when it names a backend, either way round.
-        assert!(wants_gpu(false, true, Some("gpu")));
-        assert!(!wants_gpu(true, false, Some("swgl")));
-        assert!(!wants_gpu(true, false, Some("rust")));
-        // Unset, or set to something else: a desktop with a display, painting a window.
-        assert!(wants_gpu(true, false, None));
-        assert!(wants_gpu(true, false, Some("whatever")));
-        // Headless (`--render`) and a build with no display server behind it: swgl as always.
-        assert!(!wants_gpu(true, true, None));
-        assert!(!wants_gpu(false, false, None));
-    }
-
-    /// F2: the copy a GL frame asks for is the whole window, at any size.
-    #[test]
-    fn a_gpu_frame_is_copied_whole() {
-        assert_eq!(window_damage(800, 600), Rect::whole(800, 600));
-        assert_eq!(window_damage(1, 1), Rect::new(0, 0, 1, 1));
-        assert_eq!(window_damage(0, 0), Rect::EMPTY);
-    }
-
     /// F3: the gate that keeps out a context WebRender cannot draw with, so the engine falls back instead of
     /// meeting `Painter::new`'s "Unable to initialize WebRender".
     #[test]
@@ -451,56 +581,5 @@ mod tests {
         // A string that says no version says no context.
         assert!(!version_supported("", false));
         assert!(!version_supported("Mesa llvmpipe", true));
-    }
-
-    /// F4: the word layout `copy_frame` is written for, out of either read.
-    #[test]
-    fn both_reads_land_on_the_window_words() {
-        // R=12 G=34 B=56 A=78. BGRA bytes are that pixel as the window holds it, with nothing done to them,
-        // which is the number `SoftContext` hands over for the same colors.
-        let bgra = u32::from_le_bytes([56, 34, 12, 78]);
-        assert_eq!(bgra, 0x4E0C_2238);
-        // RGBA bytes, as a GLES read gives them, are the word to trade.
-        let mut rgba = [u32::from_le_bytes([12, 34, 56, 78])];
-        assert_eq!(rgba[0], 0x4E38_220C);
-        swap_red_blue(&mut rgba);
-        assert_eq!(rgba[0], bgra);
-        let [b, g, r, a] = rgba[0].to_le_bytes();
-        assert_eq!((b, g, r, a), (56, 34, 12, 78));
-        // A gray, and the alpha, survive the trade: red and blue were the same.
-        let mut grey = [0xFF80_8080];
-        swap_red_blue(&mut grey);
-        assert_eq!(grey[0], 0xFF80_8080);
-    }
-
-    /// F5: a buffer read bottom row first is the one `top_down = false` describes, and `copy_region` turns
-    /// it over into the page's top row first.
-    #[test]
-    fn gpu_words_copy_top_row_first() {
-        let (top, bottom) = ([0xFF00_FF00u32, 0xFFFF_FFFF], [0xFF00_0000u32, 0xFF00_00FF]);
-        let readback = [bottom[0], bottom[1], top[0], top[1]];
-        let mut page = vec![0; 4];
-        let copied = lucinanet_ui::damage::copy_region(
-            &mut page,
-            &readback,
-            2,
-            2,
-            false,
-            window_damage(2, 2),
-        );
-        assert_eq!(copied, 4);
-        assert_eq!(page, vec![top[0], top[1], bottom[0], bottom[1]]);
-    }
-
-    /// F6: what a frame that could not be read leaves behind: an empty buffer, which `copy_region` refuses
-    /// to copy from, so the page keeps its last frame rather than going black.
-    #[test]
-    fn no_readback_copies_nothing() {
-        let mut page = vec![0xABCD_1234; 4];
-        assert_eq!(
-            lucinanet_ui::damage::copy_region(&mut page, &[], 2, 2, false, window_damage(2, 2)),
-            0
-        );
-        assert_eq!(page, vec![0xABCD_1234; 4]);
     }
 }

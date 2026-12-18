@@ -1,5 +1,5 @@
 // tests/name/fixtures/visible-string.rs — every line here MUST be reported.
-// CO-C125: these are the shapes a person can actually read. A fixture the checker
+// these are the shapes a person can actually read. A fixture the checker
 // walks past is a hole in the checker, so tests/name/test-check-visible-names.sh
 // counts the hits, not just the exit code.
 

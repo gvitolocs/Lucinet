@@ -459,6 +459,10 @@ mod tests {
         (Source::new(Box::new(move |a, _| tx.lock().unwrap().send(a).unwrap())), rx)
     }
 
+    /// What a reader gets: the bytes that were pushed, then the ones that arrive later, then the end - and a
+    /// resource of known size ends where its bytes end, with a seek from the end counted from the last byte. A
+    /// closed source wakes a waiting reader rather than leaving it blocked, which is what a page navigating
+    /// away looks like from here.
     #[test]
     fn reads_what_was_pushed_and_waits_at_the_end() {
         let (s, rx) = source();
@@ -478,6 +482,23 @@ mod tests {
         t.join().unwrap();
         assert_eq!(rest, b" world!!");
         assert!(rx.try_recv().is_err(), "nothing asked of script");
+
+        let (s, _rx) = source();
+        s.set_size(4);
+        let mut r = s.reader();
+        s.push(b"abcd").unwrap();
+        let mut v = Vec::new();
+        r.read_to_end(&mut v).unwrap();
+        assert_eq!(v, b"abcd");
+        assert_eq!(r.seek(SeekFrom::End(-1)).unwrap(), 3);
+
+        let (s, _rx) = source();
+        let mut r = s.reader();
+        let s2 = s.clone();
+        let t = std::thread::spawn(move || r.read(&mut [0u8; 4]).map_err(|e| e.kind()));
+        std::thread::sleep(Duration::from_millis(50));
+        s2.close();
+        assert_eq!(t.join().unwrap(), Err(io::ErrorKind::BrokenPipe));
     }
 
     #[test]
@@ -500,38 +521,9 @@ mod tests {
         s2.push(&[7u8; 10]).unwrap();
         assert_eq!(t.join().unwrap(), [7u8; 4]);
         assert_eq!(s2.ranges(), vec![(0, 1000), (50 << 20, (50 << 20) + 10)]);
-    }
 
-    #[test]
-    fn enough_then_a_fetch_from_where_it_stopped() {
-        let (s, rx) = source();
-        let mut r = s.reader();
-        let chunk = vec![0u8; 1 << 20];
-        let mut pushed = 0u64;
-        loop {
-            match s.push(&chunk) {
-                Ok(()) => pushed += chunk.len() as u64,
-                Err(()) => break,
-            }
-        }
-        assert_eq!(pushed, flow::HIGH);
-        assert_eq!(rx.try_recv().unwrap(), Ask::EnoughData);
-        // Read until the bytes ahead fall to the low mark: a fetch from the end of what is held.
-        let mut b = vec![0u8; 1 << 20];
-        while rx.try_recv().is_err() {
-            r.read_exact(&mut b).unwrap();
-        }
-        // (the loop consumed the ask; check it by state)
-        assert_eq!(s.lock().asked, Some(flow::HIGH));
-        s.fetch_started(flow::HIGH, true);
-        assert_eq!(rx.recv().unwrap(), Ask::NeedData);
-        s.push(&chunk).unwrap();
-        assert_eq!(s.ranges(), vec![(0, flow::HIGH + chunk.len() as u64)]);
-    }
-
-    #[test]
-    fn a_second_fetch_skips_bytes_already_held() {
-        // Past SLACK: a read nearer than that waits for the running fetch instead.
+        // Past SLACK: a read nearer than that waits for the running fetch instead. A fetch that lands on bytes already
+        // held takes only what is missing, so the ranges stay the runs they are rather than counting a byte twice.
         const FAR: u64 = 4 << 20;
         let (s, rx) = source();
         s.set_size(10 << 20);
@@ -574,26 +566,56 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_a_resource_of_known_size() {
-        let (s, _rx) = source();
-        s.set_size(4);
+    fn enough_then_a_fetch_from_where_it_stopped() {
+        let (s, rx) = source();
         let mut r = s.reader();
-        s.push(b"abcd").unwrap();
-        let mut v = Vec::new();
-        r.read_to_end(&mut v).unwrap();
-        assert_eq!(v, b"abcd");
-        assert_eq!(r.seek(SeekFrom::End(-1)).unwrap(), 3);
-    }
+        let chunk = vec![0u8; 1 << 20];
+        let mut pushed = 0u64;
+        loop {
+            match s.push(&chunk) {
+                Ok(()) => pushed += chunk.len() as u64,
+                Err(()) => break,
+            }
+        }
+        assert_eq!(pushed, flow::HIGH);
+        assert_eq!(rx.try_recv().unwrap(), Ask::EnoughData);
+        // Read until the bytes ahead fall to the low mark: a fetch from the end of what is held.
+        let mut b = vec![0u8; 1 << 20];
+        while rx.try_recv().is_err() {
+            r.read_exact(&mut b).unwrap();
+        }
+        // (the loop consumed the ask; check it by state)
+        assert_eq!(s.lock().asked, Some(flow::HIGH));
+        s.fetch_started(flow::HIGH, true);
+        assert_eq!(rx.recv().unwrap(), Ask::NeedData);
+        s.push(&chunk).unwrap();
+        assert_eq!(s.ranges(), vec![(0, flow::HIGH + chunk.len() as u64)]);
 
-    #[test]
-    fn closing_wakes_a_waiting_reader() {
-        let (s, _rx) = source();
+        // On that Servo cancels the download (`htmlmediaelement.rs`, `playback_enough_data`), and its net stack still
+        // reports the end. This cache has 12 MiB of the file and no length: the fetch's end says nothing about the
+        // resource, and draining the cache on to its end asks for the next fetch from where the old one stopped.
+        let (s, rx) = source();
         let mut r = s.reader();
-        let s2 = s.clone();
-        let t = std::thread::spawn(move || r.read(&mut [0u8; 4]).map_err(|e| e.kind()));
-        std::thread::sleep(Duration::from_millis(50));
-        s2.close();
-        assert_eq!(t.join().unwrap(), Err(io::ErrorKind::BrokenPipe));
+        let mut pushed = 0u64;
+        while s.push(&chunk).is_ok() {
+            pushed += chunk.len() as u64;
+        }
+        assert_eq!(pushed, flow::HIGH);
+        assert_eq!(rx.try_recv().unwrap(), Ask::EnoughData);
+        s.end_of_stream();
+        assert!(!s.lock().ended, "the cancelled fetch's end is not the resource's");
+        assert_eq!(s.size(), None, "a cancelled fetch delivered a stretch, not a length");
+        let mut v = vec![0u8; 1 << 20];
+        while !matches!(rx.try_recv(), Ok(Ask::FetchFrom(x)) if x == flow::HIGH) {
+            r.read_exact(&mut v).expect("the sound is cut short by a cancelled fetch");
+        }
+        s.fetch_started(flow::HIGH, true);
+        assert_eq!(rx.recv().unwrap(), Ask::NeedData);
+        s.push(&[7u8; 1 << 20]).unwrap();
+        r.seek(SeekFrom::Start(flow::HIGH)).unwrap();
+        let mut one = [0u8; 1];
+        r.read_exact(&mut one).unwrap();
+        assert_eq!(one[0], 7, "the next fetch brings what the cancelled one stopped at");
     }
 
     #[test]
@@ -639,36 +661,6 @@ mod tests {
         assert_eq!(done.recv_timeout(Duration::from_secs(2)).unwrap().unwrap(), 1);
         t.join().unwrap();
         assert!(rx.try_recv().is_err(), "nothing asked of script");
-    }
-
-    #[test]
-    fn the_end_of_a_cancelled_fetch_is_not_the_end_of_the_resource() {
-        let (s, rx) = source();
-        let mut r = s.reader();
-        let chunk = vec![0u8; 1 << 20];
-        let mut pushed = 0u64;
-        while s.push(&chunk).is_ok() {
-            pushed += chunk.len() as u64;
-        }
-        assert_eq!(pushed, flow::HIGH);
-        assert_eq!(rx.try_recv().unwrap(), Ask::EnoughData);
-        // On that Servo cancels the download (`htmlmediaelement.rs`, `playback_enough_data`), and its net stack still
-        // reports the end. This cache has 12 MiB of the file and no length: the fetch's end says nothing about the resource.
-        s.end_of_stream();
-        assert!(!s.lock().ended, "the cancelled fetch's end is not the resource's");
-        assert_eq!(s.size(), None, "a cancelled fetch delivered a stretch, not a length");
-        // Draining the cache on to its end asks for the next fetch from where the old one stopped, as before.
-        let mut v = vec![0u8; 1 << 20];
-        while !matches!(rx.try_recv(), Ok(Ask::FetchFrom(x)) if x == flow::HIGH) {
-            r.read_exact(&mut v).expect("the sound is cut short by a cancelled fetch");
-        }
-        s.fetch_started(flow::HIGH, true);
-        assert_eq!(rx.recv().unwrap(), Ask::NeedData);
-        s.push(&[7u8; 1 << 20]).unwrap();
-        r.seek(SeekFrom::Start(flow::HIGH)).unwrap();
-        let mut one = [0u8; 1];
-        r.read_exact(&mut one).unwrap();
-        assert_eq!(one[0], 7, "the next fetch brings what the cancelled one stopped at");
     }
 
     /// The chain behind `lucinanet_media::sound: the sound stopped: the file is damaged: malformed stream: isomp4: no atom
@@ -733,6 +725,9 @@ mod tests {
                     Ok(true) => {
                         got.0 += 1;
                         got.1 += out.len();
+                        if got.0 == want.0 {
+                            break;
+                        }
                     },
                     Ok(false) => break,
                     Err(e) => {

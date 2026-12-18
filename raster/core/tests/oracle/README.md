@@ -77,7 +77,7 @@ saturate like Rust's `as`. The approximations use the intrinsic glsl.h calls on 
 ## AArch64
 
 The oracle test builds for `aarch64-unknown-linux-musl`, with the shim cross-compiled by clang
-(`--target=aarch64-alpine-linux-musl`) against the Alpine sysroot in `/home/nez/scratch/lucinanet/sysroot`, linked
+(`--target=aarch64-alpine-linux-musl`) against the Alpine sysroot in `/home/user/scratch/lucinanet/sysroot`, linked
 statically with lld as `scripts/build-juno.sh` does:
 
 ```
@@ -85,7 +85,7 @@ W=<dir with cc/cxx wrappers: clang(++) --target=aarch64-alpine-linux-musl --sysr
 export CC_aarch64_unknown_linux_musl=$W/cc CXX_aarch64_unknown_linux_musl=$W/cxx AR_aarch64_unknown_linux_musl=<rust llvm-ar>
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=$W/cxx
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=no \
-  -C link-arg=-static -C link-arg=-lstdc++ -L /home/nez/scratch/lucinanet/wrap/lib"
+  -C link-arg=-static -C link-arg=-lstdc++ -L /home/user/scratch/lucinanet/wrap/lib"
 cargo test --release --no-run --target aarch64-unknown-linux-musl
 ```
 

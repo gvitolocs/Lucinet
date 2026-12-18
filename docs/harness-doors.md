@@ -1,4 +1,4 @@
-# Harness doors (LN-C116)
+# Harness doors
 
 A few ways to start a request or run script from outside the browser exist only for tests and measurements: the environment
 names a user script or a start script, or the command line asks for an unattended page load. They are the **doors**. A door a
@@ -29,8 +29,8 @@ environment-chosen path went.
 * The variables are not read; `script_door`, `extra_prefs`, `user_files` and `ax_socket_override` are constant `None`/empty.
 * `--render` and every other `--option` except `--desktop`, `--incognito`, `--import-passwords` and `--version` is
   refused: `lucinanet: unknown option --render`, exit status 2, nothing started. (Before, such an argument was taken
-  for an address and became a search request.) `--incognito` is a start flag and not a door (LN-C014): it opens nothing
-  from outside, it only says that what this session does is not kept. `--import-passwords <csv>` is one too (LN-C018):
+  for an address and became a search request.) `--incognito` is a start flag and not a door: it opens nothing
+  from outside, it only says that what this session does is not kept. `--import-passwords <csv>` is one too:
   it names a file of the person's own logins for this session's vault to read, which is a feature and not a test door,
   so it is in every build and the gate has nothing to say about it.
 * `lucinanet --version` prints `lucinanet <version>`.
@@ -43,7 +43,7 @@ environment-chosen path went.
 that has it and a cargo feature list that names `harness`; the packager says so differently when the destination is an installed
 app path. A measurement build is never installed over the owner's app.
 
-## What a harness build starts, and where it keeps a profile (LN-C142)
+## What a harness build starts, and where it keeps a profile
 
 `lucinanet --help` (or `-h`) in a harness build prints the usage and exits 0 before a window, an engine or a profile is
 touched: it lists the options, the doors and the probes this binary really has, and says it is a measurement build. Any

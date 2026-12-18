@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C115: install (or remove) the LucinaNet nightly zero-network timer for the current user.
+# install (or remove) the LucinaNet nightly zero-network timer for the current user.
 #
 #   tools/nightly/install.sh                 copy the two units into ~/.config/systemd/user, daemon-reload,
 #                                            enable --now lucinanet-zero-network.timer, print the next run
@@ -10,7 +10,7 @@
 # Idempotent: a unit already byte-identical is not re-copied, an enabled timer is not re-enabled, and
 # daemon-reload only runs when something actually changed. Safe to re-run after every merge.
 # The nightly itself is tools/nightly/run-zero-network-nightly.sh; the record it writes is what
-# tests/zero-network/release-check.sh reads (docs/release-checklist.md step 2). Only the coordinator
+# tests/zero-network/release-check.sh reads (docs/release-checklist.md step 2). Only the project lead
 # installs; a lane runs this with --dry-run at most.
 set -u
 

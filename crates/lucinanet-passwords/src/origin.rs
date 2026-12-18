@@ -217,16 +217,16 @@ pub fn credential_matches(saved_url: &str, page_url: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// A bare host from an export reads as https, and only http and https are logins at all: `about:`, `data:`,
+    /// `ftp:`, `android:` and `mailto:` are not somewhere a password could be offered. The origin drops the
+    /// default port of its scheme and keeps a real one, and punycode arrives as punycode.
     #[test]
-    fn a_bare_host_from_an_export_reads_as_https() {
+    fn a_bare_host_reads_as_https_and_only_http_and_https_are_logins() {
         assert_eq!(host_of("example.com"), Some("example.com".into()));
         assert_eq!(host_of("WWW.Example.COM/login"), Some("www.example.com".into()));
         assert_eq!(host_of("  example.org:8443  "), Some("example.org".into()));
         assert_eq!(normalized_url("google.com"), Some("https://google.com/".into()));
-    }
 
-    #[test]
-    fn only_http_and_https_are_logins() {
         assert_eq!(host_of("about:blank"), None);
         assert_eq!(host_of("data:text/html,x"), None);
         assert_eq!(host_of("ftp://example.com"), None);
@@ -234,10 +234,7 @@ mod tests {
         assert_eq!(host_of(""), None);
         assert_eq!(host_of("not a host at all"), None);
         assert_eq!(host_of("mailto:someone@example.com"), None);
-    }
 
-    #[test]
-    fn origin_drops_the_default_port_and_keeps_the_real_one() {
         assert_eq!(origin_of("https://EXAMPLE.org:443/x"), Some("https://example.org".into()));
         assert_eq!(origin_of("http://example.org:80"), Some("http://example.org".into()));
         assert_eq!(origin_of("https://example.org:8443"), Some("https://example.org:8443".into()));
@@ -245,23 +242,20 @@ mod tests {
         assert_eq!(origin_of("https://münchen.de"), Some("https://xn--mnchen-3ya.de".into()));
     }
 
+    /// One site is a registrable domain and the subdomains under it, in either direction. A host that merely
+    /// *contains* another name is not that name — the substring bug these answers exist to prevent — and two
+    /// storage accounts on one provider, two development apps on one machine name, are not one tenant.
     #[test]
-    fn the_same_host_matches_itself() {
+    fn one_site_is_a_registrable_domain_and_the_subdomains_under_it() {
         assert!(credential_matches("https://example.com/login", "https://example.com/account"));
         assert!(credential_matches("example.com", "https://www.example.com/"));
         assert!(credential_matches("https://WWW.example.com.", "https://example.com"));
-    }
 
-    #[test]
-    fn a_subdomain_and_its_apex_are_one_site() {
         assert!(credential_matches("https://accounts.google.com", "https://calendar.google.com"));
         assert!(credential_matches("https://github.com", "https://gist.github.com"));
         // The other direction too: a login saved on a subdomain is offered on the apex.
         assert!(credential_matches("https://login.example.org", "https://example.org"));
-    }
 
-    #[test]
-    fn a_host_containing_another_name_is_not_that_name() {
         // The substring bug: these are the requests a careless matcher answers "yes" to.
         assert!(!credential_matches("https://example.com", "https://darkexample.com/"));
         assert!(!credential_matches("https://example.com", "https://example.com.evil.net/"));
@@ -270,10 +264,7 @@ mod tests {
         assert!(!credential_matches("https://foo.co.uk", "https://bar.co.uk/"));
         assert!(!credential_matches("https://alice.github.io", "https://bob.github.io/"));
         assert!(!credential_matches("https://a.onrender.com", "https://b.onrender.com/"));
-    }
 
-    #[test]
-    fn storage_accounts_on_one_provider_are_not_one_site() {
         assert!(!credential_matches(
             "https://alpha.blob.core.windows.net/c",
             "https://beta.blob.core.windows.net/c"
@@ -282,10 +273,7 @@ mod tests {
             "https://alpha.blob.core.windows.net/c",
             "https://alpha.blob.core.windows.net/other"
         ));
-    }
 
-    #[test]
-    fn localhost_is_matched_by_name_and_its_port() {
         assert!(credential_matches("http://localhost:3000", "http://localhost:3000/login"));
         assert!(credential_matches("http://localhost", "http://localhost"));
         assert!(!credential_matches("http://localhost:3000", "http://localhost:3001"));
@@ -294,49 +282,42 @@ mod tests {
         assert!(credential_matches("http://app.localhost", "http://app.localhost"));
     }
 
+    /// An address is matched exactly, a written port has to agree but an absent one does not matter, and plain
+    /// http is only fillable on loopback — so a saved https login is never offered on http, and `127.example.com`
+    /// is somebody's website rather than this machine. Garbage never matches.
     #[test]
-    fn an_address_is_matched_exactly() {
+    fn an_address_a_port_and_a_scheme_all_have_to_agree() {
         assert!(credential_matches("http://127.0.0.1:8080", "http://127.0.0.1:8080/x"));
         assert!(!credential_matches("http://127.0.0.1:8080", "http://127.0.0.1:8081/x"));
         assert!(!credential_matches("http://10.0.0.5", "http://10.0.0.6"));
         assert!(!credential_matches("https://[::1]", "https://localhost"));
-    }
 
-    #[test]
-    fn a_written_port_has_to_agree_but_an_absent_one_does_not_matter() {
         assert!(credential_matches("https://example.com", "https://example.com:443"));
         assert!(credential_matches("http://example.com", "https://example.com"));
         assert!(!credential_matches("https://example.com:8443", "https://example.com"));
         assert!(!credential_matches("https://example.com", "https://example.com:8443"));
-    }
 
-    #[test]
-    fn a_plain_http_page_far_from_here_gets_nothing() {
         // Saved over https, offered on http: the scheme is not the problem, the network is.
         assert!(!credential_matches("https://example.com", "http://example.com"));
         assert!(!credential_matches("http://example.com", "http://example.com"));
         assert!(credential_matches("http://example.com", "https://example.com"));
-    }
 
-    #[test]
-    fn a_name_that_begins_like_an_address_is_not_this_machine() {
         // Plain http is only fillable on loopback, and `127.example.com` is somebody's website.
         assert!(!credential_matches("http://127.example.com", "http://127.example.com/"));
         assert!(!credential_matches("http://notlocalhost", "http://notlocalhost/"));
         assert!(credential_matches("http://127.0.0.53", "http://127.0.0.53/x"));
         assert!(credential_matches("http://dev.localhost", "http://dev.localhost/x"));
-    }
 
-    #[test]
-    fn garbage_never_matches() {
         assert!(!credential_matches("", "https://example.com"));
         assert!(!credential_matches("https://example.com", ""));
         assert!(!credential_matches("not a url", "not a url"));
         assert!(!credential_matches("https://example.com", "javascript:alert(1)"));
     }
 
+    /// The suffixes this crate carries are known, and a name it cannot own — a single label, an address, a bare
+    /// public suffix — comes back as nothing rather than as a guess.
     #[test]
-    fn registrable_domain_knows_the_suffixes_it_carries() {
+    fn registrable_domain_knows_the_suffixes_it_carries_and_refuses_what_it_cannot_own() {
         assert_eq!(registrable_domain("example.com"), Some("example.com".into()));
         assert_eq!(registrable_domain("a.b.example.com"), Some("example.com".into()));
         assert_eq!(registrable_domain("a.co.uk"), Some("a.co.uk".into()));
@@ -346,10 +327,7 @@ mod tests {
             registrable_domain("alpha.blob.core.windows.net"),
             Some("alpha.blob.core.windows.net".into())
         );
-    }
 
-    #[test]
-    fn registrable_domain_refuses_what_it_cannot_own() {
         assert_eq!(registrable_domain("localhost"), None);
         assert_eq!(registrable_domain("127.0.0.1"), None);
         assert_eq!(registrable_domain("[::1]"), None);

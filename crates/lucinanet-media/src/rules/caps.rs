@@ -5,7 +5,7 @@
 // Juno's video caps as pure decisions over integers: the highest codec level per video codec, the largest picture,
 // the smoothest frame rate. `crates/lucinanet-media/src/mime.rs` keeps the MIME and `codecs=` string parsing and calls
 // these (its `Caps` is this `Limits`). Verus checks this very file (scripts/verify-shipped.sh), proofs in `//@` lines
-// (D-011).
+//.
 //
 // Proved: AV1 is refused under the defaults for every level and for no level; with the Venus video block H.264 is
 // accepted exactly up to level 41 and VP9 exactly up to 40, without it both exactly up to 31; a lower level is
@@ -273,8 +273,10 @@ pub fn two_decimal_digits(a: u8, b: u8) -> Option<u8> //@ret
 mod tests { //@omit
     use super::*; //@omit
 
+    /// What the caps let through, and where the edge is: the level a codec string names, the frame rate and the picture //@omit
+    /// size against the ceiling, and the hex that is not a level at all. //@omit
     #[test] //@omit
-    fn youtube_levels() { //@omit
+    fn what_the_caps_let_through_and_where_the_edge_is() { //@omit
         // itag 299, 1080p60: level 42, above the Venus cap of 41. //@omit
         assert_eq!(avc_level_from_hex(*b"64002a"), Some(42)); //@omit
         assert!(!level_within(VideoCodec::Avc, Some(42), &defaults(true))); //@omit
@@ -290,10 +292,11 @@ mod tests { //@omit
         assert_eq!(two_decimal_digits(b'0', b'8'), Some(8)); //@omit
         assert!(!level_within(VideoCodec::Av1, Some(8), &defaults(true))); //@omit
         assert!(!level_within(VideoCodec::Av1, None, &defaults(false))); //@omit
-    } //@omit
 
-    #[test] //@omit
-    fn boundaries() { //@omit
+        // Uppercase hex, as in `avc1.42E01E`; the level is the last two digits. //@omit
+        assert_eq!(avc_level_from_hex(*b"42E01E"), Some(30)); //@omit
+        assert_eq!(avc_level_from_hex(*b"42E01g"), None); //@omit
+
         let v = defaults(true); //@omit
         assert!(level_within(VideoCodec::Avc, Some(41), &v)); //@omit
         assert!(!level_within(VideoCodec::Avc, Some(42), &v)); //@omit
@@ -310,8 +313,5 @@ mod tests { //@omit
         assert!(!size_within(Some(3840), Some(2160), &v)); //@omit
         assert!(!size_within(Some(2000), Some(60), &v)); //@omit
         assert!(size_within(None, None, &v)); //@omit
-        // Uppercase hex, as in `avc1.42E01E`; the level is the last two digits. //@omit
-        assert_eq!(avc_level_from_hex(*b"42E01E"), Some(30)); //@omit
-        assert_eq!(avc_level_from_hex(*b"42E01g"), None); //@omit
     } //@omit
 } //@omit

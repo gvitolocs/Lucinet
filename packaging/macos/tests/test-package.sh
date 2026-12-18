@@ -130,7 +130,7 @@ for v in LUCINANET_FRAME_LOG LUCINANET_RENDER_STATS LUCINANET_WR_PHASES LUCINANE
          LUCINANET_RENDERING_REASON LUCINANET_JS_GC_LOG LUCINANET_CHROME_LOG LUCINANET_JS_MISSING_LOG; do
   ncheck "launcher exports no $v"          grep -E "^[[:space:]]*export $v=" "$L"
 done
-# LN-C116: the launcher scrubs the caller's LUCINA* / LUCINANET_* before it sets its own, so the engine sees only
+# the launcher scrubs the caller's LUCINA* / LUCINANET_* before it sets its own, so the engine sees only
 # LUCINANET_CONSOLE. The planted variables are the doors of docs/harness-doors.md (and one that was never one).
 check "launcher scrubs LUCINA* variables"  grep -qF "unset" "$L"
 cp "$L" "$T/launch/lucinanet"
@@ -223,7 +223,7 @@ if [ "$CONC_RC" -ne 0 ]; then ok "a concurrently created output is refused"; els
 ncheck "no bundle was written over the concurrent dir" test -e "$T/stage/concurrent.app/Contents"
 rmdir "$T/stage/concurrent.app" 2>/dev/null
 
-# ---------------------------------------------------------------- a harness build is never packaged (LN-C116)
+# ---------------------------------------------------------------- a harness build is never packaged
 # A stub that is a valid arm64 Mach-O in every other way but carries the marker the harness version line carries
 # (crates/lucinanet-ui/src/lib.rs VERSION_LINE): without the marker it would package, with it nothing may be written.
 cp "$T/lucinanet-servo-arm64" "$T/harness-arm64"

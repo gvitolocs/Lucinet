@@ -1,7 +1,7 @@
 # Spec: the connector — connections, names, TLS sessions, preconnect (Servo fork `components/net`)
 
 Servo fork branch `connector-storm` (patches 0058-0060 in `patches/servo`). Pure rules: `components/net_policy` in the fork
-(crate `lucinanet-net-policy`, Verus-checked, `verify.sh`, `mutants.sh`). Measured against: Lucinet navigation timing,
+(crate `lucinanet-net-policy`, Verus-checked, `verify.sh`, `mutants.sh`). Measured against: LucinaNet navigation timing,
 2026-11-11 (vertical-integration plan, lever C).
 
 ## Why
@@ -22,7 +22,7 @@ no DNS cache, no per-origin connect single-flight, no preconnect or dns-prefetch
 
 ## Constants, read from the originals (not memory)
 
-Files fetched raw on 2026-11-11 into nezopt `~/scratch/lucinanet/connector/upstream/`.
+Files fetched raw on 2026-11-11 into the build host `~/scratch/lucinanet/connector/upstream/`.
 Chromium revision `c75b41dc339e027c017f7f2944817f58520015ea` (chromium/chromium main, 2026-11-11T13:49Z).
 Firefox revision `5836a062726f715fda621338a17b51aff30d0a8c` (mozilla/gecko-dev master, 2025-07-08: the mirror is months behind
 mozilla-central, so re-read searchfox before relying on a number that matters). Pins: `docs/upstreams.toml`.
@@ -74,7 +74,7 @@ Chromium keeps no failed lookups.
 
 ## Proof units
 
-| Unit | What | Command (nezopt, from the Servo checkout `/home/nez/Projects/.worktrees/LucinaNet-servo/connector-storm`) |
+| Unit | What | Command (the build host, from the Servo checkout `/home/user/Projects/.worktrees/LucinaNet-servo/connector-storm`) |
 | --- | --- | --- |
 | Verus: name cache rules | `net_policy/src/dns.rs`: lifetimes, `is_fresh`, single-flight `decide`, `evict_count` | `verify-gate -- components/net_policy/verify.sh` |
 | Verus: slots and queue | `net_policy/src/slots.rs`: limit, front-of-queue, release never below 0, order kept on leave | same script |
@@ -91,7 +91,7 @@ for the system path and why the cache here invents a lifetime.
   the system's search domains, no new dependencies. Costs: one `unsafe` block, fixed lifetimes. On Juno the C library is not
   available (Eyra, `LUCINA_LIBC=eyra`): whatever `getaddrinfo` there is must exist or this path fails; today `AI_ADDRCONFIG`
   and the musl 2.5 s retry quirk are already special cases in the doc comment.
-- **(b) A Rust resolver that reads real TTLs: `hickory-resolver` 0.25.2** (crate source on nezopt: 0.5 MB, plus
+- **(b) A Rust resolver that reads real TTLs: `hickory-resolver` 0.25.2** (crate source on the build host: 0.5 MB, plus
   `hickory-proto` 2.5 MB / about 22k lines; licence MIT OR Apache-2.0; needs tokio, `moka`, `rand` 0.9, `resolv-conf`,
   optional rustls/quinn for DoT/DoH/DoQ; it parses `/etc/resolv.conf`, has its own cache that honours TTL and negative
   caching from SOA, and answers `lookup_ip`). Pure Rust, no `unsafe` in our tree, real TTLs. Costs: dependencies and build
@@ -109,7 +109,7 @@ Asterinas network stack run `hickory-resolver` (a small test binary), and that t
 
 `components/net/Cargo.toml` uses `rustls-graviola`; `aws-lc-sys` and `ring` appear in the Servo checkout's `Cargo.lock`.
 `cargo tree --offline -i <crate> -p lucinanet-servo --features desktop,media -e normal,build` (and `--workspace -e all
---target all`), run on nezopt 2026-11-11 in the LucinaNet workspace: **`aws-lc-sys`, `aws-lc-rs` and `ring` are not in the
+--target all`), run on the build host 2026-11-11 in the LucinaNet workspace: **`aws-lc-sys`, `aws-lc-rs` and `ring` are not in the
 browser's dependency graph**; `rustls-graviola 0.4.0` is, pulled in by `lucinanet-servo` and `servo-net`. The aws-lc entries in
 the Servo lock come from `servo-net`'s dev-dependency (`rustls` with `aws-lc-rs`, used only by the net crate's tests) and
 other Servo ports.
@@ -117,8 +117,8 @@ other Servo ports.
 ## Which layer should own each piece in the end (vertical integration, lever C)
 
 `docs/design/juno-vertical-integration.md` (LucinaOS, `15ba51fac`) gives lever C: one OS-wide HTTP, DNS and TLS service
-(resolver cache, connection single-flight, TLS resumption, persistent HTTP cache) used by Lucinet and every app; target:
-a warm second page load within 1.2x of Firefox, Wikipedia on Juno at most 1.5x nezopt. Each piece sits behind a trait or a
+(resolver cache, connection single-flight, TLS resumption, persistent HTTP cache) used by LucinaNet and every app; target:
+a warm second page load within 1.2x of Firefox, Wikipedia on Juno at most 1.5x the build host. Each piece sits behind a trait or a
 plain `serde` key now, with the in-process implementation as the default.
 
 | Piece | Interface now | Owner at the end | Why |

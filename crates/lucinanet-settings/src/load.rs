@@ -436,18 +436,17 @@ mod tests {
 
     /// `{}` writes no `version`, so it is version 0 and the chain has one step to report. Nothing is said about
     /// values — there are none — and what comes out is the shipped defaults.
+    ///
+    /// A file that names one setting is a person who changed one setting; the rest are defaults, said nowhere, and
+    /// an explicit `true` for a switch whose default is `false` is honoured as well.
     #[test]
-    fn empty_object_gives_defaults_without_warnings() {
+    fn an_empty_or_partial_file_gives_defaults_and_says_nothing() {
         let (settings, warnings) = Settings::from_json("{}").expect("an empty object reads");
         assert_eq!(settings, Settings::default());
         assert_eq!(warnings, vec![Warning::Migrated { from: 0, to: 1 }]);
-    }
 
-    /// A file that names one setting is a person who changed one setting; the rest are defaults, said nowhere.
-    #[test]
-    fn missing_keys_use_defaults() {
-        let text = r#"{"version":1,"general":{"startup":"blank"}}"#;
-        let (settings, warnings) = Settings::from_json(text).expect("a partial file reads");
+        let (settings, warnings) =
+            Settings::from_json(r#"{"version":1,"general":{"startup":"blank"}}"#).expect("a partial file reads");
         assert_eq!(warnings, Vec::new());
         assert_eq!(settings.general.startup, Startup::Blank);
         assert_eq!(settings.general.home_page, "about:blank");
@@ -461,21 +460,65 @@ mod tests {
         assert_eq!(settings.downloads, Downloads::default());
         assert_eq!(settings.appearance, Appearance::default());
         assert_eq!(settings.tabs, Tabs::default());
+
+        // Remote suggestions are off by default (no request the person did not cause), and a file that turns them on
+        // is honoured.
+        let (off, _) = Settings::from_json(r#"{"version":1}"#).expect("an empty file reads");
+        assert!(!off.search.suggest_remote);
+        let (on, warnings) = Settings::from_json(r#"{"version":1,"search":{"suggest_remote":true}}"#).expect("reads");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(on.search.suggest_remote);
     }
 
-    /// The error log is the one setting whose default is on with no Firefox behind it, and the one the
-    /// about:errors page points a person at: a file that says `false` must reach them as `false`.
+    /// A value of the wrong shape costs its own key, a whole section of the wrong shape costs that section, and
+    /// nothing beside it moves. The error log is the one setting whose default is on with no Firefox behind it, and
+    /// the one the about:errors page points a person at, so a bad value never silences it on its own.
     #[test]
-    fn the_error_log_switch_is_on_by_default_and_off_when_the_file_says_so() {
-        assert!(Privacy::default().error_log, "a browser that keeps no record cannot be told about it");
+    fn a_value_of_the_wrong_shape_costs_its_own_key_or_section() {
+        let text = r#"{"version":1,"general":{"startup":3,"home_page":"https://ln.example/"}}"#;
+        let (settings, warnings) = Settings::from_json(text).expect("a mistyped file reads");
+        assert_eq!(
+            warnings,
+            vec![Warning::Dropped {
+                path: "general.startup".to_string(),
+                reason: "expected a string, found a number".to_string()
+            }]
+        );
+        assert_eq!(settings.general.startup, Startup::HomePage);
+        assert_eq!(settings.general.home_page, "https://ln.example/");
 
+        let text = r#"{"version":1,"search":"duckduckgo","tabs":{"new_tab_page":"home_page"}}"#;
+        let (settings, warnings) = Settings::from_json(text).expect("a mistyped section reads");
+        assert_eq!(
+            warnings,
+            vec![Warning::Dropped {
+                path: "search".to_string(),
+                reason: "expected an object, found a string".to_string()
+            }]
+        );
+        assert_eq!(settings.search, Search::default());
+        assert_eq!(settings.tabs.new_tab_page, NewTabPage::HomePage);
+
+        // An enum name the file does not know costs that field alone.
+        let text = r#"{"version":1,"privacy":{"cookies":"block_everything","do_not_track":true}}"#;
+        let (settings, warnings) = Settings::from_json(text).expect("an unknown enum name reads");
+        assert_eq!(
+            warnings,
+            vec![Warning::Dropped {
+                path: "privacy.cookies".to_string(),
+                reason: "block_everything is none of allow_all, block_third_party_trackers, block_third_party, block_all".to_string()
+            }]
+        );
+        assert_eq!(settings.privacy.cookies, CookiePolicy::BlockThirdPartyTrackers);
+        // The other value in the same section survived.
+        assert!(settings.privacy.do_not_track);
+
+        assert!(Privacy::default().error_log, "a browser that keeps no record cannot be told about it");
         let (settings, warnings) = Settings::from_json(r#"{"version":1,"privacy":{"error_log":false}}"#)
             .expect("a file that turns the log off reads");
         assert_eq!(warnings, Vec::new());
         assert!(!settings.privacy.error_log);
         assert!(settings.privacy.do_not_track == Privacy::default().do_not_track, "the rest of the section held");
-
-        // A value of the wrong shape costs the key, and the default — on — comes back with the warning.
         let (settings, warnings) =
             Settings::from_json(r#"{"version":1,"privacy":{"error_log":"nope"}}"#).expect("a mistyped file reads");
         assert_eq!(
@@ -488,38 +531,11 @@ mod tests {
         assert!(settings.privacy.error_log, "a bad value never silences the log on its own");
     }
 
-    /// A value of the wrong shape costs its own key, and nothing else in the section beside it.
+    /// CO-C074 (`LOG-ISSUES.md` #43), the zoom ends of both browsers' menus and the font ceiling: a value outside
+    /// the range lands on an end, and the person is told which one they passed. The home page is the same rule in
+    /// the other direction — whitespace only is no page, and a pasted document is not one either.
     #[test]
-    fn wrong_type_drops_only_that_key() {
-        let text = r#"{"version":1,"general":{"startup":3,"home_page":"https://ln.example/"}}"#;
-        let (settings, warnings) = Settings::from_json(text).expect("a mistyped file reads");
-        assert_eq!(
-            warnings,
-            vec![Warning::Dropped {
-                path: "general.startup".to_string(),
-                reason: "expected a string, found a number".to_string()
-            }]
-        );
-        assert_eq!(settings.general.startup, Startup::HomePage);
-        assert_eq!(settings.general.home_page, "https://ln.example/");
-    }
-
-    /// Remote suggestions are off by default (no request the person did not cause), and a file that turns them on
-    /// is honoured.
-    #[test]
-    fn explicit_true_suggest_remote_still_loads() {
-        let (off, _) = Settings::from_json(r#"{"version":1}"#).expect("an empty file reads");
-        assert!(!off.search.suggest_remote);
-        let (on, warnings) = Settings::from_json(r#"{"version":1,"search":{"suggest_remote":true}}"#).expect("reads");
-        assert!(warnings.is_empty(), "{warnings:?}");
-        assert!(on.search.suggest_remote);
-    }
-
-    /// CO-C074 (`LOG-ISSUES.md` #43): how much of the log folder the next start keeps is a setting like the
-    /// others. Absent it is what a fresh install ships, inside the bounds it is honoured, and outside them it
-    /// is clamped with the person told which one they passed.
-    #[test]
-    fn the_log_retention_is_defaulted_read_and_clamped() {
+    fn values_outside_their_range_are_clamped_or_dropped() {
         let (absent, warnings) = Settings::from_json(r#"{"version":1}"#).expect("an empty file reads");
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(absent.general, General::default(), "a file that says nothing keeps what a new install keeps");
@@ -549,101 +565,36 @@ mod tests {
                 }
             ]
         );
-    }
 
-    /// A whole section of the wrong shape costs that section; the sections around it are read as usual.
-    #[test]
-    fn wrong_type_section_drops_only_that_section() {
-        let text = r#"{"version":1,"search":"duckduckgo","tabs":{"new_tab_page":"home_page"}}"#;
-        let (settings, warnings) = Settings::from_json(text).expect("a mistyped section reads");
-        assert_eq!(
-            warnings,
-            vec![Warning::Dropped {
-                path: "search".to_string(),
-                reason: "expected an object, found a string".to_string()
-            }]
-        );
-        assert_eq!(settings.search, Search::default());
-        assert_eq!(settings.tabs.new_tab_page, NewTabPage::HomePage);
-    }
+        // The zoom: both ends, and the ends themselves say nothing.
+        for (given, held) in [("5000", "500"), ("5", "20"), ("20", "20")] {
+            let text = format!(r#"{{"version":1,"appearance":{{"default_zoom_percent":{given}}}}}"#);
+            let (settings, warnings) = Settings::from_json(&text).expect("reads");
+            assert_eq!(settings.appearance.default_zoom_percent, held.parse::<u16>().expect("a percent"));
+            if given == "20" {
+                assert_eq!(warnings, Vec::new());
+            } else {
+                assert_eq!(
+                    warnings,
+                    vec![Warning::Clamped {
+                        path: "appearance.default_zoom_percent".to_string(),
+                        from: given.to_string(),
+                        to: held.to_string()
+                    }]
+                );
+            }
+        }
 
-    /// An enum name the file does not know costs that field alone.
-    #[test]
-    fn bad_enum_value_defaults_with_warning() {
-        let text = r#"{"version":1,"privacy":{"cookies":"block_everything","do_not_track":true}}"#;
-        let (settings, warnings) = Settings::from_json(text).expect("an unknown enum name reads");
-        assert_eq!(
-            warnings,
-            vec![Warning::Dropped {
-                path: "privacy.cookies".to_string(),
-                reason: "block_everything is none of allow_all, block_third_party_trackers, block_third_party, block_all".to_string()
-            }]
-        );
-        assert_eq!(settings.privacy.cookies, CookiePolicy::BlockThirdPartyTrackers);
-        // The other value in the same section survived.
-        assert!(settings.privacy.do_not_track);
-    }
+        // A minimum font size over 72 px is a page nobody is reading any more; a negative one and one far too large
+        // for the field's own type both land on an end instead of wrapping.
+        for (given, held) in [("200", "72"), ("-3", "0"), ("40000000000", "72")] {
+            let text = format!(r#"{{"version":1,"appearance":{{"minimum_font_size":{given}}}}}"#);
+            let (settings, warnings) = Settings::from_json(&text).expect("reads");
+            assert_eq!(settings.appearance.minimum_font_size.to_string(), held);
+            assert_eq!(warnings.len(), 1, "one warning for one value: {warnings:?}");
+        }
 
-    /// The zoom ends are the two browsers' menu ends, and the person is told which one they passed.
-    #[test]
-    fn zoom_clamped_with_warning() {
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"default_zoom_percent":5000}}"#).expect("reads");
-        assert_eq!(settings.appearance.default_zoom_percent, 500);
-        assert_eq!(
-            warnings,
-            vec![Warning::Clamped {
-                path: "appearance.default_zoom_percent".to_string(),
-                from: "5000".to_string(),
-                to: "500".to_string()
-            }]
-        );
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"default_zoom_percent":5}}"#).expect("reads");
-        assert_eq!(settings.appearance.default_zoom_percent, 20);
-        assert_eq!(
-            warnings,
-            vec![Warning::Clamped {
-                path: "appearance.default_zoom_percent".to_string(),
-                from: "5".to_string(),
-                to: "20".to_string()
-            }]
-        );
-        // The ends themselves are inside the range and say nothing.
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"default_zoom_percent":20}}"#).expect("reads");
-        assert_eq!(settings.appearance.default_zoom_percent, 20);
-        assert_eq!(warnings, Vec::new());
-    }
-
-    /// A minimum font size over 72 px is a page nobody is reading any more, so it stops there.
-    #[test]
-    fn font_size_clamped() {
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"minimum_font_size":200}}"#).expect("reads");
-        assert_eq!(settings.appearance.minimum_font_size, 72);
-        assert_eq!(
-            warnings,
-            vec![Warning::Clamped {
-                path: "appearance.minimum_font_size".to_string(),
-                from: "200".to_string(),
-                to: "72".to_string()
-            }]
-        );
-        // A negative size, and one far too large for the field's own type, both land on an end instead of wrapping.
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"minimum_font_size":-3}}"#).expect("reads");
-        assert_eq!(settings.appearance.minimum_font_size, 0);
-        assert_eq!(warnings.len(), 1);
-        let (settings, warnings) =
-            Settings::from_json(r#"{"version":1,"appearance":{"minimum_font_size":40000000000}}"#).expect("reads");
-        assert_eq!(settings.appearance.minimum_font_size, 72);
-        assert_eq!(warnings.len(), 1, "one warning for one value: {warnings:?}");
-    }
-
-    /// The home page is trimmed; an empty one is no page; one longer than 2048 bytes is a pasted document.
-    #[test]
-    fn home_page_empty_and_too_long() {
+        // The home page is trimmed; an empty one is no page; one longer than 2048 bytes is a pasted document.
         let (settings, warnings) =
             Settings::from_json(r#"{"version":1,"general":{"home_page":"  https://ln.example/  "}}"#).expect("reads");
         assert_eq!(settings.general.home_page, "https://ln.example/");
@@ -686,10 +637,11 @@ mod tests {
         assert_eq!(warnings, Vec::new());
     }
 
-    /// A bad tag costs its own entry, a repeat of one already kept goes quietly, and the eleventh onward is not
-    /// offered at all.
+    /// A bad language tag costs its own entry, a repeat goes quietly and the eleventh onward is not offered; two
+    /// engines cannot share an id or a keyword, and a template with nowhere for the typed words to go searches
+    /// nothing. A list left with nothing usable still searches, with the built-in engine.
     #[test]
-    fn accept_languages_validation_and_dedupe() {
+    fn languages_and_engines_are_fixed_field_by_field() {
         let text = r#"{"version":1,"general":{"accept_languages":["en-US"," en-us ","en","x","English","de-DE-1901","qaa-zz","","fi"]}}"#;
         let (settings, warnings) = Settings::from_json(text).expect("reads");
         // "x" is one letter, "English" seven, "" none: each costs its own entry. "en-us" repeats "en-US" (BCP 47
@@ -738,13 +690,10 @@ mod tests {
                 reason: "no usable language tag".to_string()
             }]
         );
-    }
 
-    /// Two engines cannot share an id: the second is dropped and the first is what a search uses.
-    #[test]
-    fn engines_duplicate_ids_dropped() {
+        // Two engines cannot share an id: the second is dropped and the first is what a search uses.
         let text = r#"{"version":1,"search":{"engines":[
-            {"id":"ddg","name":"DuckDuckGo","keyword":"ddg","template":"https://duckduckgo.com/html/?q={searchTerms}","suggest_url":null},
+            {"id":"ddg","name":"DuckDuckGo","keyword":"ddg","template":"https://duckduckgo.com/?q={searchTerms}&kae=d","suggest_url":null},
             {"id":"ddg","name":"Copy","keyword":null,"template":"https://other.example/?q={searchTerms}","suggest_url":null}
         ]}}"#;
         let (settings, warnings) = Settings::from_json(text).expect("reads");
@@ -767,12 +716,9 @@ mod tests {
                 },
             ]
         );
-    }
 
-    /// A keyword that repeats is the same mistake in the other direction, and a template with nowhere for the
-    /// typed words to go searches nothing.
-    #[test]
-    fn engine_template_without_placeholder_dropped() {
+        // A keyword that repeats is the same mistake in the other direction, and a template with nowhere for the
+        // typed words to go searches nothing.
         let text = r#"{"version":1,"search":{"engines":[
             {"id":"wiki","name":"Wikipedia","keyword":null,"template":"https://wikipedia.org/w/index.php","suggest_url":null}
         ]}}"#;
@@ -800,11 +746,8 @@ mod tests {
         let (settings, warnings) = Settings::from_json(text).expect("reads");
         assert_eq!(settings.search.engines.len(), 1);
         assert_eq!(reason(&warnings[0]), "another engine already has this keyword");
-    }
 
-    /// Only a plain http(s) URL is a search: `ftp://`, `javascript:` and a relative path are refused.
-    #[test]
-    fn engine_template_must_be_http_or_https() {
+        // Only a plain http(s) URL is a search: `ftp://`, `javascript:` and a relative path are refused.
         for template in [
             "ftp://search.example/?q={searchTerms}",
             "javascript:search({searchTerms})",
@@ -823,7 +766,7 @@ mod tests {
         // Both of the schemes that pass.
         for template in [
             "http://intranet.example/?q={searchTerms}",
-            "https://duckduckgo.com/html/?q={searchTerms}",
+            "https://duckduckgo.com/?q={searchTerms}&kae=d",
         ] {
             let text = format!(
                 r#"{{"version":1,"search":{{"engines":[{{"id":"one","name":"One","keyword":null,"template":"{template}","suggest_url":null}}]}}}}"#
@@ -841,11 +784,8 @@ mod tests {
                 }]
             );
         }
-    }
 
-    /// An empty engine list, and a list of nothing but broken engines, both still search.
-    #[test]
-    fn no_valid_engines_restores_builtin() {
+        // An empty engine list, and a list of nothing but broken engines, both still search.
         let (settings, warnings) = Settings::from_json(r#"{"version":1,"search":{"engines":[]}}"#).expect("reads");
         assert_eq!(settings.search.engines, vec![Engine::builtin()]);
         assert_eq!(settings.search.default_engine, "duckduckgo");
@@ -863,11 +803,8 @@ mod tests {
         assert_eq!(warnings.len(), 2, "the engine, then the list it left: {warnings:?}");
         assert_eq!(path(&warnings[0]), "search.engines[0]");
         assert_eq!(path(&warnings[1]), "search.engines");
-    }
 
-    /// A `default_engine` that names nothing becomes the first engine, with the reason said.
-    #[test]
-    fn unknown_default_engine_falls_back_to_first() {
+        // A `default_engine` that names nothing becomes the first engine, with the reason said.
         let text = r#"{"version":1,"search":{"default_engine":"google","engines":[
             {"id":"one","name":"One","keyword":null,"template":"https://one.example/?q={searchTerms}","suggest_url":null},
             {"id":"two","name":"Two","keyword":null,"template":"https://two.example/?q={searchTerms}","suggest_url":null}
@@ -884,9 +821,11 @@ mod tests {
         );
     }
 
-    /// A key a newer build wrote survives the read, the warning, the write and the read after that.
+    /// A key a newer build wrote survives the read, the warning, the write and the read after that; one inside a
+    /// known section goes quietly, because that section's shape is decided here. Load, save, load: the second file
+    /// says what the first became, and the third changes nothing.
     #[test]
-    fn unknown_top_level_keys_kept_and_written_back() {
+    fn unknown_keys_are_kept_at_the_top_level_and_the_file_round_trips() {
         let text = r#"{"version":1,"sync_device":"juno-1","general":{"home_page":"https://ln.example/"}}"#;
         let (settings, warnings) = Settings::from_json(text).expect("reads");
         assert_eq!(
@@ -900,22 +839,13 @@ mod tests {
         let (again, warnings) = Settings::from_json(&written).expect("the file we wrote reads back");
         assert_eq!(again, settings);
         assert_eq!(warnings, vec![Warning::UnknownKeyKept("sync_device".to_string())]);
-    }
 
-    /// An unknown key inside a known section belongs to a section whose shape this build has decided: keeping it
-    /// would promise a setting that cannot exist, so it goes, quietly.
-    #[test]
-    fn unknown_keys_inside_sections_dropped() {
         let text = r#"{"version":1,"general":{"colour":"blue","startup":"blank"},"downloads":{"nothing_here":[]}}"#;
         let (settings, warnings) = Settings::from_json(text).expect("reads");
         assert_eq!(warnings, Vec::new());
         assert!(settings.unknown.is_empty());
         assert_eq!(settings.general.startup, Startup::Blank);
-    }
 
-    /// Load, save, load: the second file says what the first became, and the third changes nothing.
-    #[test]
-    fn settings_json_survives_load_save_load() {
         let messy = r#"{"home":"https://ln.example/","search_engine":"https://s.example/?q=%s","dnt":true,"zoom":900,"theme":"sepia","extra":{"keep":true},"general":{"startup":"restore_session"}}"#;
         let (first, first_warnings) = Settings::from_json(messy).expect("a v0 file reads");
         assert!(

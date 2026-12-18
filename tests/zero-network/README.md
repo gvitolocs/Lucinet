@@ -1,4 +1,4 @@
-# zero-network start tests (LN-C104, LN-C105)
+# zero-network start tests
 
 Proves the owner rule on a **real** start of the desktop binary:
 
@@ -115,7 +115,7 @@ prove that the page rendered: in all four control phases of the run below the br
 logged `kind=ResourceFailed, detail="unreachable"` ~27 ms after the connect. See the
 findings; that is a follow-up, not part of this verdict.
 
-## runs on nezopt, 2026-11-21
+## runs on the build host, 2026-11-21
 
 Both runs used the same binary: worktree HEAD `fb158d0` (LN-C103 merged: blank start page,
 search engine taken from the **shipped settings** — `address.rs` builds `Engines` from
@@ -130,7 +130,7 @@ running
 --features desktop,media`). **Build time 9 m 55 s.** Artifact `lucinanet-servo`
 143,124,168 bytes, sha256 `372cd0fe6baa0cac…`, glibc floor `GLIBC_2.35`.
 
-### 13:30 — `fresh` only (LN-C104) — PASS
+### 13:30 — `fresh` only — PASS
 
 Observer: **strace** (`strace -f -qq -tt -yy -e trace=network`); the `ss`-poll fallback was
 not needed (strace 6.19 present). An identical run at 13:26 also PASSed; between the two the
@@ -154,24 +154,24 @@ control extras: (none)
 PASS: a fresh profile at a real start made no network request for 45s of idle (observer: strace)
 ```
 
-### 14:24 — `all` (fresh + seeded, LN-C105) — PASS
+### 14:24 — `all` (fresh + seeded) — PASS
 
 The reported run of this change. Evidence dir
-`/home/nez/scratch/tmp/ln0net-run.20261121T142437.OZoGA4`.
+`/home/user/scratch/tmp/ln0net-run.20261121T142437.OZoGA4`.
 
 ```
 ===== case seeded =====
 probe: a start on a profile whose bookmarks.json and history.json are not store files, 12 s
-phase read-probe: profile /home/nez/scratch/tmp/ln0net-profile.read-probe.wcw9Rl; start .../lucinanet-servo; idle 12 s; observer -> read-probe.strace.log
+phase read-probe: profile /home/user/scratch/tmp/ln0net-profile.read-probe.wcw9Rl; start .../lucinanet-servo; idle 12 s; observer -> read-probe.strace.log
 phase read-probe: stopped; read-probe.strace.log has 175 lines
 case seeded: the read of the profile files is proved, so the seed matters
-phase seeded-start: profile /home/nez/scratch/tmp/ln0net-profile.seeded.daU5Lu; start .../lucinanet-servo; idle 45 s; observer -> seeded-start.strace.log
+phase seeded-start: profile /home/user/scratch/tmp/ln0net-profile.seeded.daU5Lu; start .../lucinanet-servo; idle 45 s; observer -> seeded-start.strace.log
 phase seeded-start: stopped; seeded-start.strace.log has 165 lines
 observation of the seeded idle start:
 VERDICT zero outgoing (non-loopback, non-local-IPC) connect/sendto/sendmsg/sendmmsg attempts
 info AF_UNIX x3  AF_NETLINK x0  AF_UNSPEC x0  unparsed x0
 control: local listener on 127.0.0.1:28317 (bash + nc); the page load is the user action
-phase seeded-control: profile /home/nez/scratch/tmp/ln0net-profile.seeded.YDhlQ9; start .../lucinanet-servo http://127.0.0.1:28317/; idle 15 s; observer -> seeded-control.strace.log
+phase seeded-control: profile /home/user/scratch/tmp/ln0net-profile.seeded.YDhlQ9; start .../lucinanet-servo http://127.0.0.1:28317/; idle 15 s; observer -> seeded-control.strace.log
 phase seeded-control: stopped; seeded-control.strace.log has 195 lines
 positive control: observer recorded 1 line(s) naming the connect to 127.0.0.1:28317
 control extras: destinations outside loopback seen while only a loopback page was loaded
@@ -179,7 +179,7 @@ case seeded: PASS - no network request in 45s of idle, control seen (seed: read-
 RESULT zero-network PASS cases=fresh,seeded violations=0 controls=2/2 seed=read-proved observer=strace seconds=138
 ```
 
-**Cost of one `all` run: 138 s (~2.3 min)** on nezopt, Xvfb and observer included, against a
+**Cost of one `all` run: 138 s (~2.3 min)** on the build host, Xvfb and observer included, against a
 binary that is already built. It needs no network and no root.
 
 14:57 — `fresh` alone, re-run against the committed script: `RESULT zero-network PASS
@@ -253,7 +253,7 @@ so the PASS above is the observer seeing nothing because there is nothing to see
 ## macOS variant: `tests/zero-network/run-macos.sh` — **it has never been run**
 
 Same two cases, same positive controls, same `RESULT` line shape
-(`RESULT zero-network-macos …`). Written on nezopt, reviewed with `bash -n`,
+(`RESULT zero-network-macos …`). Written on the build host, reviewed with `bash -n`,
 `shellcheck -S warning` (clean) and by feeding **synthetic** lsof/nettop/dtruss logs to its
 own analyzers — which is how three real bugs in it were found before it was committed (an
 uppercase-hex regex that matched nothing, timestamps read as IPv6 destinations, source
@@ -314,14 +314,14 @@ echo "rc zero-network=$zrc"; [ "$zrc" -eq 0 ] && step_pass "zero-network" || ste
 ```
 
 That adds ~2.5 min to a run the acceptance README already costs at ~15 min, needs only
-`strace`/`Xvfb`/`nc` (all present on nezopt) and the seeder, which the script builds itself
+`strace`/`Xvfb`/`nc` (all present on the build host) and the seeder, which the script builds itself
 when it is missing: **20 s** measured from an empty target dir (serde, serde_json, url and the
 two store crates — no Servo in its dependency graph). `tests/crash/README.md:13`
 sets the same precedent for the slower tier ("needs the network and takes many minutes, so it
 belongs in the slower tier, not the merge gate"); this one needs no network and 2.5 minutes,
 which is the strongest argument for putting it earlier. At the time there was no nightly job defined in
 this repo (no `.github/workflows`); the two long-run lists that existed were
-`tests/acceptance/README.md` (nezopt, ~15 min) and `scripts/mac-build-agent/README.md:44-50`
+`tests/acceptance/README.md` (the build host, ~15 min) and `scripts/mac-build-agent/README.md:44-50`
 (Mac-only). Option (b) as written above is the in-repo harness; the nightly tier itself is now
 [`tools/nightly/`](../../tools/nightly/) — a host-level systemd timer, not CI (see the next section).
 
@@ -332,11 +332,11 @@ does not produce, and its value is in catching a regression that survives review
 prefetch, a captive-portal probe, an update poll added by someone who never runs the browser.
 One nightly execution against the pinned main costs 2.5 minutes and catches that; as a merge
 gate it costs either a fake pass (no binary) or a 10-minute build per push, and would make
-`cargo`/`timeout_min` a negotiation. If the coordinator wants it in the gate anyway, the
+`cargo`/`timeout_min` a negotiation. If the project lead wants it in the gate anyway, the
 cheap form is the `fresh` case only against a cached artifact (`run.sh fresh`, 63 s measured),
 with `seeded` staying nightly, and `timeout_min` raised to cover the seeder build.
 
-## nightly record and the release gate (LN-C111)
+## nightly record and the release gate
 
 The coordinator's decision: `run.sh all` runs in the **nightly** tier (not the merge gate), and the
 nightly result is **not optional** — a red or stale nightly **blocks the next public push and the next
@@ -381,7 +381,7 @@ the headers of `tools/release/build-linux-desktop.sh` and `tools/release/package
 **documented precondition comment only** — those scripts do not call the checker and their behaviour is
 unchanged.
 
-### the scheduler entry: [`tools/nightly/`](../../tools/nightly/) (LN-C115)
+### the scheduler entry: [`tools/nightly/`](../../tools/nightly/)
 
 The nightly is now written up: `tools/nightly/run-zero-network-nightly.sh` plus a user-level systemd
 timer (`lucinanet-zero-network.service` / `.timer`, daily 03:30 UTC, `CPUQuota=200%`, `MemoryMax=8G`,
@@ -396,7 +396,7 @@ tests/zero-network/run.sh all --record "$HOME/scratch/lucinanet/nightly/zero-net
 The wrapper records nothing itself: it appends a `SKIPPED` line when a gate stops the night and an `ERROR`
 line when a build or any other step aborts, and it exits non-zero unless the newest line of that log is a
 `PASS` for the commit it just tested. So a busy or a red night shows up as a failed unit *and* as not-PASS
-to `release-check.sh`. Installing it is the coordinator's step (`bash tools/nightly/install.sh`; the
+to `release-check.sh`. Installing it is the project lead's step (`bash tools/nightly/install.sh`; the
 wrapper's header states what it does, `tools/nightly/test-nightly.sh` proves it with stubs and no network).
 
 It **needs a built binary**, which is why the nightly builds one rather than assuming `run.sh` finds the
@@ -442,7 +442,7 @@ exercises the record/finish/abort logic against stubbed state.
   contained a `prefs.json` at all.
 * `run-macos.sh`: never executed (see its section).
 
-## The planted case (LN-C116)
+## The planted case
 
 `run.sh planted` (part of `all`, so of the nightly) starts the **non-harness** binary with the variables of the former harness doors
 planted (`LUCINANET_USER_JS`, `_USER_CSS`, `_PREFS`, `_SCRIPT`, `_AX`, `_LOADS`, `_RENDER_HOLD`), each naming a file that would fetch the

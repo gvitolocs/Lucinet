@@ -18,7 +18,7 @@
 # that built it, which is the only Mac this project ships to today. There is deliberately no --identity option: a
 # Developer ID flow needs the owner's Apple account and its own review, not an option on a packager.
 #
-# RELEASE PRECONDITION (LN-C111, comment only — this script does not run it): before the bundle this packages is installed on a
+# RELEASE PRECONDITION (comment only — this script does not run it): before the bundle this packages is installed on a
 # Mac (or its source pushed publicly), the nightly zero-network result for that commit must be GREEN:
 #   tests/zero-network/release-check.sh "$HOME/scratch/lucinanet/nightly/zero-network.log" <commit>   # must exit 0
 # A red or stale nightly blocks the install and the push. See docs/release-checklist.md.
@@ -98,7 +98,7 @@ case $BIN_NAME in .|..) die "--bin-name must not be '$BIN_NAME': the engine path
 
 [ -d "$ROOT/packaging/macos" ] || die "templates missing under $ROOT/packaging/macos"
 [ -f "$EXEC" ] && [ -r "$EXEC" ] || die "no readable engine binary at $EXEC"
-# LN-C116: a harness build (test and measurement doors, docs/harness-doors.md) is never packaged, and never put over an installed app.
+# a harness build (test and measurement doors, docs/harness-doors.md) is never packaged, and never put over an installed app.
 # shellcheck source=tools/release/harness-guard.sh
 . "$ROOT/tools/release/harness-guard.sh"
 refuse_harness_binary "$PROG" "$EXEC" "$OUTPUT"

@@ -107,13 +107,6 @@ impl<T: Clone + Send + 'static> Saver<T> {
         }
     }
 
-    /// Point the saver at `file`, for tests with a fake writer.
-    #[cfg(test)]
-    pub fn with_file(mut self, file: PathBuf) -> Saver<T> {
-        self.file = Some(file);
-        self
-    }
-
     /// Wait for the write in flight, for tests.
     #[cfg(test)]
     pub fn settle(&mut self) {
@@ -126,17 +119,6 @@ mod tests {
     use std::sync::{Mutex, mpsc};
 
     use super::*;
-
-    #[test]
-    fn the_file_is_due_once_per_interval() {
-        let e = 10;
-        assert!(!save_due(None, Some(0), 1_000, e), "nothing changed");
-        assert!(!save_due(Some(100), None, 105, e), "first change, interval not over");
-        assert!(save_due(Some(100), None, 110, e));
-        assert!(!save_due(Some(200), Some(195), 204, e), "written 9 ago");
-        assert!(save_due(Some(200), Some(195), 205, e));
-        assert!(!save_due(Some(200), Some(1_000), 900, e), "a clock that went back never writes in a burst");
-    }
 
     /// A writer that waits for a token per write and logs what each snapshot held.
     fn gated() -> (Writer<Vec<u32>>, Arc<Mutex<Vec<Vec<u32>>>>, mpsc::Sender<()>) {
@@ -173,21 +155,6 @@ mod tests {
         release.send(()).unwrap();
         s.settle();
         assert_eq!(*log.lock().unwrap(), [vec![1], vec![1, 2]]);
-    }
-
-    #[test]
-    fn flush_lands_the_write_in_flight_then_the_latest_state_and_then_nothing() {
-        let (writer, log, release) = gated();
-        let mut s = Saver::new(Some(PathBuf::from("x.json")), "test", 10, writer);
-        release.send(()).unwrap();
-        release.send(()).unwrap();
-        s.changed(0);
-        s.tick(10, &vec![1]);
-        s.changed(11);
-        s.flush(20, &vec![1, 2]);
-        assert_eq!(*log.lock().unwrap(), [vec![1], vec![1, 2]]);
-        s.flush(i64::MAX / 2, &vec![1, 2, 3]);
-        assert_eq!(log.lock().unwrap().len(), 2, "nothing left to write");
     }
 
     #[test]

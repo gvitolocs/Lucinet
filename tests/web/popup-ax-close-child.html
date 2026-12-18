@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Popup child</title>
+<!--
+  LN-C163 bug 1: the pop-up itself, opened by tests/web/popup-ax-close.html with window.open. It is the shown tab while it
+  is up, so closing it - from its own script, or through `lucinet-ctl tabs close` - is the path that used to hold PageAx's
+  lock across WebView::set_accessibility_active and park the engine thread. The console line below is the proof it really
+  loaded rather than being a tab the shell only half opened.
+-->
+<script>
+console.log('POPUP-AX child ready');
+</script>
+<h1>Popup child ready</h1>
+<p>Close me and the browser still has to answer.</p>
+<button type="button">Child button</button>

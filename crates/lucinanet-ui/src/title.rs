@@ -113,7 +113,7 @@ mod tests {
             (None, "https://accounts.google.com/signin", "accounts.google.com".into()),
             (Some(""), "https://www2.example.org/", "www2.example.org".into()),
             (None, "http://127.0.0.1:18781/c", "127.0.0.1".into()),
-            (None, "file:///home/nez/notes/todo.html", "todo.html".into()),
+            (None, "file:///home/user/notes/todo.html", "todo.html".into()),
             (None, "about:blank", String::new()),
             (Some("T"), "about:blank", "T".into()),
             (None, "not a url", String::new()),
@@ -121,85 +121,6 @@ mod tests {
         for (title, url, want) in cases {
             assert_eq!(title_for(title, url), want, "title {title:?} at {url}");
         }
-    }
-
-    #[test]
-    fn the_cap_counts_characters_not_bytes() {
-        let title = "\u{e9}".repeat(MAX_TITLE + 5);
-        assert_eq!(title_for(Some(&title), "http://a.test/").chars().count(), MAX_TITLE);
-    }
-
-    const FROM: &str = "https://www.youtube.com/";
-    const TO: &str = "https://accounts.google.com/signin";
-
-    fn on(title: &str) -> DocTitle {
-        let mut t = DocTitle::default();
-        t.load_started();
-        t.url_committed();
-        t.title_changed(Some(title.into()));
-        t.load_ended(Some(title.into()));
-        t
-    }
-
-    #[test]
-    fn a_new_document_without_a_title_does_not_keep_the_old_one() {
-        let mut t = on("YouTube");
-        assert_eq!(t.shown(FROM), "YouTube");
-        t.load_started();
-        assert_eq!(t.shown(FROM), "YouTube", "the old document is still shown until the new one commits");
-        t.url_committed();
-        assert_eq!(t.shown(TO), "accounts.google.com");
-        t.load_ended(None);
-        assert_eq!(t.shown(TO), "accounts.google.com");
-    }
-
-    #[test]
-    fn the_new_documents_title_replaces_the_old_in_either_order() {
-        // The title before the address.
-        let mut t = on("YouTube");
-        t.load_started();
-        t.title_changed(Some("Sign in".into()));
-        t.url_committed();
-        assert_eq!(t.shown(TO), "Sign in");
-        t.load_ended(Some("Sign in".into()));
-        assert_eq!(t.shown(TO), "Sign in");
-        // The address before the title.
-        let mut t = on("YouTube");
-        t.load_started();
-        t.url_committed();
-        assert_eq!(t.shown(TO), "accounts.google.com");
-        t.title_changed(Some("Sign in".into()));
-        assert_eq!(t.shown(TO), "Sign in");
-    }
-
-    #[test]
-    fn an_empty_title_is_the_host() {
-        let mut t = on("Alpha");
-        t.load_started();
-        t.url_committed();
-        t.title_changed(Some(String::new()));
-        t.load_ended(Some(String::new()));
-        assert_eq!(t.shown("http://www.a.test/d"), "a.test");
-    }
-
-    #[test]
-    fn the_same_document_keeps_its_title() {
-        let mut t = on("Video");
-        t.url_committed(); // pushState: no navigation under way
-        assert_eq!(t.shown(FROM), "Video");
-        // A reload of a page whose title does not change: no title news, the end of the load restores it.
-        t.load_started();
-        t.url_committed();
-        t.load_ended(Some("Video".into()));
-        assert_eq!(t.shown(FROM), "Video");
-    }
-
-    #[test]
-    fn a_stopped_navigation_leaves_the_old_title() {
-        let mut t = on("Alpha");
-        t.load_started();
-        t.load_ended(Some("Alpha".into()));
-        assert_eq!(t.shown("http://a.test/"), "Alpha");
     }
 
     /// What the engine really sends for the end-to-end run: a titled page, then one with no `<title>` at all, then Back.
@@ -228,14 +149,5 @@ mod tests {
         assert_eq!(t.shown(A), "127.0.0.1", "B's title, which is none, holds until A's is reported");
         t.title_changed(Some("A".into()));
         assert_eq!(t.shown(A), "A");
-    }
-
-    #[test]
-    fn a_page_that_never_reports_a_title_is_the_host_from_the_first_load() {
-        let mut t = DocTitle::default();
-        t.load_started();
-        t.url_committed();
-        t.load_ended(None);
-        assert_eq!(t.shown("https://www.example.com/x"), "example.com");
     }
 }

@@ -1,36 +1,55 @@
 //! Drive LucinaNet's engine over its accessibility socket, from a shell or an agent, with no GUI and
 //! no screen reading: the same requests `lucina-devd` and [`lucinanet_ax::serve`] answer — `tree`,
 //! `find`, `act`, `navigate`, `wait`, `tabs`, the history steps, `press`, `screenshot`, `status` and
-//! the deep ones (`eval`, `inspect`, `click-at`, `console`).
+//! the deep ones (`eval`, `inspect`, `click-at`, `click`, `type`, `fill`, `console`).
 //!
 //! ```text
 //! lucinet-ctl [--socket <path>] [--json] <command> [args]
 //!
 //!   tree                              the page as Lucina reads it (the reply's text)
-//!   json                              the whole tree reply
+//!   json                              the whole tree reply, with states and coordinate space
 //!   status                            url, title, loading, vpn, tabs, last errors
 //!   find <query> [--role r] [--limit n]
 //!   act <id> <action> [value]         acts on the current tree (version fetched first)
 //!   navigate <url> [--wait load|idle|text] [--text t] [--timeout ms]
 //!   back | forward | reload [--wait load|idle|text] [--text t] [--timeout ms]
 //!   wait <load|idle|text> [text] [--timeout ms]
+//!   wait --selector <css> [--state attached|visible|enabled|hidden] [--timeout ms]
 //!   tabs list | new [url] | switch <id> | close <id>
-//!   press <key>                       Enter|Escape|Tab|Backspace|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space
+//!   press <key>                       a named key, one character, or a chord: Control+a, Shift+Tab
+//!   click --selector <css> [--nth n]  the element a selector matches, actionability first, then a click
+//!   click-at <x> <y>                  a real click at a point, then the window as it is after
+//!   type [--selector <css>] [--nth n] <text>     keys, to the focused element or to that one
+//!   fill --selector <css> [--nth n] <text>       the same, after emptying the field by keys
 //!   screenshot <path.png>             the engine writes the window out
 //!   eval <expr>                       runs the expression in the page, prints what it evaluated to
 //!   inspect --at <x>,<y>              the hit-test stack there, with rects and computed styles
 //!   inspect --selector <css> [--limit n]
 //!   inspect --overlays                everything that could be covering the window
-//!   click-at <x> <y>                  a real click at a point, then the window as it is after
 //!   console [--limit n]               what the page logged (the newest n lines)
 //! ```
 //!
-//! `<action>` is a node action (`click`, `set_value`, …); `<id>` is the 16-hex node id a `tree` or a
-//! `find` reported. `eval` and `inspect` are answered by the engine, which owns script, layout and
-//! style, so they say what the tree alone never can: why an element answers nothing, what is painted
-//! over it, what a class name actually matched. `<x> <y>` are CSS pixels, the same units a node's
-//! `bounds` carries. The exit status is non-zero when the reply is a refusal, so a script can branch
-//! on it.
+//! Two coordinate spaces, and every reply names which one it is in. A node's `bounds` are in the
+//! document's own CSS pixels — the reply says `bounds_coordinate_space: "document_css"` — and
+//! subtracting the reply's `scroll` from them gives the same box in the window. `<x> <y>` for
+//! `inspect --at`, `click-at` and `type`'s point are the window's CSS pixels, the space a
+//! `getBoundingClientRect()` answers in, which is what makes the round trip work: read a rect, click
+//! that point, hit that element. The engine maps the point through the page's scroll and the window's
+//! scale factor, so a screen at `devicePixelRatio: 1.302` needs nothing said about it.
+//!
+//! `click`, `type` and `fill` ask the page before they act, the way a browser's own automation does:
+//! the element must be attached, visible, enabled, no longer moving, and not painted over by anything
+//! that is not its own child. A refusal says which of those it was — `selector_not_found`,
+//! `selector_ambiguous`, `selector_out_of_range`, `not_visible`, `disabled`, `blocked_by`,
+//! `not_stable`, `out_of_viewport`, `wait_timeout` — and an `--json` reply carries the element it
+//! resolved, the point it clicked and what it hit, the url and the focused element before and after.
+//! Keys go in as real keyboard events, character by character, so a page's own `input` and `change`
+//! handlers run: nothing here writes a `.value`.
+//!
+//! The exit status is 0 only when the page said yes. It is 2 for a bad command line and 1 for
+//! anything the browser refused or never answered, including a `wait` that timed out and a `tabs`
+//! switch the strip never carried out, so a script branches on the number and reads `--json` for the
+//! reason.
 //!
 //! The socket is `--socket <path>`, else `$LUCINANET_AX`, else — on macOS — the per-app
 //! `~/Library/Application Support/LucinaNet/ax.sock`, else the newest `*.sock` in `/run/lucina/ax`
@@ -88,9 +107,23 @@ fn main() {
     };
     let reply = ask(&path, &request, wait);
     emit(&command, as_json, &reply);
-    if reply.get("ok").and_then(Value::as_bool) != Some(true) {
+    if refused(&reply) {
         std::process::exit(1);
     }
+}
+
+/// Whether this reply says the page did not do what was asked. `ok` is the whole answer for a refusal
+/// from the browser, and a reply that only says it got partway — a strip that never moved, a wait
+/// whose condition the page never met — is a refusal too, whatever its `ok` says. A script that trusts
+/// the exit status should not have to know which of the two a command answered with.
+fn refused(reply: &Value) -> bool {
+    if reply.get("ok").and_then(Value::as_bool) != Some(true) {
+        return true;
+    }
+    reply["done"].as_bool() == Some(false)
+        || ["navigated", "history", "waited"]
+            .iter()
+            .any(|key| reply[key]["met"].as_bool() == Some(false))
 }
 
 /// The request a command stands for, and how long the socket should wait for its reply. `act` reads
@@ -120,12 +153,31 @@ fn build(command: &str, args: &[String], path: &Path) -> Result<(Value, Duration
             Ok((request, waiting(ms)))
         }
         "wait" => {
+            // `--selector` is the one form that asks the page about an element rather than about
+            // itself, and it needs no `load|idle|text` word before it.
+            if let Some(selector) = opts
+                .get("selector")
+                .map(|css| css.trim())
+                .filter(|css| !css.is_empty())
+            {
+                let mut request = json!({ "op": "wait", "wait_for": "selector", "selector": selector });
+                put(&mut request, "state", opts.get("state"));
+                request["timeout_ms"] = json!(ms);
+                return Ok((request, waiting(ms)));
+            }
             let for_ = pos
                 .first()
                 .cloned()
-                .ok_or("wait needs load, idle or text")?;
+                .ok_or("wait needs load, idle, text or --selector <css>")?;
             let mut request = json!({ "op": "wait", "wait_for": for_ });
-            if let Some(text) = pos.get(1) {
+            if for_ == "selector" {
+                let selector = pos
+                    .get(1)
+                    .cloned()
+                    .ok_or("wait selector needs a css selector")?;
+                request["selector"] = json!(selector);
+                put(&mut request, "state", opts.get("state"));
+            } else if let Some(text) = pos.get(1) {
                 request["text"] = json!(text);
             }
             request["timeout_ms"] = json!(ms);
@@ -230,8 +282,45 @@ fn build(command: &str, args: &[String], path: &Path) -> Result<(Value, Duration
             let y = pos.get(1).ok_or("click-at needs a y")?;
             Ok((
                 json!({ "op": "click_at", "x": number(x, "click-at x")?, "y": number(y, "click-at y")? }),
-                Duration::from_secs(12),
+                // The engine answers with what it hit, then the page is read: the same budget a
+                // screenshot's reply channel gets, plus the tree.
+                Duration::from_secs(20),
             ))
+        }
+        // The three that name an element by its place in the page rather than by a node id: the engine
+        // asks the page whether it is clickable, dispatches real input, and answers on a reply channel
+        // that stays open for the whole `--timeout`.
+        "click" => {
+            let selector = match opts.get("selector") {
+                Some(css) => css.trim().to_owned(),
+                None => pos.first().cloned().unwrap_or_default(),
+            };
+            if selector.is_empty() {
+                return Err("click needs --selector <css> [--nth <n>]".into());
+            }
+            let mut request = json!({ "op": "click_selector", "selector": selector });
+            put_nth(&mut request, &opts)?;
+            request["timeout_ms"] = json!(ms);
+            Ok((request, element_wait(ms)))
+        }
+        "type" | "fill" => {
+            // The words come after the flags: everything the caller did not name as an option. With no
+            // selector they go to whatever the page has focused, which is what a `press` reaches too.
+            let text = pos.join(" ");
+            if text.trim().is_empty() {
+                return Err(format!("{command} needs the text to type"));
+            }
+            let mut request = json!({ "op": command, "text": text });
+            if let Some(selector) = opts
+                .get("selector")
+                .map(|css| css.trim())
+                .filter(|css| !css.is_empty())
+            {
+                request["selector"] = json!(selector);
+            }
+            put_nth(&mut request, &opts)?;
+            request["timeout_ms"] = json!(ms);
+            Ok((request, element_wait(ms)))
         }
         "console" => {
             let mut request = json!({ "op": "console" });
@@ -244,6 +333,27 @@ fn build(command: &str, args: &[String], path: &Path) -> Result<(Value, Duration
             "unknown command: {other}\n(run `lucinet-ctl --help`)"
         )),
     }
+}
+
+/// `request["nth"]` for a `--nth` that was given: which of several matches an element selector names.
+fn put_nth(request: &mut Value, opts: &HashMap<String, String>) -> Result<(), String> {
+    match opts.get("nth") {
+        Some(nth) => {
+            let nth = nth
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "--nth must be a match number".to_string())?;
+            request["nth"] = json!(nth);
+            Ok(())
+        }
+        None => Ok(()),
+    }
+}
+
+/// How long a socket read waits for a request whose reply channel stays open until the page has
+/// answered: the caller's own timeout, plus the seconds the engine gets for the click and the tree.
+fn element_wait(ms: u64) -> Duration {
+    waiting(ms) + Duration::from_secs(10)
 }
 
 /// A coordinate, in the CSS pixels the tree's own `bounds` are in.
@@ -279,6 +389,13 @@ fn emit(command: &str, as_json: bool, reply: &Value) {
         let error = reply["error"].as_str().unwrap_or("error");
         let why = reply["why"].as_str().unwrap_or("");
         eprintln!("{error}: {why}");
+        // What the page said about the element it would not act on: a refusal that names the thing
+        // painted over it is the difference between closing a banner and clicking again.
+        for name in ["blocked_by", "matched", "state", "target"] {
+            if let Some(seen) = reply.get(name).filter(|v| !v.is_null()) {
+                eprintln!("  {name} {seen}");
+            }
+        }
         return;
     }
     match command {
@@ -290,8 +407,9 @@ fn emit(command: &str, as_json: bool, reply: &Value) {
         "find" => {
             println!("{} match(es):", text(reply, "matched"));
             for node in children(reply, "nodes") {
+                let states = node_states(node);
                 println!(
-                    "  {}  {}  {}{}",
+                    "  {}  {}  {}{}{}",
                     text(node, "id"),
                     text(node, "role"),
                     text(node, "name"),
@@ -299,6 +417,11 @@ fn emit(command: &str, as_json: bool, reply: &Value) {
                         "  (off screen)"
                     } else {
                         ""
+                    },
+                    if states.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  [{states}]")
                     }
                 );
             }
@@ -378,15 +501,42 @@ fn emit(command: &str, as_json: bool, reply: &Value) {
             println!("nodes    {}", children(reply, "nodes").len());
             for key in ["navigated", "history", "waited"] {
                 if let Some(seen) = reply.get(key).filter(|v| v.is_object()) {
-                    let label = pick(seen, &["action", "for", "url"]);
+                    let label = pick(seen, &["action", "for", "url", "selector"]);
                     println!("{key} {label}  met={}", text(seen, "met"));
                 }
             }
             if let Some(pressed) = reply.get("pressed").filter(|v| !v.is_null()) {
                 println!("pressed  {}", pressed.as_str().unwrap_or(""));
             }
+            // The element tools: which element the page resolved, the point it was clicked at in the
+            // window, and whether the engine really sent the input.
+            if let Some(selector) = reply["selector"].as_str() {
+                println!(
+                    "selector {selector}  matched={} index={}",
+                    text(reply, "matched"),
+                    text(reply, "index")
+                );
+            }
+            if let Some(target) = reply.get("target").filter(|v| v.is_object()) {
+                println!(
+                    "target   {} {} {} {}",
+                    pick(target, &["tag", "role"]),
+                    text(target, "id"),
+                    text(target, "name"),
+                    text(target, "text").lines().next().unwrap_or("").trim()
+                );
+            }
+            if let Some(point) = reply.get("point").filter(|v| v.is_array()) {
+                println!("point    {point}  {}", text(reply, "point_space"));
+            }
+            if reply.get("dispatched").is_some() {
+                println!("dispatched {}", text(reply, "dispatched"));
+            }
             if let Some(at) = reply.get("clicked_at").filter(|v| v.is_array()) {
                 println!("clicked  {at}");
+            }
+            if let Some(text) = reply.get("typed").or_else(|| reply.get("filled")).and_then(Value::as_str) {
+                println!("typed    {text}");
             }
         }
     }
@@ -417,6 +567,20 @@ fn pick(value: &Value, keys: &[&str]) -> String {
         }
     }
     String::new()
+}
+
+/// The states a node is in, as one short bracket for a human line: `disabled, checked` says what a
+/// name and a role cannot, and says nothing when there is nothing to say.
+fn node_states(node: &Value) -> String {
+    ["disabled", "readonly", "required", "checked", "selected", "expanded", "focused", "hidden"]
+        .iter()
+        .filter(|name| match &node["states"][**name] {
+            Value::Bool(on) => *on,
+            other => !other.is_null() && other.as_bool() != Some(false),
+        })
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The array under `name`, or none.
@@ -510,27 +674,47 @@ fn usage() {
          \n\
          commands:\n\
          \x20 tree                              the page as Lucina reads it\n\
-         \x20 json                              the whole tree reply\n\
+         \x20 json                              the whole tree reply, with states and coordinate space\n\
          \x20 status                            url, title, loading, vpn, tabs, last errors\n\
          \x20 find <query> [--role <r>] [--limit <n>]\n\
          \x20 act <id> <action> [value]         acts on the current tree\n\
          \x20 navigate <url> [--wait load|idle|text] [--text <t>] [--timeout <ms>]\n\
          \x20 back | forward | reload [--wait ...] [--text <t>] [--timeout <ms>]\n\
          \x20 wait <load|idle|text> [text] [--timeout <ms>]\n\
+         \x20 wait --selector <css> [--state attached|visible|enabled|hidden] [--timeout <ms>]\n\
          \x20 tabs list | new [url] | switch <id> | close <id>\n\
-         \x20 press <key>                       Enter|Escape|Tab|Backspace|Arrow*|Space\n\
+         \x20 press <key>                       a named key, one character, or a chord\n\
+         \x20 click --selector <css> [--nth <n>] [--timeout <ms>]\n\
+         \x20 click-at <x> <y>                  a real click at a point, then the window after\n\
+         \x20 type [--selector <css>] [--nth <n>] <text>\n\
+         \x20 fill --selector <css> [--nth <n>] <text>\n\
          \x20 screenshot <path.png>\n\
          \x20 eval <expr>                       runs the expression in the page\n\
          \x20 inspect --at <x>,<y>              the hit-test stack there, with rects and styles\n\
          \x20 inspect --selector <css> [--limit <n>]\n\
          \x20 inspect --overlays                what could be covering the window\n\
-         \x20 click-at <x> <y>                  a real click at a point, then the window after\n\
          \x20 console [--limit <n>]             what the page logged, newest last\n\
          \n\
-         <x> <y> are CSS pixels, the units a node's bounds are in. eval, inspect and click-at are\n\
-         answered by the engine, which owns script, layout and style: they say what a tree never can.\n\
+         keys:  Enter Escape Tab Backspace Delete Home End PageUp PageDown ArrowUp ArrowDown\n\
+         \x20\x20\x20\x20\x20 ArrowLeft ArrowRight Space F1..F12, one character (é), or a chord with\n\
+         \x20\x20\x20\x20\x20 Control, Alt, Shift or Meta (Control+a, Shift+Tab, Meta+c)\n\
          \n\
-         exit status is non-zero when Lucinet refuses. See `lucinet-ctl --help` output above for\n\
-         the socket search order."
+         spaces: a node's bounds are in the document's own CSS pixels, and a reply says so with\n\
+         \x20 bounds_coordinate_space; its scroll gives the document point in the window's top-left\n\
+         \x20 corner. <x> <y> for inspect --at and click-at, and the point a click lands on, are\n\
+         \x20 the window's CSS pixels: the space getBoundingClientRect answers in. Subtract scroll\n\
+         \x20 to move between the two. The engine scales to the screen's own device pixels.\n\
+         \n\
+         click, type and fill ask the page first whether the element is there, visible, enabled,\n\
+         \x20 no longer moving and not covered; keys go in as real keyboard events, never as a\n\
+         \x20 .value written from script, so the page's own input and change handlers run.\n\
+         \n\
+         eval, inspect and the element tools are answered by the engine, which owns script, layout\n\
+         \x20 and style: they say what a tree never can.\n\
+         \n\
+         exit: 0 when the page said yes, 2 for a bad command line, 1 for any refusal or timeout\n\
+         \x20 (see --json for error and why). The socket is --socket, else $LUCINANET_AX, else on\n\
+         \x20 macOS ~/Library/Application Support/LucinaNet/ax.sock, else the newest *.sock in\n\
+         \x20 /run/lucina/ax, else ~/.local/share/lucinanet/ax.sock."
     );
 }

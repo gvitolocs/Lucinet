@@ -299,8 +299,11 @@ mod tests {
     use super::*;
     use servo_media::SupportsMediaType::{Maybe, No, Probably};
 
+    /// What a page actually asks for, and what cannot be decoded here. The unlimited caps - the macOS base - answer
+    /// `Probably` to a type with a decoder behind it and `Maybe` to one with no codec parameter at all, and `No` to a
+    /// codec there is none for. Parameters are read as MIME parameters are: upper case, quotes and an empty codec list.
     #[test]
-    fn what_youtube_and_common_pages_ask() {
+    fn the_uncapped_caps_answer_what_a_page_asks_for() {
         assert_eq!(can_play_type_with("video/mp4; codecs=\"avc1.42E01E, mp4a.40.2\"", false, &Caps::unlimited()), Probably);
         assert_eq!(can_play_type_with("video/mp4; codecs=\"avc1.640028\"", false, &Caps::unlimited()), Probably);
         assert_eq!(can_play_type_with("audio/mp4; codecs=\"mp4a.40.5\"", false, &Caps::unlimited()), Probably);
@@ -315,10 +318,7 @@ mod tests {
         assert_eq!(can_play_type_with("video/webm; codecs=\"vp9, opus\"", false, &Caps::unlimited()), Probably);
         assert_eq!(can_play_type_with("audio/mp4; codecs=\"opus\"", false, &Caps::unlimited()), Probably);
         assert_eq!(can_play_type_with("audio/ogg; codecs=opus", false, &Caps::unlimited()), Probably);
-    }
 
-    #[test]
-    fn what_cannot_be_decoded_here_is_refused() {
         assert_eq!(can_play_type_with("video/webm; codecs=\"vp8, opus\"", false, &Caps::unlimited()), No, "no VP8 decoder");
         assert_eq!(can_play_type_with("video/webm; codecs=\"vp8, vorbis\"", false, &Caps::unlimited()), No);
         assert_eq!(can_play_type_with("video/mp4; codecs=\"hvc1.1.6.L93.B0\"", false, &Caps::unlimited()), No);
@@ -328,17 +328,17 @@ mod tests {
         assert_eq!(can_play_type_with("video/mp4; codecs=\"ec-3\"", false, &Caps::unlimited()), No);
         assert_eq!(can_play_type_with("application/x-mpegurl", false, &Caps::unlimited()), No);
         assert_eq!(can_play_type_with("", false, &Caps::unlimited()), No);
-    }
 
-    #[test]
-    fn parameters_are_read_as_mime_types_are() {
         assert_eq!(can_play_type_with("VIDEO/MP4 ; CODECS=avc1.4d401f", false, &Caps::unlimited()), Probably);
         assert_eq!(can_play_type_with("video/mp4; codecs=\"\"", false, &Caps::unlimited()), Maybe);
         assert_eq!(can_play_type_with("audio/wav; codecs=1", false, &Caps::unlimited()), Probably);
     }
 
+    /// A capped device refuses what the uncapped one plays: Juno's Venus H.264 and VP9 levels, its frame rate and its
+    /// size, the software-only base that has neither, and the macOS base which is not capped to the software decoder at
+    /// all - so what Twitch offers at 1080p60 and 4K60 is accepted there and refused on Juno.
     #[test]
-    fn youtube_formats_on_juno() {
+    fn a_capped_device_refuses_what_the_uncapped_one_plays() {
         let caps = Caps::default_for(true);
         let c = |mime: &str| can_play_type_with(mime, true, &caps);
         // itag 299, 1080p60: level 42 is above the Venus cap of 41.
@@ -362,29 +362,21 @@ mod tests {
         assert_eq!(c("video/webm; codecs=\"vp9\"; width=1920; height=1080; framerate=30"), Probably);
         assert_eq!(c("video/mp4; codecs=\"avc1.640028\"; framerate=\"29.97\""), Probably);
         assert_eq!(c("video/mp4; codecs=\"avc1.640028\"; framerate=60"), No);
-    }
 
-    #[test]
-    fn without_venus() {
-        let caps = Caps::default_for(false);
-        let c = |mime: &str| can_play_type_with(mime, false, &caps);
-        assert_eq!(c("video/mp4; codecs=\"avc1.640028\""), No);
-        assert_eq!(c("video/mp4; codecs=\"avc1.4d401f\""), Probably);
-        assert_eq!(c("video/webm; codecs=\"vp09.00.31.08\""), Probably);
-        assert_eq!(c("video/webm; codecs=\"vp09.00.40.08\""), No);
-    }
+        let soft = Caps::default_for(false);
+        let s = |mime: &str| can_play_type_with(mime, false, &soft);
+        assert_eq!(s("video/mp4; codecs=\"avc1.640028\""), No);
+        assert_eq!(s("video/mp4; codecs=\"avc1.4d401f\""), Probably);
+        assert_eq!(s("video/webm; codecs=\"vp09.00.31.08\""), Probably);
+        assert_eq!(s("video/webm; codecs=\"vp09.00.40.08\""), No);
 
-    #[test]
-    fn macos_is_not_capped_to_the_software_decoder() {
-        // The macOS base is `unlimited`, so what Twitch offers at 1080p60 and 4K60 is accepted; Juno without Venus still refuses it.
         let macos = Caps::unlimited();
-        let juno = Caps::default_for(false);
         let high = "video/mp4; codecs=\"avc1.64002a, mp4a.40.2\"";
         let smooth = "video/mp4; codecs=\"avc1.640028\"; framerate=60";
         let ultra = "video/mp4; codecs=\"avc1.640034\"; width=3840; height=2160; framerate=60";
         for mime in [high, smooth, ultra] {
             assert_eq!(can_play_type_with(mime, false, &macos), Probably, "{mime}");
-            assert_eq!(can_play_type_with(mime, false, &juno), No, "{mime}");
+            assert_eq!(can_play_type_with(mime, false, &soft), No, "{mime}");
         }
     }
 

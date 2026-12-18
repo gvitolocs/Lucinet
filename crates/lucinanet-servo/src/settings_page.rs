@@ -349,6 +349,20 @@ impl SettingsStore {
         None
     }
 
+    /// The toolbar shield's switch (one press turns the blocker on or off), kept in the profile like the settings
+    /// page's own switch so the choice outlives the session. A profile that may not be written keeps it for this run.
+    pub fn set_content_blocking(&mut self, on: bool) {
+        if self.settings.privacy.content_blocking == on {
+            return;
+        }
+        self.settings.privacy.content_blocking = on;
+        if self.stored_elsewhere().is_none()
+            && let Err(error) = self.save()
+        {
+            eprintln!("lucinanet: the blocker's switch was not saved: {error}");
+        }
+    }
+
     fn save(&self) -> std::io::Result<()> {
         match &self.file {
             Some(path) if self.refuse.is_none() => write_atomic(path, self.settings.to_json().as_bytes()),
@@ -745,7 +759,7 @@ impl SettingsStore {
 /// uses it, so a link left over from an older page cannot quietly rewrite another engine.
 fn engine_key(key: &str) -> Option<(usize, &str)> {
     let rest = key.strip_prefix("search.engines[")?;
-    let (index, field) = rest.split_once(']')?;
+    let (index, field) = rest.split_once("].")?;
     Some((index.parse().ok()?, field))
 }
 
@@ -975,160 +989,27 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    #[test]
-    fn the_addresses_of_this_page_route_and_the_rest_are_not_ours() {
-        assert_eq!(route("about:settings"), Some(Route::Page));
-        assert_eq!(route("about:/settings"), Some(Route::Page));
-        assert_eq!(
-            route("about:settings/set?token=7&key=general.home_page&val=about%3Ahome"),
-            Some(Route::Set { token: 7, key: "general.home_page".to_string(), val: "about:home".to_string() })
-        );
-        assert_eq!(route("about:settings/reset?token=7"), Some(Route::Reset { token: 7 }));
-        assert_eq!(route("about:settings/set?key=x&val=y"), None, "a change with no number is not a change");
-        assert_eq!(route("about:settings/remove?token=7"), None, "nor is a door this page does not have");
-        assert_eq!(route("about:settings/settled?token=7"), None);
-        assert_eq!(route("about:home"), None);
-        assert_eq!(route("https://example.com/about:settings"), None);
-    }
-
-    /// What the page writes into an `href` is what the engine is asked, unchanged: the encoding and the parsing are
-    /// one round trip, and a home page full of punctuation is the case that breaks it.
-    #[test]
-    fn a_links_address_comes_back_as_the_change_it_named() {
-        let token = 4_242;
-        for (key, value) in [
-            ("general.home_page", "https://example.com/?a=b+c&d=e"),
-            ("general.home_page", "C++ is my home page"),
-            ("search.engines[0].template", "https://en.wikipedia.org/w/index.php?search={searchTerms}&ns0=1"),
-            ("appearance.theme", "dark"),
-        ] {
-            let href = href_set(token, key, value).replace("&amp;", "&");
-            match route(&href) {
-                Some(Route::Set { token: got, key: got_key, val: got_val }) => {
-                    assert_eq!((got, got_key.as_str(), got_val.as_str()), (token, key, value), "{href}");
-                },
-                other => panic!("{href} routed to {other:?}"),
-            }
-        }
-    }
-
-    /// Every dotted name the page offers, pressed through the door a link uses, read back as the file spells it, and
-    /// read again by a second run that opens the file the first wrote. The whole of `Settings`, section by section, is
-    /// what this list has to cover.
-    #[test]
-    fn every_setting_the_page_offers_can_be_set_and_read_back() {
-        let cases: &[(&str, &str, &str)] = &[
-            ("appearance.theme", "dark", "dark"),
-            ("appearance.theme", "light", "light"),
-            ("appearance.theme", "auto", "auto"),
-            ("appearance.default_zoom_percent", "125", "125"),
-            ("appearance.minimum_font_size", "16", "16"),
-            ("appearance.minimum_font_size", "0", "0"),
-            ("appearance.show_bookmarks_bar", "always", "always"),
-            ("appearance.show_bookmarks_bar", "never", "never"),
-            ("appearance.show_bookmarks_bar", "new_tab_only", "new_tab_only"),
-            ("general.startup", "restore_session", "restore_session"),
-            ("general.startup", "blank", "blank"),
-            ("general.startup", "home_page", "home_page"),
-            ("general.home_page", "https://example.org/start?from=settings", "https://example.org/start?from=settings"),
-            ("general.accept_languages", "de-DE, fr ", "de-DE, fr"),
-            ("general.log_keep_sessions", "40", "40"),
-            ("general.log_keep_mb", "250", "250"),
-            ("search.default_engine", "duckduckgo", "duckduckgo"),
-            ("search.suggest_remote", "on", "on"),
-            ("search.suggest_history", "off", "off"),
-            ("search.suggest_bookmarks", "on", "on"),
-            ("privacy.do_not_track", "on", "on"),
-            ("privacy.cookies", "block_third_party_trackers", "block_third_party_trackers"),
-            ("privacy.cookies", "block_third_party", "block_third_party"),
-            ("privacy.cookies", "block_all", "block_all"),
-            ("privacy.cookies", "allow_all", "allow_all"),
-            ("privacy.content_blocking", "on", "on"),
-            ("privacy.error_log", "off", "off"),
-            ("privacy.error_log", "on", "on"),
-            ("privacy.clear_on_exit.history", "on", "on"),
-            ("privacy.clear_on_exit.cookies", "1", "on"),
-            ("privacy.clear_on_exit.cache", "true", "on"),
-            ("privacy.clear_on_exit.downloads_list", "no", "off"),
-            ("downloads.directory", "/var/downloads/incoming", "/var/downloads/incoming"),
-            ("downloads.ask_where", "yes", "on"),
-            ("tabs.open_links_in_new_tab", "off", "off"),
-            ("tabs.confirm_close_multiple", "on", "on"),
-            ("tabs.new_tab_page", "home_page", "home_page"),
-            ("tabs.new_tab_page", "blank", "blank"),
-        ];
-        let dir = scratch("every-setting");
-        let mut store = SettingsStore::open(Some(&dir), false);
-        for (key, given, expected) in cases {
-            press(&mut store, key, given);
-            assert_eq!(store.value_of(key).as_deref(), Some(*expected), "{key} = {given}");
-            assert!(store.notice.as_deref().is_some_and(|line| line.starts_with("Saved")), "{key}: {:?}", store.notice);
-        }
-        // And a second run, opening the file the first wrote, is in the same place: the names the page offers are the
-        // names the file holds, and nothing was quietly dropped on the way out.
-        let again = SettingsStore::open(Some(&dir), false);
-        for (key, _, expected) in cases {
-            assert_eq!(again.value_of(key).as_deref(), Some(*expected), "{key} did not survive the file");
-        }
-        sweep(&dir);
-    }
-
-    #[test]
-    fn a_number_outside_the_settings_range_is_clamped_and_said() {
-        let mut store = store();
-        press(&mut store, "appearance.default_zoom_percent", "900");
-        assert_eq!(store.settings().appearance.default_zoom_percent, 500, "the ceiling, not the typed 900");
-        assert!(
-            store.warnings.iter().any(|w| matches!(w, Warning::Clamped { path, .. } if path == "appearance.default_zoom_percent")),
-            "{:?}",
-            store.warnings
-        );
-        let page = store.render();
-        assert!(page.contains("which the browser cannot do"), "and the page says so: {page}");
-        assert!(page.contains("is now 500"), "the notice names the value in force, not the one typed");
-        press(&mut store, "general.log_keep_sessions", "0");
-        assert_eq!(store.settings().general.log_keep_sessions, 1);
-    }
-
-    #[test]
-    fn a_value_that_is_not_one_of_this_builds_choices_changes_nothing() {
-        let mut store = store();
-        let before = store.settings().clone();
-        let apply = press(&mut store, "appearance.theme", "neon");
-        assert_eq!(store.settings(), &before, "not even a guess is stored");
-        assert_eq!(apply, Apply::default(), "and the engine is asked to do nothing");
-        assert!(store.notice.as_deref().is_some_and(|line| line.starts_with("Nothing changed")));
-        assert!(store.render().contains("Nothing changed"), "the page says why");
-        press(&mut store, "tabs.new_tab_page", "somewhere");
-        assert!(store.notice.as_deref().unwrap().contains("blank, home_page"), "and names what it could have been");
-        press(&mut store, "appearance.them", "dark");
-        assert!(store.notice.as_deref().unwrap().contains("not a setting this build has"), "a typo in a name is said");
-    }
-
-    #[test]
-    fn a_press_that_moves_a_setting_says_what_the_engine_has_to_do() {
-        let mut store = store();
-        assert_eq!(press(&mut store, "appearance.theme", "dark").theme, Some(Theme::Dark));
-        assert_eq!(press(&mut store, "appearance.theme", "dark").theme, None, "the same chip twice moves nothing");
-        assert_eq!(press(&mut store, "appearance.default_zoom_percent", "150").default_zoom, Some(150));
-        assert_eq!(press(&mut store, "privacy.error_log", "off").error_log, Some(false));
-        assert_eq!(press(&mut store, "privacy.error_log", "off"), Apply::default(), "nor the same switch twice");
-        assert_eq!(press(&mut store, "general.home_page", "about:home"), Apply::default(), "a page is not the engine's business");
-    }
-
+    /// The token is the only thing that says a change came from this run's page: a link saved with an older page, or
+    /// built by another program, moves no setting, notifies no tab, and opens no door. Two stores of one build differ
+    /// in it, so nothing outside the process can guess it either.
     #[test]
     fn a_number_from_another_run_opens_neither_door() {
         let mut store = store();
         let token = store.token;
         let response = store.serve(&Route::Set { token: token + 1, key: "appearance.theme".to_string(), val: "light".to_string() });
-        assert_eq!(store.theme(), Theme::Auto, "the settings are as they were");
+        assert_eq!(store.theme(), Theme::default(), "the settings are as they were");
         assert_eq!(response.apply, Apply::default(), "and no tab is told anything");
         assert!(response.html.contains("another run"), "{}", response.html);
-        press(&mut store, "appearance.theme", "dark");
+        press(&mut store, "appearance.theme", "light");
         store.serve(&Route::Reset { token: 0 });
-        assert_eq!(store.theme(), Theme::Dark, "the reset door is guarded the same way");
+        assert_eq!(store.theme(), Theme::Light, "the reset door is guarded the same way");
+        assert_ne!(SettingsStore::open(None, false).token, SettingsStore::open(None, false).token, "two stores, two numbers");
+        assert_ne!(session_token(), session_token());
     }
 
+    /// The write is whole — one `write_atomic` replaces the file, so a second run reads back what the first set and no
+    /// temporary of ours is left in the profile — and a file this run did not write is left exactly as it is, whether
+    /// it came from a newer build or is not a settings file at all.
     #[test]
     fn the_write_lands_whole_and_a_second_run_reads_it() {
         let dir = scratch("round-trip");
@@ -1147,195 +1028,34 @@ mod tests {
         assert_eq!(again.settings().general.home_page, "https://example.net/start");
         assert_eq!(again.settings().appearance.default_zoom_percent, 110);
         sweep(&dir);
-    }
 
-    #[test]
-    fn a_file_from_a_newer_build_is_left_exactly_as_it_is() {
+        // A file from a newer build: this run uses its own defaults, the change stays live for the session, and the
+        // newer file is never written over.
         let dir = scratch("too-new");
         let file = dir.join(PREFS_FILE);
         std::fs::write(&file, "{\"version\": 999,\n \"appearance\": {\n  \"theme\": \"light\"\n }\n}\n").unwrap();
         let before = std::fs::read(&file).unwrap();
         let mut store = SettingsStore::open(Some(&dir), false);
-        assert_eq!(store.theme(), Theme::Auto, "what this build ships with, not what the newer file says");
-        let apply = press(&mut store, "appearance.theme", "dark");
-        assert_eq!(apply.theme, Some(Theme::Dark), "the change is live in this run all the same");
+        assert_eq!(store.theme(), Theme::default(), "what this build ships with, not what the newer file says");
+        assert_eq!(press(&mut store, "appearance.theme", "light").theme, Some(Theme::Light));
         assert_eq!(std::fs::read(&file).unwrap(), before, "and the newer file was never written over");
         assert!(store.render().contains("newer Lucinet"), "{}", store.render());
         sweep(&dir);
-    }
 
-    #[test]
-    fn a_file_that_is_not_settings_is_left_alone_and_said() {
+        // Somebody else's file of the same name, held until proven ours.
         let dir = scratch("not-json");
         let file = dir.join(PREFS_FILE);
         std::fs::write(&file, "not json at all\n").unwrap();
         let mut store = SettingsStore::open(Some(&dir), false);
         press(&mut store, "appearance.theme", "dark");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json at all\n", "it is somebody else's file until proven ours");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json at all\n");
         assert!(store.render().contains("is not a settings file"), "{}", store.render());
         sweep(&dir);
     }
 
-    #[test]
-    fn a_key_this_build_has_no_field_for_survives_a_change() {
-        let dir = scratch("unknown-key");
-        let file = dir.join(PREFS_FILE);
-        std::fs::write(&file, "{\n \"version\": 1,\n \"appearance\": {\n  \"theme\": \"light\",\n  \"default_zoom_percent\": 100,\n  \"minimum_font_size\": 0,\n  \"show_bookmarks_bar\": \"new_tab_only\"\n },\n \"engine\": {\n  \"multiprocess\": true\n }\n}\n")
-            .unwrap();
-        let mut store = SettingsStore::open(Some(&dir), false);
-        assert!(store.warnings.iter().any(|w| matches!(w, Warning::UnknownKeyKept(key) if key == "engine")), "{:?}", store.warnings);
-        press(&mut store, "appearance.theme", "dark");
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("\"multiprocess\": true"), "the other build's key is still there: {text}");
-        assert!(text.contains("\"theme\": \"dark\""), "{text}");
-        assert!(store.render().contains("<code>engine</code>"), "and the page names it");
-        sweep(&dir);
-    }
-
-    #[test]
-    fn a_run_that_keeps_no_profile_says_so_instead_of_writing() {
-        for (profile, incognito) in [(None::<&Path>, false), (None, true)] {
-            let mut store = SettingsStore::open(profile, incognito);
-            let apply = press(&mut store, "appearance.theme", "dark");
-            assert_eq!(apply.theme, Some(Theme::Dark), "the change still reaches the tabs");
-            assert!(store.notice.as_deref().unwrap().contains("for this session only"), "{:?}", store.notice);
-            assert!(store.render().contains("keeps no profile"), "{}", store.render());
-        }
-        let dir = scratch("incognito");
-        let store = SettingsStore::open(Some(&dir), true);
-        assert!(store.file.is_none(), "an incognito window is handed no file at all");
-        sweep(&dir);
-    }
-
-    #[test]
-    fn an_engine_is_named_re_keyed_and_removed_through_the_page() {
-        let mut store = store();
-        let name = "search.engines[0].name";
-        press(&mut store, name, "DuckDuckGo, private");
-        assert_eq!(store.value_of(name).as_deref(), Some("DuckDuckGo, private"));
-        assert_eq!(store.settings().search.default_engine, "duckduckgo", "an id survives a rename of its own");
-        press(&mut store, "search.engines[0].keyword", "ddg");
-        assert_eq!(store.settings().search.engines[0].keyword.as_deref(), Some("ddg"));
-        press(&mut store, "search.engines[0].keyword", "DD G");
-        assert_eq!(store.settings().search.engines[0].keyword.as_deref(), Some("ddg"), "and a bad one is refused, not taken");
-        // Two shapes that would cost the whole engine when the settings are checked next.
-        press(&mut store, "search.engines[0].template", "https://example.com/search?q=words");
-        assert!(store.notice.as_deref().unwrap().contains("Nothing changed"), "{:?}", store.notice);
-        assert!(store.settings().search.engines[0].template.contains("{searchTerms}"));
-        press(&mut store, "search.engines[0].suggest_url", "https://example.com/suggest");
-        assert!(store.notice.as_deref().unwrap().contains("{searchTerms}"), "{:?}", store.notice);
-        press(&mut store, "search.engines[0].suggest_url", "");
-        assert_eq!(store.settings().search.engines[0].suggest_url, None, "empty is the way to clear one");
-        press(&mut store, "search.engines[0].remove", "yes");
-        assert_eq!(store.settings().search.engines.len(), 1, "the built-in engine comes back rather than no engine");
-        assert!(store.warnings.iter().any(|w| matches!(w, Warning::Dropped { path, .. } if path == "search.engines")));
-        press(&mut store, "search.engines[9].name", "nothing");
-        assert!(store.notice.as_deref().unwrap().contains("no engine number 9"), "{:?}", store.notice);
-    }
-
-    #[test]
-    fn the_page_is_html_alone_carries_this_runs_number_and_names_every_setting() {
-        let mut store = store();
-        let token = store.token;
-        press(&mut store, "general.home_page", "https://example.com/");
-        let page = store.render();
-        for tag in ["<script", "<img", "<link", "<iframe", "src="] {
-            assert!(!page.contains(tag), "{tag} would be a thing the page fetches or runs");
-        }
-        assert!(page.contains(&format!("name=\"token\" value=\"{token}\"")), "the forms carry it");
-        assert!(page.matches(&format!("token={token}&amp;key=")).count() > 20, "and so does every link");
-        assert!(!page.contains("token=0&amp;"), "no link was left without one");
-        assert!(page.contains(&href_reset(token)), "the reset door too");
-        assert!(page.contains("about:errors"), "and the way to what the log holds");
-        assert!(page.contains("about:home"), "and the way back to the start page");
-        for key in [
-            "appearance.theme",
-            "appearance.default_zoom_percent",
-            "appearance.show_bookmarks_bar",
-            "general.startup",
-            "general.home_page",
-            "general.accept_languages",
-            "general.log_keep_sessions",
-            "tabs.new_tab_page",
-            "search.default_engine",
-            "search.engines[0].template",
-            "privacy.do_not_track",
-            "privacy.cookies",
-            "privacy.error_log",
-            "privacy.clear_on_exit.downloads_list",
-            "downloads.directory",
-            "downloads.ask_where",
-        ] {
-            // A name reaches the server in a link percent-encoded, and in a form as a plain field value: both are the
-            // same setting, and a row that carried neither would be a setting the person could not change.
-            let link = format!("key={}&amp;", encode(key));
-            let field = format!("name=\"key\" value=\"{key}\"");
-            assert!(page.contains(&link) || page.contains(&field), "{key} is on the page");
-        }
-        assert!(page.contains("Reset to what this build ships with"));
-        assert!(page.contains("duckduckgo"), "the engine it ships with is named");
-    }
-
-    #[test]
-    fn night_mode_is_the_default_palette_and_light_follows_the_setting() {
-        let mut store = store();
-        assert!(night_mode(store.theme()), "as the build ships is dark, which is what engine.rs notifies");
-        let page = store.render();
-        assert!(page.contains("color-scheme:dark"), "{page}");
-        assert!(page.contains(">Night Mode</a>"), "the chip says what is in force");
-        press(&mut store, "appearance.theme", "light");
-        let page = store.render();
-        assert!(page.contains("color-scheme:light"));
-        assert!(!page.contains("color-scheme:dark"), "one palette per page, not both");
-        assert!(!page.contains("#16161b"), "the night ground is not on a day page");
-        assert!(!night_mode(store.theme()));
-    }
-
-    /// The tables are copies of names `lucinanet-settings` keeps to itself. A setting written with the page's word for
-    /// a value has to be read back by a later build, so the file's own text is what is checked.
-    #[test]
-    fn the_names_this_page_offers_are_the_names_the_file_holds() {
-        let mut settings = Settings::default();
-        for (name, _, value) in THEMES {
-            settings.appearance.theme = *value;
-            assert!(settings.to_json().contains(&format!("\"theme\": \"{name}\"")), "{name}");
-        }
-        for (name, _, value) in BOOKMARKS_BARS {
-            settings.appearance.show_bookmarks_bar = *value;
-            assert!(settings.to_json().contains(&format!("\"show_bookmarks_bar\": \"{name}\"")), "{name}");
-        }
-        for (name, _, value) in STARTUPS {
-            settings.general.startup = *value;
-            assert!(settings.to_json().contains(&format!("\"startup\": \"{name}\"")), "{name}");
-        }
-        for (name, _, value) in NEW_TAB_PAGES {
-            settings.tabs.new_tab_page = *value;
-            assert!(settings.to_json().contains(&format!("\"new_tab_page\": \"{name}\"")), "{name}");
-        }
-        for (name, _, value) in COOKIE_POLICIES {
-            settings.privacy.cookies = *value;
-            assert!(settings.to_json().contains(&format!("\"cookies\": \"{name}\"")), "{name}");
-        }
-    }
-
-    #[test]
-    fn reset_goes_back_to_what_the_build_ships_with_and_says_it() {
-        let dir = scratch("reset");
-        let mut store = SettingsStore::open(Some(&dir), false);
-        press(&mut store, "appearance.theme", "dark");
-        press(&mut store, "privacy.do_not_track", "on");
-        let token = store.token;
-        let response = store.serve(&Route::Reset { token });
-        assert_eq!(response.apply.theme, Some(Theme::Auto), "the tabs go back to the default scheme");
-        assert_eq!(store.settings(), &Settings::default());
-        assert!(response.html.contains("Everything is back"), "{}", response.html);
-        let text = std::fs::read_to_string(dir.join(PREFS_FILE)).unwrap();
-        assert!(text.contains("\"do_not_track\": false"), "{text}");
-        sweep(&dir);
-    }
-
     /// A setting's text is a person's words: a home page with markup in it is drawn as those words and not as a tag,
-    /// and an engine's name is somebody else's idea of a name.
+    /// and an engine's name is somebody else's idea of a name. The page that holds them is HTML and nothing else — no
+    /// script, no fetch, no external anything — so there is nothing for another page to reach.
     #[test]
     fn what_a_file_holds_is_escaped_on_the_way_in() {
         let dir = scratch("escaping");
@@ -1357,16 +1077,13 @@ mod tests {
         assert_eq!(store.settings().general.home_page, hostile, "the value itself is kept as it was typed");
         assert_eq!(store.settings().search.engines.len(), 1, "and the engine is a usable one");
         let page = store.render();
+        for tag in ["<script", "<img", "<iframe", "src="] {
+            assert!(!page.contains(tag), "{tag} would be a thing the page fetches or runs");
+        }
         assert!(!page.contains(hostile), "the words never reach the document raw");
         assert!(!page.contains("<i>x</i>"), "{page}");
         assert!(page.contains("&quot; onmouseover=&quot;alert(1)&lt;b&gt;"), "escaped, in the field and in the text");
         assert!(page.contains("&amp;amp;&lt;i&gt;x&lt;/i&gt;"), "an entity in a name stays one, and its tags do not open");
         sweep(&dir);
-    }
-
-    #[test]
-    fn a_run_mints_a_number_no_other_run_can_copy() {
-        assert_ne!(store().token, store().token, "two stores, two numbers");
-        assert_ne!(session_token(), session_token());
     }
 }

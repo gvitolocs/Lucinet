@@ -1,5 +1,5 @@
 #!/bin/sh
-# mp-load (CO-C083, WP-02): with the `mp` feature and LUCINANET_MP=1, a local page loads and runs script in a content process.
+# mp-load (WP-02): with the `mp` feature and LUCINANET_MP=1, a local page loads and runs script in a content process.
 #   tests/mp/mp-load.sh [--bin PATH]
 #
 # A HARNESS build with `--features mp` (tools/build-harness.sh plus `--features mp`). Loads tests/mp/mp-load.html offscreen

@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  lucinet-ctl-driver.html: the page `tests/web/lucinet-ctl-driver.sh` drives, and nothing else. One file, no
+  network, no framework, no site — so what the driver gets wrong here is the driver's own doing and not a special case.
+  Every answer the script wants is written into the document as an attribute, so the check is one `eval` deep:
+    <html data-trusted>    whether the click that hit #go was a real event (`isTrusted`) or a script's synthetic one
+    <html data-picked>     which of the three `.multi` buttons took a click
+    #hit[data-xy]          the clientX,clientY a pointer click landed at — the coordinate mapping, as the page saw it
+    #card[data-input]      how many `input` events the field has had: real keys fire them, a `.value` written from script does not
+    #card.value            what the field holds
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lucinet-ctl-driver</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; color: #12121a; background: #fbfbfd; }
+  main { padding: 12px; }
+  /* A known box in the window's own CSS pixels: 40,120 with a centre at 190,220, so a click at that point is
+     checkable against what the page read off its own event. */
+  #hit { position: absolute; left: 360px; top: 120px; width: 300px; height: 200px; background: #dfe4f5; }
+  /* A banner painted over a button: the same rectangle, later in the document, so the hit test must name it. */
+  .blocked { position: relative; width: 240px; height: 60px; margin: 8px 0; }
+  .blocked button, .blocked .wall { position: absolute; left: 0; top: 0; width: 240px; height: 60px; }
+  .blocked .wall { background: rgba(190, 30, 30, 0.92); color: #fff; }
+  .tall { min-height: 2400px; }
+  #late { margin: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Driver fixture</h1>
+  <div id="hit">click here</div>
+  <p><button id="go">Add to basket</button></p>
+  <p><input id="card" type="text" aria-label="Card name"></p>
+  <p>
+    <button class="multi" data-n="0">Choice</button>
+    <button class="multi" data-n="1">Choice</button>
+    <button class="multi" data-n="2" id="third">Choice</button>
+  </p>
+  <p><button id="hidden" style="display:none">Hidden away</button></p>
+  <p><button id="dead" disabled>Pay now</button></p>
+  <p class="blocked">
+    <button id="covered">Covered</button>
+    <span class="wall">A banner painted over the button</span>
+  </p>
+  <p><button id="late" hidden>Later</button></p>
+  <p><input id="cc" type="text" aria-label="Card number" required readonly></p>
+  <p><input id="terms" type="checkbox" checked aria-label="Terms"></p>
+  <p class="tall">Two screens of page, so one button is genuinely below the window.</p>
+  <p><button id="low">Low down</button></p>
+</main>
+<script>
+  var root = document.documentElement;
+  document.getElementById("go").addEventListener("click", function (e) {
+    root.setAttribute("data-trusted", String(e.isTrusted));
+  });
+  var hit = document.getElementById("hit");
+  hit.addEventListener("click", function (e) {
+    hit.setAttribute("data-xy", Math.round(e.clientX) + "," + Math.round(e.clientY));
+  });
+  var card = document.getElementById("card");
+  card.addEventListener("input", function () {
+    var seen = Number(card.getAttribute("data-input") || 0);
+    card.setAttribute("data-input", String(seen + 1));
+  });
+  var multis = document.querySelectorAll(".multi");
+  for (var i = 0; i < multis.length; i++) {
+    multis[i].addEventListener("click", function (e) {
+      root.setAttribute("data-picked", e.currentTarget.getAttribute("data-n"));
+    });
+  }
+  // The element a `wait --selector` is meant to catch: the page shows it when it is ready, and the driver is
+  // meant to notice because the page changed — not because it woke up on a timer of its own.
+  setTimeout(function () { document.getElementById("late").hidden = false; }, 1200);
+  console.log("driver-fixture-ready");
+</script>
+</body>
+</html>

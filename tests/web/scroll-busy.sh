@@ -1,5 +1,5 @@
 #!/bin/sh
-# scroll-busy: does scrolling wait for script? (SCROLL-02, and the regression test for the planned "a scroll the
+# scroll-busy: does scrolling wait for script? (and the regression test for the planned "a scroll the
 # renderer applies at once when no blocking listener is on the path".)
 #   tests/web/scroll-busy.sh [--bin PATH] [--steps N] [--delta PX] [--scale N]
 #

@@ -360,8 +360,11 @@ mod tests {
     const DAY: i64 = 86_400_000_000;
     const NOW: i64 = 1_730_000_000_000_000;
 
+    /// The decision order, all of it: a secure-context feature on an insecure origin is blocked before anything
+    /// stored is looked at; a non-expired entry wins over the default and over an embargo; an embargo in force blocks
+    /// what the default would have prompted for; and the feature's own default answers the rest.
     #[test]
-    fn insecure_origin_blocks_secure_features() {
+    fn decide_is_secure_context_then_stored_then_embargo_then_default() {
         let mut p = Permissions::new();
         let insecure = "http://example.org";
         for f in [Geolocation, Camera, Microphone, Notifications, Push, Midi, Bluetooth, ClipboardRead, DeviceInfo, ScreenWakeLock, PersistentStorage] {
@@ -373,90 +376,56 @@ mod tests {
         // Features that do not need a secure context are not affected.
         assert_eq!(p.decide(insecure, Gamepad, NOW), Decision::Allow);
         assert_eq!(p.decide("file://", Camera, NOW), Decision::Block);
-    }
-
-    #[test]
-    fn localhost_and_loopback_are_secure_for_decide() {
-        let p = Permissions::new();
         for o in ["http://localhost:3000", "http://127.0.0.1", "http://[::1]:8080", "https://example.org"] {
             assert_eq!(p.decide(o, Camera, NOW), Decision::Prompt, "{o}");
         }
-    }
 
-    #[test]
-    fn popups_default_blocks() {
-        assert_eq!(Permissions::new().decide(A, Popups, NOW), Decision::Block);
-        let mut p = Permissions::new();
-        p.set(A, Popups, Setting::Allow, Expiry::Forever);
-        assert_eq!(p.decide(A, Popups, NOW), Decision::Allow);
-    }
-
-    #[test]
-    fn decide_default_ask_prompts() {
-        let p = Permissions::new();
+        // The defaults: an `Ask` feature prompts, Popups and Autoplay block, sensors allow.
         assert_eq!(p.decide(A, Geolocation, NOW), Decision::Prompt);
         assert_eq!(p.decide(A, Notifications, NOW), Decision::Prompt);
+        assert_eq!(p.decide(A, Popups, NOW), Decision::Block);
         assert_eq!(p.decide(A, BackgroundSync, NOW), Decision::Allow);
-    }
 
-    #[test]
-    fn decide_stored_allow_and_block_win_over_default() {
-        let mut p = Permissions::new();
+        // A stored answer wins over the default, and only for the origin it was stored for.
+        p.set(A, Popups, Setting::Allow, Expiry::Forever);
+        assert_eq!(p.decide(A, Popups, NOW), Decision::Allow);
         p.set(A, Camera, Setting::Allow, Expiry::Forever);
-        p.set(A, Popups, Setting::Allow, Expiry::Session);
         p.set(A, BackgroundSync, Setting::Block, Expiry::Forever);
         assert_eq!(p.decide(A, Camera, NOW), Decision::Allow);
-        assert_eq!(p.decide(A, Popups, NOW), Decision::Allow);
         assert_eq!(p.decide(A, BackgroundSync, NOW), Decision::Block);
         assert_eq!(p.decide(B, Camera, NOW), Decision::Prompt);
-    }
 
-    #[test]
-    fn decide_stored_beats_embargo() {
-        let mut p = Permissions::new();
+        // An embargo blocks what the default would have prompted for, and a stored answer beats it.
         for _ in 0..3 {
             p.record_answer(A, Camera, Answer::Dismissed, NOW);
         }
-        assert_eq!(p.decide(A, Camera, NOW + 1), Decision::Block);
-        p.set(A, Camera, Setting::Allow, Expiry::Forever);
         assert_eq!(p.decide(A, Camera, NOW + 1), Decision::Allow);
-        // After an explicit allow removed the stored entry the embargo applies again.
         assert!(p.remove(A, Camera));
         assert_eq!(p.decide(A, Camera, NOW + 1), Decision::Block);
     }
 
+    /// A stored answer's expiry is inclusive at its end and exclusive at the next microsecond, an expired answer is
+    /// ignored before any purge runs, and `entries` lists what is left sorted by origin then feature.
     #[test]
-    fn set_ask_removes_entry() {
+    fn stored_answers_expiry_purge_and_order() {
         let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::Forever);
         p.set(A, Camera, Setting::Ask, Expiry::Forever);
         assert_eq!(p.stored(A, Camera, NOW), None);
         assert!(p.entries(NOW).is_empty());
         assert!(!p.remove(A, Camera));
-    }
 
-    #[test]
-    fn expiry_until_is_exclusive_at_boundary() {
-        let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::Until(1000));
         assert!(p.stored(A, Camera, 999).is_some());
         assert!(p.stored(A, Camera, 1000).is_none());
         assert_eq!(p.decide(A, Camera, 999), Decision::Allow);
         assert_eq!(p.decide(A, Camera, 1000), Decision::Prompt);
-    }
 
-    #[test]
-    fn expired_entry_ignored_before_purge() {
-        let mut p = Permissions::new();
         p.set(A, Camera, Setting::Block, Expiry::Until(5));
         assert_eq!(p.stored(A, Camera, 6), None);
         assert!(p.entries(6).is_empty());
         assert_eq!(p.decide(A, Camera, 6), Decision::Prompt);
-    }
 
-    #[test]
-    fn purge_expired_counts_and_removes() {
-        let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::Until(5));
         p.set(A, Microphone, Setting::Allow, Expiry::Until(50));
         p.set(A, Geolocation, Setting::Allow, Expiry::Forever);
@@ -466,10 +435,22 @@ mod tests {
         assert_eq!(p.purge_expired(10), 0);
         assert_eq!(p.purge_expired(100), 1);
         assert_eq!(p.entries(100).len(), 2);
+
+        // `entries` is sorted by origin, then by feature, and holds only what has not expired at `now_us`.
+        p.clear();
+        p.set(B, Camera, Setting::Allow, Expiry::Forever);
+        p.set(A, Microphone, Setting::Allow, Expiry::Forever);
+        p.set(A, Camera, Setting::Block, Expiry::Session);
+        p.set(A, Push, Setting::Allow, Expiry::Until(10));
+        let got: Vec<_> = p.entries(10).into_iter().map(|e| (e.origin, e.feature)).collect();
+        assert_eq!(got, vec![(A.to_owned(), Camera), (A.to_owned(), Microphone), (B.to_owned(), Camera)]);
     }
 
+    /// What each lifetime costs: a quit drops `Session` and `OneTime`, closing the origin's tabs drops its
+    /// `OneTime` and nothing else, and `reset_site` / `clear` forget answers, counts and embargoes alike — except
+    /// that a quit keeps the prompt counts, because Chromium keeps them in the profile.
     #[test]
-    fn session_entries_dropped_by_session_end() {
+    fn lifetimes_session_origin_closed_reset_and_clear() {
         let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::Session);
         p.set(A, Microphone, Setting::Allow, Expiry::OneTime);
@@ -478,19 +459,7 @@ mod tests {
         p.session_end();
         let left: Vec<_> = p.entries(NOW).into_iter().map(|e| e.feature).collect();
         assert_eq!(left, vec![Geolocation, Push]);
-    }
 
-    #[test]
-    fn onetime_entries_dropped_by_origin_closed() {
-        let mut p = Permissions::new();
-        p.set(A, Camera, Setting::Allow, Expiry::OneTime);
-        p.origin_closed(A);
-        assert_eq!(p.stored(A, Camera, NOW), None);
-    }
-
-    #[test]
-    fn origin_closed_leaves_other_origins_and_forever_entries() {
-        let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::OneTime);
         p.set(A, Microphone, Setting::Allow, Expiry::Forever);
         p.set(A, Geolocation, Setting::Allow, Expiry::Session);
@@ -500,66 +469,61 @@ mod tests {
         assert!(p.stored(A, Microphone, NOW).is_some());
         assert!(p.stored(A, Geolocation, NOW).is_some());
         assert!(p.stored(B, Camera, NOW).is_some());
+
+        // The counts survive a quit, so two before it and two after make four.
+        let mut p = Permissions::new();
+        for _ in 0..2 {
+            p.record_answer(A, Camera, Answer::Ignored, NOW);
+        }
+        p.session_end();
+        p.record_answer(A, Camera, Answer::Ignored, NOW);
+        p.record_answer(A, Camera, Answer::Ignored, NOW);
+        assert!(p.embargoed_until(A, Camera, NOW + 1).is_some());
+        p.set(A, Camera, Setting::Allow, Expiry::Forever);
+
+        // `reset_site` forgets one origin's answers, counts and embargoes, and no other origin's.
+        p.set(B, Camera, Setting::Allow, Expiry::Forever);
+        for _ in 0..3 {
+            p.record_answer(B, Geolocation, Answer::Dismissed, NOW);
+        }
+        p.reset_site(A);
+        assert_eq!(p.stored(A, Camera, NOW), None);
+        assert_eq!(p.embargoed_until(A, Camera, NOW + 1), None);
+        assert!(p.stored(B, Camera, NOW).is_some());
+        assert_eq!(p.embargoed_until(B, Geolocation, NOW + 1), Some(NOW + 7 * DAY));
+        assert_eq!(p.entries(NOW).len(), 1);
+
+        p.clear();
+        assert!(p.entries(NOW).is_empty());
+        assert_eq!(p.embargoed_until(B, Geolocation, NOW + 1), None);
+        assert_eq!(p.to_json(), r#"{"version":1,"entries":[],"embargo":[]}"#);
     }
 
+    /// What a prompt answer does: Allowed and Denied store an entry and clear that (origin, feature)'s counts and
+    /// embargo; Dismissed and Ignored count, three of the first or four of the second starting a seven-day embargo,
+    /// per origin and per feature, and never reset by the embargo itself.
     #[test]
-    fn record_allowed_forever_stores_allow() {
+    fn prompt_answers_store_and_embargo_at_the_limits() {
         let mut p = Permissions::new();
         p.record_answer(A, Camera, Answer::Allowed(Expiry::Forever), NOW);
         assert_eq!(p.stored(A, Camera, NOW), Some((Setting::Allow, Expiry::Forever)));
         p.record_answer(A, Microphone, Answer::Allowed(Expiry::OneTime), NOW);
         assert_eq!(p.stored(A, Microphone, NOW), Some((Setting::Allow, Expiry::OneTime)));
-    }
-
-    #[test]
-    fn record_denied_session_stores_block() {
-        let mut p = Permissions::new();
         p.record_answer(A, Geolocation, Answer::Denied(Expiry::Session), NOW);
         assert_eq!(p.stored(A, Geolocation, NOW), Some((Setting::Block, Expiry::Session)));
         assert_eq!(p.decide(A, Geolocation, NOW), Decision::Block);
-    }
 
-    #[test]
-    fn allowed_clears_dismissal_counter() {
-        let mut p = Permissions::new();
-        p.record_answer(A, Camera, Answer::Dismissed, NOW);
-        p.record_answer(A, Camera, Answer::Dismissed, NOW);
-        p.record_answer(A, Camera, Answer::Allowed(Expiry::OneTime), NOW);
-        p.remove(A, Camera);
-        // Two dismissals before and one after would be three; the allow reset the count, so no embargo.
-        p.record_answer(A, Camera, Answer::Dismissed, NOW);
-        assert_eq!(p.embargoed_until(A, Camera, NOW), None);
-        // A deny also clears the ignore count and a running embargo.
-        for _ in 0..3 {
-            p.record_answer(A, Camera, Answer::Dismissed, NOW);
-        }
-        assert!(p.embargoed_until(A, Camera, NOW + 1).is_some());
-        p.record_answer(A, Camera, Answer::Denied(Expiry::Session), NOW);
-        p.remove(A, Camera);
-        assert_eq!(p.embargoed_until(A, Camera, NOW + 1), None);
-    }
-
-    #[test]
-    fn three_dismissals_start_seven_day_embargo() {
-        let mut p = Permissions::new();
-        p.record_answer(A, Notifications, Answer::Dismissed, NOW);
-        p.record_answer(A, Notifications, Answer::Dismissed, NOW);
-        p.record_answer(A, Notifications, Answer::Dismissed, NOW + 5);
-        assert_eq!(p.embargoed_until(A, Notifications, NOW + 6), Some(NOW + 5 + 7 * DAY));
-        assert_eq!(p.decide(A, Notifications, NOW + 6), Decision::Block);
-    }
-
-    #[test]
-    fn two_dismissals_do_not_embargo() {
+        // Two dismissals are not an embargo; three are, at the third's own time.
         let mut p = Permissions::new();
         p.record_answer(A, Notifications, Answer::Dismissed, NOW);
         p.record_answer(A, Notifications, Answer::Dismissed, NOW);
         assert_eq!(p.embargoed_until(A, Notifications, NOW), None);
         assert_eq!(p.decide(A, Notifications, NOW), Decision::Prompt);
-    }
+        p.record_answer(A, Notifications, Answer::Dismissed, NOW + 5);
+        assert_eq!(p.embargoed_until(A, Notifications, NOW + 6), Some(NOW + 5 + 7 * DAY));
+        assert_eq!(p.decide(A, Notifications, NOW + 6), Decision::Block);
 
-    #[test]
-    fn four_ignores_start_embargo() {
+        // Three ignores are not; the fourth is.
         let mut p = Permissions::new();
         for _ in 0..3 {
             p.record_answer(A, Geolocation, Answer::Ignored, NOW);
@@ -567,10 +531,25 @@ mod tests {
         assert_eq!(p.embargoed_until(A, Geolocation, NOW), None);
         p.record_answer(A, Geolocation, Answer::Ignored, NOW);
         assert_eq!(p.embargoed_until(A, Geolocation, NOW), Some(NOW + 7 * DAY));
-    }
 
-    #[test]
-    fn embargo_ends_after_seven_days() {
+        // An allow or a deny clears the count, so the dismissals either side of it do not add up.
+        let mut p = Permissions::new();
+        p.record_answer(A, Camera, Answer::Dismissed, NOW);
+        p.record_answer(A, Camera, Answer::Dismissed, NOW);
+        p.record_answer(A, Camera, Answer::Allowed(Expiry::OneTime), NOW);
+        p.remove(A, Camera);
+        p.record_answer(A, Camera, Answer::Dismissed, NOW);
+        assert_eq!(p.embargoed_until(A, Camera, NOW), None);
+        for _ in 0..3 {
+            p.record_answer(A, Camera, Answer::Dismissed, NOW);
+        }
+        assert!(p.embargoed_until(A, Camera, NOW + 1).is_some());
+        p.record_answer(A, Camera, Answer::Denied(Expiry::Session), NOW);
+        p.remove(A, Camera);
+        assert_eq!(p.embargoed_until(A, Camera, NOW + 1), None);
+
+        // The embargo ends exactly at its end, and Chromium does not reset the count: the next dismissal after it
+        // starts a new one at once.
         let mut p = Permissions::new();
         for _ in 0..3 {
             p.record_answer(A, Camera, Answer::Dismissed, NOW);
@@ -578,13 +557,10 @@ mod tests {
         let end = NOW + 7 * DAY;
         assert_eq!(p.decide(A, Camera, end - 1), Decision::Block);
         assert_eq!(p.decide(A, Camera, end), Decision::Prompt);
-        // Chromium does not reset the count: the next dismissal after the embargo starts a new one at once.
         p.record_answer(A, Camera, Answer::Dismissed, end + 1);
         assert_eq!(p.embargoed_until(A, Camera, end + 2), Some(end + 1 + 7 * DAY));
-    }
 
-    #[test]
-    fn embargo_is_per_feature_per_origin() {
+        // Per origin and per feature: nothing adds up across the two axes.
         let mut p = Permissions::new();
         for _ in 0..3 {
             p.record_answer(A, Camera, Answer::Dismissed, NOW);
@@ -593,43 +569,16 @@ mod tests {
         assert_eq!(p.embargoed_until(A, Microphone, NOW + 1), None);
         assert_eq!(p.embargoed_until(B, Camera, NOW + 1), None);
         assert_eq!(p.decide(B, Camera, NOW + 1), Decision::Prompt);
-        // Dismissals and ignores of different features do not add up.
         p.record_answer(B, Camera, Answer::Dismissed, NOW);
         p.record_answer(B, Microphone, Answer::Dismissed, NOW);
         p.record_answer(B, Camera, Answer::Dismissed, NOW);
         assert_eq!(p.embargoed_until(B, Camera, NOW + 1), None);
     }
 
+    /// Only the persistent state is written: Forever and Until entries, counts and embargoes, never Session or
+    /// OneTime. The bytes depend on the settings and on nothing else, so two builds of the same state agree.
     #[test]
-    fn reset_site_removes_all_features_of_origin() {
-        let mut p = Permissions::new();
-        p.set(A, Camera, Setting::Allow, Expiry::Forever);
-        p.set(A, Microphone, Setting::Block, Expiry::Session);
-        p.set(B, Camera, Setting::Allow, Expiry::Forever);
-        for _ in 0..3 {
-            p.record_answer(A, Geolocation, Answer::Dismissed, NOW);
-        }
-        p.reset_site(A);
-        assert!(p.entries(NOW).iter().all(|e| e.origin == B));
-        assert_eq!(p.entries(NOW).len(), 1);
-        assert_eq!(p.embargoed_until(A, Geolocation, NOW + 1), None);
-    }
-
-    #[test]
-    fn clear_removes_everything() {
-        let mut p = Permissions::new();
-        p.set(A, Camera, Setting::Allow, Expiry::Forever);
-        for _ in 0..3 {
-            p.record_answer(B, Camera, Answer::Dismissed, NOW);
-        }
-        p.clear();
-        assert!(p.entries(NOW).is_empty());
-        assert_eq!(p.embargoed_until(B, Camera, NOW + 1), None);
-        assert_eq!(p.to_json(), r#"{"version":1,"entries":[],"embargo":[]}"#);
-    }
-
-    #[test]
-    fn json_roundtrip_persistent_only() {
+    fn json_roundtrip_keeps_only_the_persistent_and_is_deterministic() {
         let mut p = Permissions::new();
         p.set(A, Camera, Setting::Allow, Expiry::Forever);
         p.set(A, Microphone, Setting::Block, Expiry::Until(NOW + 10));
@@ -658,10 +607,7 @@ mod tests {
         assert!(q.embargoed_until(B, Camera, NOW + 3).is_some());
         let again = Permissions::from_json(&q.to_json(), NOW).expect("reloads");
         assert_eq!(again.to_json(), q.to_json());
-    }
 
-    #[test]
-    fn json_deterministic() {
         let build = |order: &[(&str, Feature)]| {
             let mut p = Permissions::new();
             for &(o, f) in order {
@@ -684,8 +630,11 @@ mod tests {
         );
     }
 
+    /// What a file this build did not write is treated as: an entry that expired before `now_us` and an entry for a
+    /// feature this build lacks both go quietly, an ended embargo goes but its count stays, and bad syntax, a wrong
+    /// version and a setting name that is not `allow` or `block` are errors.
     #[test]
-    fn json_drops_expired_on_load() {
+    fn json_drops_expired_and_unknown_and_rejects_bad_files() {
         let text = r#"{"version":1,"entries":[
             {"origin":"https://example.org","feature":"camera","setting":"allow","until":100},
             {"origin":"https://example.org","feature":"microphone","setting":"allow","until":101},
@@ -699,10 +648,7 @@ mod tests {
         let mut p = p;
         p.record_answer(A, Push, Answer::Dismissed, 100);
         assert!(p.embargoed_until(A, Push, 101).is_some());
-    }
 
-    #[test]
-    fn json_drops_unknown_feature() {
         let text = r#"{"version":1,"entries":[
             {"origin":"https://example.org","feature":"teleportation","setting":"allow"},
             {"origin":"https://example.org","feature":"camera","setting":"allow"}],
@@ -710,10 +656,7 @@ mod tests {
         let p = Permissions::from_json(text, 0).expect("loads");
         assert_eq!(p.entries(0).len(), 1);
         assert_eq!(p.to_json().matches("teleportation").count(), 0);
-    }
 
-    #[test]
-    fn json_rejects_bad_version_and_garbage() {
         assert_eq!(Permissions::from_json(r#"{"version":2,"entries":[]}"#, 0).err(), Some(PermissionsError::Version(2)));
         assert_eq!(Permissions::from_json(r#"{"version":0}"#, 0).err(), Some(PermissionsError::Version(0)));
         assert!(matches!(Permissions::from_json("not json", 0), Err(PermissionsError::Syntax(_))));
@@ -727,28 +670,5 @@ mod tests {
         ));
         // A version too large for u32 is still a version error, not a panic.
         assert_eq!(Permissions::from_json(r#"{"version":99999999999}"#, 0).err(), Some(PermissionsError::Version(u32::MAX)));
-    }
-
-    #[test]
-    fn entries_sorted_and_unexpired() {
-        let mut p = Permissions::new();
-        p.set(B, Camera, Setting::Allow, Expiry::Forever);
-        p.set(A, Microphone, Setting::Allow, Expiry::Forever);
-        p.set(A, Camera, Setting::Block, Expiry::Session);
-        p.set(A, Push, Setting::Allow, Expiry::Until(10));
-        let got: Vec<_> = p.entries(10).into_iter().map(|e| (e.origin, e.feature)).collect();
-        assert_eq!(got, vec![(A.to_owned(), Camera), (A.to_owned(), Microphone), (B.to_owned(), Camera)]);
-    }
-
-    #[test]
-    fn session_end_keeps_prompt_counts() {
-        let mut p = Permissions::new();
-        for _ in 0..2 {
-            p.record_answer(A, Camera, Answer::Ignored, NOW);
-        }
-        p.session_end();
-        p.record_answer(A, Camera, Answer::Ignored, NOW);
-        p.record_answer(A, Camera, Answer::Ignored, NOW);
-        assert!(p.embargoed_until(A, Camera, NOW + 1).is_some());
     }
 }

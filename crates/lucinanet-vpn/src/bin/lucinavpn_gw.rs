@@ -532,7 +532,7 @@ fn enable_host_policy_routing() {
     let _ = ip_cmd(&[
         "rule", "add", "pref", &p5191,
         "iif", TAILSCALE_IF,
-        "to", "192.168.178.0/24",
+        "to", "192.168.1.0/24",
         "lookup", "main",
     ]);
 
@@ -900,28 +900,18 @@ fn get_flag_value(args: &[String], flag: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// The two words a caller may hand the gateway: a two-letter country, upper-cased, and one of the two ip
+    /// types. Everything else is refused, because everything else would reach a remote shell.
     #[test]
-    fn country_code_validation_accepts_valid_codes() {
+    fn country_and_ip_type_validation() {
         assert_eq!(validate_country("DE").unwrap(), "DE");
         assert_eq!(validate_country("de").unwrap(), "DE");
         assert_eq!(validate_country("it").unwrap(), "IT");
         assert_eq!(validate_country("Fr").unwrap(), "FR");
-    }
+        for bad in ["", "d", "usa", "d1", "de ", " d", "it; rm -rf", "\u{1f1e9}\u{1f1f9}"] {
+            assert!(validate_country(bad).is_err(), "{bad:?}");
+        }
 
-    #[test]
-    fn country_code_validation_rejects_invalid() {
-        assert!(validate_country("").is_err());
-        assert!(validate_country("d").is_err());
-        assert!(validate_country("usa").is_err());
-        assert!(validate_country("d1").is_err());
-        assert!(validate_country("de ").is_err());
-        assert!(validate_country(" d").is_err());
-        assert!(validate_country("it; rm -rf").is_err());
-        assert!(validate_country("\u{1f1e9}\u{1f1f9}").is_err());
-    }
-
-    #[test]
-    fn ip_type_validation() {
         assert_eq!(validate_ip_type("residential").unwrap(), "residential");
         assert_eq!(validate_ip_type("hosting").unwrap(), "hosting");
         assert!(validate_ip_type("datacenter").is_err());
@@ -929,8 +919,10 @@ mod tests {
         assert!(validate_ip_type("RESIDENTIAL").is_err());
     }
 
+    /// The `mystvpn countries` table: two letters, a name, and nothing else. A header row, a three-letter code,
+    /// digits and blank lines are not countries, and extra spaces between the two fields are not a second country.
     #[test]
-    fn parse_countries_table_basic() {
+    fn parses_countries_table() {
         let output = "\
 DE  Germany
 FR  France
@@ -947,10 +939,7 @@ NL  Netherlands
         assert_eq!(countries[2].name, "Italy");
         assert_eq!(countries[3].code, "NL");
         assert_eq!(countries[3].name, "Netherlands");
-    }
 
-    #[test]
-    fn parse_countries_table_skips_malformed_lines() {
         let output = "\
 CODE  COUNTRY
 DE  Germany
@@ -963,34 +952,28 @@ FR  France
         assert_eq!(countries.len(), 2);
         assert_eq!(countries[0].code, "DE");
         assert_eq!(countries[1].code, "FR");
+
+        assert_eq!(parse_countries_table("DE    Germany\n").len(), 1);
+        assert_eq!(parse_countries_table("DE    Germany\n")[0].name, "Germany");
+        assert!(parse_countries_table("").is_empty());
+        assert!(parse_countries_table("\n\n  \n").is_empty());
     }
 
+    /// What the box's answer says about this machine: the verified exit and its country, a login that has to be
+    /// approved and the url to approve it at. An answer that is missing a field, is not JSON, or has a number where
+    /// a string belongs is nothing rather than a guess.
     #[test]
-    fn parse_countries_table_handles_extra_spaces() {
-        let output = "DE    Germany\n";
-        let countries = parse_countries_table(output);
-        assert_eq!(countries.len(), 1);
-        assert_eq!(countries[0].name, "Germany");
-    }
-
-    #[test]
-    fn parse_ipinfo_success() {
-        let raw = r#"{"ip":"1.2.3.4","country":"DE","city":"Berlin"}"#;
-        let (ip, country) = parse_ipinfo(raw).unwrap();
+    fn the_answer_about_this_machine_is_read_or_refused() {
+        let (ip, country) = parse_ipinfo(r#"{"ip":"1.2.3.4","country":"DE","city":"Berlin"}"#).unwrap();
         assert_eq!(ip, "1.2.3.4");
         assert_eq!(country, "DE");
-    }
-
-    #[test]
-    fn parse_ipinfo_missing_fields() {
         assert!(parse_ipinfo(r#"{"ip":"1.2.3.4"}"#).is_none());
         assert!(parse_ipinfo(r#"{"country":"DE"}"#).is_none());
+        assert!(parse_ipinfo(r#"{"ip":123,"country":"DE"}"#).is_none());
+        assert!(parse_ipinfo(r#"{"ip":"1.2.3.4","country":42}"#).is_none());
         assert!(parse_ipinfo("not json").is_none());
         assert!(parse_ipinfo("").is_none());
-    }
 
-    #[test]
-    fn login_required_detection() {
         assert!(is_login_required("HTTP 401 Unauthorized"));
         assert!(is_login_required("Error: not authenticated, please sign in"));
         assert!(is_login_required("login required to continue"));
@@ -998,25 +981,20 @@ FR  France
         assert!(is_login_required("401"));
         assert!(!is_login_required("connected successfully"));
         assert!(!is_login_required(""));
-    }
 
-    #[test]
-    fn extract_auth_url_finds_https_url() {
         let output = "Please visit https://auth.mysterium.network/verify?token=abc123 to approve\n";
         assert_eq!(
             extract_auth_url(output).unwrap(),
             "https://auth.mysterium.network/verify?token=abc123"
         );
-    }
-
-    #[test]
-    fn extract_auth_url_no_url() {
         assert!(extract_auth_url("no url here").is_none());
         assert!(extract_auth_url("").is_none());
     }
 
+    /// The JSON shapes the CLI answers with. A field that is `None` is left out rather than written as `null`,
+    /// because the reader tells the states apart by whether a key is there.
     #[test]
-    fn status_json_serialization() {
+    fn the_json_shapes_the_cli_answers_with() {
         let status = GwStatus {
             state: "connected_verified",
             verified_ip: Some("1.2.3.4".to_string()),
@@ -1032,10 +1010,7 @@ FR  France
         assert_eq!(v["requested_country"], "DE");
         assert_eq!(v["requested_ip_type"], "residential");
         assert_eq!(v["shared_exit_note"], SHARED_EXIT_NOTE);
-    }
 
-    #[test]
-    fn status_json_omits_none_fields() {
         let status = GwStatus {
             state: "off",
             verified_ip: None,
@@ -1051,10 +1026,7 @@ FR  France
         assert!(v.get("requested_country").is_none());
         assert!(v.get("requested_ip_type").is_none());
         assert_eq!(v["shared_exit_note"], SHARED_EXIT_NOTE);
-    }
 
-    #[test]
-    fn countries_response_serialization() {
         let resp = CountriesResponse {
             ip_type: "residential".to_string(),
             countries: vec![
@@ -1067,10 +1039,7 @@ FR  France
         assert_eq!(v["countries"].as_array().unwrap().len(), 2);
         assert_eq!(v["countries"][0]["code"], "DE");
         assert_eq!(v["countries"][0]["name"], "Germany");
-    }
 
-    #[test]
-    fn login_required_serialization() {
         let lr = LoginRequired {
             state: "login_required",
             auth_url: Some("https://auth.example.com/x".to_string()),
@@ -1083,82 +1052,44 @@ FR  France
             state: "login_required",
             auth_url: None,
         };
-        let v2 = no_url.into_json();
-        assert!(v2.get("auth_url").is_none());
+        assert!(no_url.into_json().get("auth_url").is_none());
     }
 
+    /// The argv the gateway builds for `ip netns exec` and for `iptables`/`ip6tables`. Neither helper ever embeds
+    /// the binary name — callers hand it to `Command::new` — and the tail of `netns_cmd` starts with `netns` so
+    /// that `&netns_cmd(...)[1..]` never duplicates the `ip`.
     #[test]
-    fn netns_cmd_builds_correct_argv() {
-        let args = netns_cmd(NS, "mystvpn", &["connect", "--country", "DE"]);
-        assert_eq!(args, vec![
-            "ip", "netns", "exec", NS, "mystvpn", "connect", "--country", "DE"
-        ]);
-    }
-
-    #[test]
-    fn netns_cmd_tail_starts_with_netns() {
-        // run_in_ns / ip_cmd_ns pass `&netns_cmd(...)[1..]` to Command::new("ip"), so the tail
-        // must start with "netns" (never a duplicated "ip").
+    fn netns_and_iptables_argv() {
+        assert_eq!(
+            netns_cmd(NS, "mystvpn", &["connect", "--country", "DE"]),
+            vec!["ip", "netns", "exec", NS, "mystvpn", "connect", "--country", "DE"]
+        );
         let full = netns_cmd(NS, "mystvpn", &["connect"]);
         assert!(full[0] == "ip");
         assert_eq!(full[1..][0], "netns");
+        assert_eq!(netns_cmd(NS, "ip", &["-o", "link", "show"])[1..][0], "netns");
 
-        let ip_full = netns_cmd(NS, "ip", &["-o", "link", "show"]);
-        assert_eq!(ip_full[1..][0], "netns");
-    }
-
-    #[test]
-    fn iptables_argv_with_table() {
-        let argv = iptables_argv(
-            Some("nat"),
-            "-A",
-            "POSTROUTING",
-            &["-s", SUBNET, "-o", UPLINK, "-j", "MASQUERADE"],
+        assert_eq!(
+            iptables_argv(Some("nat"), "-A", "POSTROUTING", &["-s", SUBNET, "-o", UPLINK, "-j", "MASQUERADE"]),
+            vec!["-t", "nat", "-A", "POSTROUTING", "-s", SUBNET, "-o", UPLINK, "-j", "MASQUERADE"]
         );
         assert_eq!(
-            argv,
-            vec![
-                "-t", "nat", "-A", "POSTROUTING",
-                "-s", SUBNET, "-o", UPLINK, "-j", "MASQUERADE"
-            ]
+            iptables_argv(None, "-C", "FORWARD", &["-i", VETH_A, "-j", "ACCEPT"]),
+            vec!["-C", "FORWARD", "-i", VETH_A, "-j", "ACCEPT"]
         );
-    }
-
-    #[test]
-    fn iptables_argv_without_table() {
-        let argv = iptables_argv(None, "-C", "FORWARD", &["-i", VETH_A, "-j", "ACCEPT"]);
-        assert_eq!(argv, vec!["-C", "FORWARD", "-i", VETH_A, "-j", "ACCEPT"]);
-    }
-
-    #[test]
-    fn iptables_argv_never_contains_binary_name() {
-        // The helper must never embed the binary name; callers pass it to Command::new.
+        // `-C` and `-A` for the same rule differ only in the op position.
+        assert_eq!(
+            iptables_argv(Some("nat"), "-C", "POSTROUTING", &["-j", "MASQUERADE"]),
+            vec!["-t", "nat", "-C", "POSTROUTING", "-j", "MASQUERADE"]
+        );
+        assert_eq!(
+            iptables_argv(Some("nat"), "-A", "POSTROUTING", &["-j", "MASQUERADE"]),
+            vec!["-t", "nat", "-A", "POSTROUTING", "-j", "MASQUERADE"]
+        );
         let with_table = iptables_argv(Some("filter"), "-D", "FORWARD", &[]);
         let without_table = iptables_argv(None, "-I", "FORWARD", &["-j", "REJECT"]);
         assert!(!with_table.iter().any(|s| s == "iptables" || s == "ip6tables"));
         assert!(!without_table.iter().any(|s| s == "iptables" || s == "ip6tables"));
-    }
-
-    #[test]
-    fn iptables_argv_check_and_add_share_shape() {
-        // -C and -A for the same rule differ only in the op position.
-        let check = iptables_argv(Some("nat"), "-C", "POSTROUTING", &["-j", "MASQUERADE"]);
-        let add = iptables_argv(Some("nat"), "-A", "POSTROUTING", &["-j", "MASQUERADE"]);
-        assert_eq!(check, vec!["-t", "nat", "-C", "POSTROUTING", "-j", "MASQUERADE"]);
-        assert_eq!(add, vec!["-t", "nat", "-A", "POSTROUTING", "-j", "MASQUERADE"]);
-    }
-
-    #[test]
-    fn parse_countries_table_empty() {
-        assert!(parse_countries_table("").is_empty());
-        assert!(parse_countries_table("\n\n  \n").is_empty());
-    }
-
-    #[test]
-    fn parse_ipinfo_non_string_fields() {
-        // ip or country as non-string should fail gracefully
-        assert!(parse_ipinfo(r#"{"ip":123,"country":"DE"}"#).is_none());
-        assert!(parse_ipinfo(r#"{"ip":"1.2.3.4","country":42}"#).is_none());
     }
 
     /// Verbatim-shaped `ip netns exec lucinavpn ip -o link show` output from the live box: `mystvpn`
@@ -1170,33 +1101,28 @@ FR  France
 7: mvpn-3617292637: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000 link/none
 ";
 
+    /// The one interface on the box that is the exit. Verbatim-shaped `ip netns exec lucinavpn ip -o link show`
+    /// output from the live box: `mystvpn` 0.3.2 created `mvpn-3617292637` reporting `state UNKNOWN`, alongside an
+    /// up loopback and the namespace end of the veth pair. `up` brings `lo` up inside the netns, so an up link that
+    /// is not named like a tunnel must not be mistaken for a connected exit — and a tunnel that is not up is not
+    /// one either.
     #[test]
-    fn find_wg_iface_detects_the_mystvpn_0_3_2_interface_name() {
+    fn find_wg_iface_detects_the_tunnel_and_only_the_tunnel() {
         assert_eq!(
             find_wg_iface(LIVE_NETNS_LINKS).as_deref(),
             Some("mvpn-3617292637")
         );
-    }
 
-    #[test]
-    fn find_wg_iface_ignores_an_up_loopback_and_the_veth() {
-        // `up` now brings lo up inside the netns, so an up link that is not the tunnel must not
-        // be mistaken for a connected exit.
         let only_lo_and_veth = "\
 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000 link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
 6: veth-ln-b@if7: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000 link/ether 02:1a:2b:3c:4d:5e brd ff:ff:ff:ff:ff:ff link-netnsid 0
 ";
         assert_eq!(find_wg_iface(only_lo_and_veth), None);
-    }
 
-    #[test]
-    fn find_wg_iface_skips_a_tunnel_interface_that_is_not_up() {
         let down = "7: mvpn-3617292637: <POINTOPOINT,MULTICAST,NOARP> mtu 1420 qdisc noop state DOWN mode DEFAULT group default qlen 1000 link/none\n";
         assert_eq!(find_wg_iface(down), None);
-    }
 
-    #[test]
-    fn find_wg_iface_still_accepts_legacy_names() {
+        // The legacy names a older `mystvpn` wrote are still tunnels.
         assert_eq!(
             find_wg_iface("8: myst-42: <POINTOPOINT,UP> mtu 1420 state UNKNOWN mode DEFAULT group default\n").as_deref(),
             Some("myst-42")
@@ -1205,27 +1131,17 @@ FR  France
             find_wg_iface("9: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 state UNKNOWN mode DEFAULT group default\n").as_deref(),
             Some("wg0")
         );
-    }
-
-    #[test]
-    fn find_wg_iface_is_case_insensitive_and_ignores_empty_output() {
         assert_eq!(
             find_wg_iface("7: MVPN-9: <POINTOPOINT,UP> mtu 1420 state UNKNOWN\n").as_deref(),
             Some("MVPN-9")
         );
         assert_eq!(find_wg_iface(""), None);
         assert_eq!(find_wg_iface("\n\n"), None);
-    }
 
-    #[test]
-    fn is_wg_iface_name_accepts_tunnel_prefixes() {
+        // And the name check behind it: three prefixes in, and every other interface on the box out.
         assert!(is_wg_iface_name("mvpn-3617292637"));
         assert!(is_wg_iface_name("myst-1"));
         assert!(is_wg_iface_name("wg0"));
-    }
-
-    #[test]
-    fn is_wg_iface_name_rejects_every_other_interface_on_the_box() {
         for name in ["lo", "veth-ln-a", "veth-ln-b", "veth-cm-b", "tailscale0", "wlp3s0", "br-lan", ""] {
             assert!(!is_wg_iface_name(name), "{name} must not count as the tunnel");
         }
@@ -1243,23 +1159,18 @@ FR  France
         assert_eq!(link_name("7: : <UP> state UP"), None);
     }
 
+    /// What a failed command leaves behind. A successful `curl https://ipinfo.io/json` must stay parseable even
+    /// if the tool warned, and a failure must never come back blank: the live failure mode is mystvpn or curl
+    /// exiting non-zero and writing everything to stderr.
     #[test]
-    fn merge_streams_keeps_stdout_clean_on_success() {
-        // A successful `curl https://ipinfo.io/json` must stay parseable even if the tool warned.
+    fn merge_streams_never_loses_the_reason_a_command_failed() {
         let raw = r#"{"ip":"84.17.55.9","country":"DE"}"#;
         assert_eq!(merge_streams(0, raw, "curl: (28) warning\n"), raw);
-    }
 
-    #[test]
-    fn merge_streams_appends_stderr_when_the_command_failed() {
         let merged = merge_streams(1, "no session yet", "mystvpn: not authenticated");
         assert_eq!(merged, "no session yet\nmystvpn: not authenticated");
         assert!(merged.contains("not authenticated"));
-    }
 
-    #[test]
-    fn merge_streams_never_returns_blank_for_a_failure() {
-        // The live failure mode: mystvpn/curl exit non-zero and write everything to stderr.
         assert_eq!(merge_streams(1, "", "curl: (7) Failed to connect\n"), "curl: (7) Failed to connect");
         assert_eq!(merge_streams(1, "   \n", "iptables: Chain already exists"), "iptables: Chain already exists");
         assert!(!merge_streams(1, "", "boom").trim().is_empty());

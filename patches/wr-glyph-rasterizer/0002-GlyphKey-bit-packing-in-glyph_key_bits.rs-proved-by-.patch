@@ -2,7 +2,7 @@ From 894a886029cb7bb129224bfe61b59ed2ffc8e50f Mon Sep 17 00:00:00 2001
 From: LucinaNet <lucinanet@localhost>
 Date: Wed, 4 Nov 2026 19:55:49 +0000
 Subject: [PATCH 2/3] GlyphKey: bit packing in glyph_key_bits.rs, proved by
- Verus (D-011 wave 2, part 4)
+ Verus (the rule wave 2, part 4)
 
 pack/index_of/sox_of/soy_of/dir_of are the bit work GlyphKey::new, index, subpixel_offset and
 subpixel_dir did inline, now called from them (same values). Verus proves on the shipped file: for
@@ -36,7 +36,7 @@ index 0000000..28dc77f
 +
 +//! The bit layout of `GlyphKey`: glyph index in bits 0..26, x subpixel offset in 26..28, y subpixel offset in
 +//! 28..30, subpixel direction in 30..32. Pure functions on integers, so Verus proves them in this very file
-+//! (project rule D-011; `verification/glyph_key.rs` names it with `#[path]`): for an index < 2^26 and fields < 4,
++//! (the rule; `verification/glyph_key.rs` names it with `#[path]`): for an index < 2^26 and fields < 4,
 +//! unpacking gives every field back, and `pack` is injective, so the glyph cache cannot confuse two glyphs or two
 +//! subpixel positions. The attributes are only seen by Verus.
 +#![allow(unexpected_cfgs)]
@@ -233,7 +233,7 @@ index 0000000..903bd0d
 --- /dev/null
 +++ b/verification/glyph_key.rs
 @@ -0,0 +1,8 @@
-+// Verus proof of the SHIPPED code, not a model (project rule D-011): this file only names the source file, and Verus
++// Verus proof of the SHIPPED code, not a model (the rule): this file only names the source file, and Verus
 +// checks `src/glyph_key_bits.rs` itself, with the attributes in it. What is proved is in each function's `ensures`
 +// and in `pack_round_trip` / `pack_injective`. Nothing is trusted.
 +#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]
@@ -252,7 +252,7 @@ index 0000000..3c29692
 +# src/glyph_key_bits.rs, and Verus has to refuse it. Run from the repo root; every Verus invocation goes through
 +# verify-gate.
 +set -uo pipefail
-+verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++verus=${VERUS:-/home/user/tools/verus/verus-x86-linux/verus}
 +gate=${VERIFY_GATE:-$HOME/.local/bin/verify-gate}
 +work=$(mktemp -d "${TMPDIR:-/tmp}/glyphkey-mutants.XXXXXX")
 +trap 'rm -rf "${work:?}"' EXIT
@@ -303,11 +303,11 @@ index 0000000..0768da9
 +++ b/verification/verify.sh
 @@ -0,0 +1,7 @@
 +#!/usr/bin/env bash
-+# Verus on the shipped files (rule D-011), through verify-gate: verification/glyph_key.rs (src/glyph_key_bits.rs).
++# Verus on the shipped files (the rule), through verify-gate: verification/glyph_key.rs (src/glyph_key_bits.rs).
 +# Exits non-zero when Verus reports any error.
 +set -uo pipefail
 +cd "$(dirname "$0")/.."
-+verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++verus=${VERUS:-/home/user/tools/verus/verus-x86-linux/verus}
 +exec ~/.local/bin/verify-gate -- "$verus" verification/glyph_key.rs
 -- 
 2.53.0

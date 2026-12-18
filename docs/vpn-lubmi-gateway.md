@@ -1,6 +1,6 @@
 # LucinaVPN Gateway on lubmipc
 
-The `lucinavpn-gw` binary and the `lucinavpn-netns` systemd unit give the Lucinet browser a residential
+The `lucinavpn-gw` binary and the `lucinavpn-netns` systemd unit give the LucinaNet browser a residential
 or hosting VPN exit on `lubmipc`, driven over Tailscale SSH by the app's gateway client. This document is
 the architecture reference: what the traffic path looks like, why each piece exists, and how to recover
 when something goes wrong.
@@ -10,7 +10,7 @@ when something goes wrong.
 `lucinavpn-gw` runs as root on `lubmipc` (reached by the browser at `lubmi@100.115.40.19` over Tailscale
 SSH). It builds a network namespace (`lucinavpn`) attached to the host through a veth pair, puts the
 Mysterium VPN client (`mystvpn`) inside that namespace, and wires the host's routing so that traffic from
-the Lucinet browser reaches `mystvpn`'s exit while everything else on the machine is untouched. The
+the LucinaNet browser reaches `mystvpn`'s exit while everything else on the machine is untouched. The
 unit `lucinavpn-netns.service` is a systemd oneshot with `RemainAfterExit=yes`: `start` runs `up`, `stop`
 runs `down`, and in between the service simply *is* the kernel state that was built.
 

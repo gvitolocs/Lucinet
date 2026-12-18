@@ -4,7 +4,7 @@
 # Public landing pages only: no login, no credentials, no trading, no playback needed.
 # `prev=1` in the note marks the 33 pages of the 2026-11-13 owner sweep (docs/missing/sites-owner-30.txt),
 # kept in their old order inside their category; the word after it is their old name.
-# `script=` names a non-Latin script the page exercises (FONT-01); a note is free text after that.
+# `script=` names a non-Latin script the page exercises; a note is free text after that.
 S001	search	https://www.google.com/search?q=rust	prev=1 google-search
 S002	search	https://www.bing.com/search?q=rust
 S003	search	https://duckduckgo.com/?q=rust

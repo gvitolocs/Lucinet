@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C116: tests for check-release-binary.sh and the refusal of tools/release/harness-guard.sh, on stub files (no build).
+# tests for check-release-binary.sh and the refusal of tools/release/harness-guard.sh, on stub files (no build).
 # Run: tests/harness-gate/test-check-release-binary.sh        (exit 0 = everything passed)
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -35,7 +35,7 @@ for n in "${NAMES[@]}" LUCINANET-HARNESS-BUILD; do
   [ "$n" = LUCINANET-HARNESS-BUILD ] && { cat "$T/clean"; for m in "${NAMES[@]}"; do printf '%s\0' "$m"; done; } >"$T/almost"
   ncheck "a harness stand-in missing $n fails the positive control" "$CHECK" --harness "$T/almost"
 done
-# LN-C120: the function cache's directory/size names are absent from EVERY build, the harness build included
+# the function cache's directory/size names are absent from EVERY build, the harness build included
 for n in LUCINANET_JS_FN_CACHE_DIR LUCINANET_JS_FN_CACHE_MB; do
   { cat "$T/clean"; printf 'xx%sxx\0' "$n"; } >"$T/fnc"
   ncheck "a binary holding $n fails the release check" "$CHECK" "$T/fnc"

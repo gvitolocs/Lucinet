@@ -4,7 +4,7 @@
 #
 # Started every 5 minutes by the LaunchAgent net.lucinanet.build-agent (user domain, never root, no sudo). Each start
 # decides quickly and exits when a condition is not met or another instance runs. When everything holds it builds the
-# eligible commit with the existing Mac procedure (docs/mac-tree.md), re-checks the conditions every 3 minutes while it
+# eligible commit with the existing Mac procedure (docs/mac-tree.md), re-checks the conditions every 30 seconds while it
 # runs and stops its own process group the moment one fails, then runs the muted headless checks and hands a passing
 # bundle to the update client (stage_bundle, a no-op until change U3).
 #
@@ -16,7 +16,7 @@
 # Modes (read-only, for the tests and for a person at a terminal):
 #   build-agent.sh                run once as the LaunchAgent does
 #   build-agent.sh --decide       print the decision ("build <commit>" or "skip: <reason>") and exit; no lock, no write
-#   build-agent.sh --provider N   print one provider value (ac idle_s display_asleep lid free_kb) and exit
+#   build-agent.sh --provider N   print one provider value (ac idle_s display_asleep display_held lid free_kb) and exit
 set -u
 umask 077
 
@@ -26,7 +26,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 TREE="$HOME/LucinaNet-mac"                       # the existing Mac build tree (docs/mac-tree.md)
-SRC="$TREE/src"                                  # the assembled tree; the coordinator refreshes it by hand (README.md)
+SRC="$TREE/src"                                  # the assembled tree; the project lead refreshes it by hand (README.md)
 OUTDIR="$TREE/out-agent"                         # built bundles: out-agent/<commit>/lucinanet-servo
 CHK="$OUTDIR/checks"                             # the checks' work directory: ONE fixed directory under the agent's tree, wiped
                                                  # (through safe_rm) before each run of the checks; never built from input
@@ -36,6 +36,7 @@ LOG="$LOGDIR/build-agent.log"
 STATE="$UPD/build-agent-state.json"
 LAST="$UPD/build-agent-last.json"
 BASELINE="$UPD/build-agent-baseline"
+RETRY="$UPD/build-agent-retry"                   # the commit whose network-dependent check already got its one more try
 ELIGIBLE="$UPD/eligible-commit"
 PAUSE="$UPD/build-agent.paused"
 LOCK="$UPD/build-agent.lock"
@@ -43,10 +44,10 @@ CONF="$HERE/agent-checks.conf"
 LOG_MAX=5242880                                  # 5 MiB, one rotation (.1)
 IDLE_MIN_S=600                                   # 10 minutes without input
 MIN_FREE_KB=15728640                             # 15 GiB in 1 KiB blocks
-RECHECK_S=180                                    # re-check every 3 minutes while a build runs
+RECHECK_S=30                                     # re-check every 30 seconds while a build runs
 TERM_GRACE_S=60                                  # then KILL our own group if TERM was ignored
 BUILD_CMD_FEATURES="desktop,media"
-# LN-C116: a build that can reach a user never has the `harness` feature (docs/harness-doors.md). Checked on the feature list
+# a build that can reach a user never has the `harness` feature (docs/harness-doors.md). Checked on the feature list
 # here and on the built binary below (the marker is in its version line); same two checks as tools/release/harness-guard.sh.
 HARNESS_MARKER="LUCINANET-HARNESS-BUILD"
 case ",$BUILD_CMD_FEATURES," in *,harness,*) echo "build-agent: BUILD_CMD_FEATURES names harness: refusing" >&2; exit 1 ;; esac
@@ -68,6 +69,7 @@ fake() {
         AC) fv=${BUILD_AGENT_FAKE_AC-__unset__} ;;
         IDLE_S) fv=${BUILD_AGENT_FAKE_IDLE_S-__unset__} ;;
         DISPLAY_ASLEEP) fv=${BUILD_AGENT_FAKE_DISPLAY_ASLEEP-__unset__} ;;
+        DISPLAY_HELD) fv=${BUILD_AGENT_FAKE_DISPLAY_HELD-__unset__} ;;
         LID) fv=${BUILD_AGENT_FAKE_LID-__unset__} ;;
         FREE_KB) fv=${BUILD_AGENT_FAKE_FREE_KB-__unset__} ;;
         *) return 1 ;;
@@ -158,20 +160,27 @@ prov_idle_s() {
         END { if (!found) print 0 }'
 }
 
-# Display asleep: chosen provider is `ioreg -n IODisplayWrapper`: every display wrapper carries an IOPowerManagement
-# dictionary with "CurrentPowerState" and "MaxPowerState" as numbers, and a display is asleep when Current < Max.
-# `pmset -g powerstate IODisplayWrapper` was the other option; it prints state NAMES whose spelling differs between
-# macOS releases, a number is easier to compare. ALL wrappers must be asleep (an external display awake counts as
-# awake). When the class or the keys are missing the answer is 0, NOT asleep: never guess true.
+# Display asleep: ABSENT ON APPLE SILICON (C8). The class this once read, `ioreg -n IODisplayWrapper` (with its
+# "CurrentPowerState" / "MaxPowerState"), does not exist there: on macOS 27.0.1, M4 laptop, display awake, the output has
+# 2219 lines and none contains IODisplayWrapper, CurrentPowerState or MaxPowerState (tests/fixtures/macos-27.0.1/
+# ioreg-n-IODisplayWrapper.note.txt, which tests/test-decision.sh checks). So the answer is always 0 = not asleep, never
+# guessed true, and presence while idle is decided by the idle time and by prov_display_held. (`ioreg -r -k
+# AppleClamshellState` carries an IOPowerManagement line too: it is the SYSTEM's, not a display's.) Only the test fake
+# can answer 1.
 prov_display_asleep() {
     if pv=$(fake DISPLAY_ASLEEP); then printf '%s\n' "$pv"; return 0; fi
-    ioreg -n IODisplayWrapper 2>/dev/null | awk '
-        /"CurrentPowerState" *= *[0-9]+/ && /"MaxPowerState" *= *[0-9]+/ {
-            match($0, /"CurrentPowerState" *= *[0-9]+/); c = substr($0, RSTART, RLENGTH); sub(/.*= */, "", c)
-            match($0, /"MaxPowerState" *= *[0-9]+/);     m = substr($0, RSTART, RLENGTH); sub(/.*= */, "", m)
-            if (c + 0 < m + 0) asleep++; else awake++
-        }
-        END { if (asleep > 0 && awake == 0) print 1; else print 0 }'
+    echo 0
+}
+
+# Display held awake: the count of the system-wide `PreventUserIdleDisplaySleep` assertion in `pmset -g assertions`
+# (a film, a call or a presentation holds the display awake; "Assertion status system-wide:" lists one line per kind,
+# e.g. "   PreventUserIdleDisplaySleep    0"). Prints the number, or "unreadable" when pmset or the line is missing.
+# The agent only READS assertions: it adds none (on AC `pmset -g` shows `sleep 0`, the Mac does not idle-sleep).
+prov_display_held() {
+    if pv=$(fake DISPLAY_HELD); then printf '%s\n' "$pv"; return 0; fi
+    pmset -g assertions 2>/dev/null | awk '
+        /^ *PreventUserIdleDisplaySleep +[0-9]+ *$/ { print $2; found = 1; exit }
+        END { if (!found) print "unreadable" }'
 }
 
 # Lid: open | closed_ext | closed. `ioreg -r -k AppleClamshellState -d 4` says Yes when the lid is shut. A shut lid
@@ -200,7 +209,7 @@ prov_free_kb() {
 
 # ---------------------------------------------------------------- the conditions
 # conditions_ok: 0 when every run-time condition holds; otherwise 1 with REASON set. Used for the start decision and,
-# every 3 minutes, by the watcher of a running build.
+# every 30 seconds, by the watcher of a running build.
 conditions_ok() {
     if [ -f "$PAUSE" ]; then REASON="paused"; return 1; fi
     c_ac=$(prov_ac)
@@ -212,6 +221,14 @@ conditions_ok() {
     if [ "$c_idle" -lt "$IDLE_MIN_S" ]; then
         c_disp=$(prov_display_asleep)
         if [ "$c_disp" != 1 ]; then REASON="user active"; return 1; fi
+    else
+        # idle over the limit with the display awake can be a film, a call or a presentation: a display held awake
+        # (PreventUserIdleDisplaySleep > 0) means a user is present. Unreadable = present.
+        c_held=$(prov_display_held)
+        case $c_held in
+            0) ;;
+            *) REASON="user present (display held awake)"; return 1 ;;
+        esac
     fi
     c_free=$(prov_free_kb)
     case $c_free in ''|*[!0-9]*) c_free=0 ;; esac
@@ -229,7 +246,7 @@ read_eligible() {
     printf '%s' "$rc_c"
 }
 
-# The source tree is put there by the coordinator by hand (the agent holds no ssh, rsync or credential; later a signed
+# The source tree is put there by the project lead by hand (the agent holds no ssh, rsync or credential; later a signed
 # source bundle, README.md). It is the right one when its MANIFEST.txt names the eligible commit as the revision.
 src_at_commit() {
     [ -f "$SRC/MANIFEST.txt" ] || return 1
@@ -285,11 +302,16 @@ WPID=""
 GROUP_CWD=$HOME
 run_group() {
     rg_out=$1; shift
+    # a stop that landed between two groups holds: no further group starts (C5)
+    if stopped_p; then return 75; fi
     set -m
     ( cd "$GROUP_CWD" && exec "$@" ) >> "$rg_out" 2>&1 &
     rg_pid=$!
     set +m
     echo "$rg_pid" > "$LOCK/pgid"
+    # a stop written while this group was starting (before its pgid was in $LOCK, so the watcher or the signal handler
+    # had no group to signal and the watcher has ended) is acted on here
+    if stopped_p; then reap_group "$rg_pid"; fi
     wait "$rg_pid"
     rg_rc=$?
     # a trapped signal interrupts the first wait: reap for real
@@ -302,21 +324,34 @@ run_group() {
 # conditions; the first failure writes the reason and sends TERM to the running group (kill -s TERM -- -<pgid>,
 # verified), then KILL to that same group if it is still there after the grace period.
 MAIN_PID=$$
+
+# reap_group LEADER: TERM to the group of a leader this script started, then KILL to the same group when the leader is
+# still there after the grace period. Returns when the leader is gone.
+reap_group() {
+    rp_gp=$1
+    kill_group "$rp_gp" TERM || return 0
+    rp_i=0
+    while [ "$rp_i" -lt "$TERM_GRACE_S" ]; do
+        sleep 1; rp_i=$((rp_i + 1))
+        if [ "$(ps -o pgid= -p "$rp_gp" 2>/dev/null | tr -d ' ')" != "$rp_gp" ]; then return 0; fi
+    done
+    kill_group "$rp_gp" KILL
+}
+
 watcher() {
     while :; do
         sleep "$RECHECK_S"
-        kill -0 "$MAIN_PID" 2>/dev/null || exit 0
+        if ! kill -0 "$MAIN_PID" 2>/dev/null; then
+            # the agent died without its handler (SIGKILL, crash): the build group (its own group, not launchd's) would
+            # run on unattended and unwatched. Stop the group named in $LOCK/pgid before this watcher ends.
+            w_gp=$(cat "$LOCK/pgid" 2>/dev/null)
+            [ -n "$w_gp" ] && reap_group "$w_gp"
+            exit 0
+        fi
         if conditions_ok; then continue; fi
         printf '%s\n' "$REASON" > "$LOCK/stop-reason"
         w_gp=$(cat "$LOCK/pgid" 2>/dev/null)
-        if [ -n "$w_gp" ] && kill_group "$w_gp" TERM; then
-            w_i=0
-            while [ "$w_i" -lt "$TERM_GRACE_S" ]; do
-                sleep 1; w_i=$((w_i + 1))
-                if [ "$(ps -o pgid= -p "$w_gp" 2>/dev/null | tr -d ' ')" != "$w_gp" ]; then exit 0; fi
-            done
-            kill_group "$w_gp" KILL
-        fi
+        [ -n "$w_gp" ] && reap_group "$w_gp"
         exit 0
     done
 }
@@ -365,6 +400,7 @@ stage_bundle() {
 # run_check NAME CMD...: one check, in the group runner, muted, profile none; one log line; returns the exit code.
 run_check() {
     rc_name=$1; shift
+    if stopped_p; then return 75; fi          # a stop that landed between two checks holds (C5)
     rc_t0=$(date +%s)
     mkdir -p "$CHK/tmp"
     run_group "$CHK/$rc_name.out" env LUCINANET_MEDIA_SINK=none LUCINANET_PROFILE_DIR=none TMPDIR="$CHK/tmp" "$@"
@@ -374,6 +410,9 @@ run_check() {
 }
 
 stopped_p() { [ -f "$LOCK/stop-reason" ]; }
+
+# net_check_p NAME: the checks that need the network (C7): a failure there says little about the commit
+net_check_p() { case $1 in crash-pages|web-github-home) return 0 ;; esac; return 1; }
 
 # p50 and count of the positive frame intervals of one scroll-bench json: "<p50> <n>" or "none 0"
 scroll_p50() {
@@ -472,6 +511,7 @@ run_checks() {
     else
         skip_log web-github-home "tests/web/github-home.sh not present or switched off"
     fi
+    stopped_p && return 1
     # (3b) a thread-death crash page: it may not have landed at this commit; any tests/crash/*thread*.sh is run
     # with the same --bin/--out convention as tests/crash/run.sh, and its absence is logged
     td_found=0
@@ -481,6 +521,7 @@ run_checks() {
         if ! run_check thread-death bash "$td" --bin "$BIN" --out "$CHK/thread-death"; then
             stopped_p && return 1; FAILED=thread-death; return 1
         fi
+        stopped_p && return 1
     done
     [ "$td_found" = 1 ] || skip_log thread-death "no tests/crash/*thread*.sh at this commit"
     stopped_p && return 1
@@ -504,6 +545,23 @@ run_checks() {
 }
 
 # ---------------------------------------------------------------- one build
+# prune_bundles: retention (C6). Keep the newest three out-agent/<commit>/ (by modification time) and delete the older
+# ones through safe_rm, only when the name is exactly 40 lowercase hex characters and the entry is a real directory
+# directly under $OUTDIR (so `checks`, any other name and any symlink stay). The commit just built is never removed.
+# Every removal is logged.
+prune_bundles() {
+    pb_n=0
+    for pb_d in $(ls -1t "$OUTDIR" 2>/dev/null); do
+        case $pb_d in *[!0-9a-f]*) continue ;; esac
+        [ "${#pb_d}" -eq 40 ] || continue
+        [ -d "$OUTDIR/$pb_d" ] && [ ! -L "$OUTDIR/$pb_d" ] || continue
+        pb_n=$((pb_n + 1))
+        [ "$pb_n" -gt 3 ] || continue
+        [ "$pb_d" = "${COMMIT:-}" ] && continue
+        if safe_rm -rf "$OUTDIR/$pb_d"; then log "retention: removed out-agent/$pb_d (older than the newest three)"; fi
+    done
+}
+
 # finish RESULT [FAILED_CHECK]: last-json, state, one log line. A commit is remembered as built for ok, check-failed
 # and build-failed (a rebuild would give the same answer); a stopped run is not, so the next window resumes it.
 finish() {
@@ -530,6 +588,7 @@ EOF
 }
 EOF
     log "result: $fi_res${fi_fail:+ ($fi_fail)} commit $COMMIT, $(( $(date +%s) - T0 )) s"
+    prune_bundles
 }
 
 do_build() {
@@ -541,17 +600,23 @@ do_build() {
     start_watcher
     GROUP_CWD=$SRC
     BLOG="$OUTDIR/$COMMIT/build.log"
-    log "build: cargo build --release -j 4 -p lucinanet-servo --features $BUILD_CMD_FEATURES (output in the build tree)"
-    # the existing Mac procedure (docs/mac-tree.md), at nice 10, at most 4 jobs, no incremental, no debug info
+    log "build: cargo build --locked --release -j 4 -p lucinanet-servo --features $BUILD_CMD_FEATURES (output in the build tree)"
+    # the existing Mac procedure (docs/mac-tree.md), at nice 10, at most 4 jobs, no incremental, no debug info; --locked:
+    # an unattended build never re-resolves dependencies (a Cargo.lock that needs an update is a build failure)
+    : > "$BLOG"
     run_group "$BLOG" env CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0 nice -n 10 \
-        cargo build --release -j 4 -p lucinanet-servo --features "$BUILD_CMD_FEATURES"
+        cargo build --locked --release -j 4 -p lucinanet-servo --features "$BUILD_CMD_FEATURES"
     b_rc=$?
     if stopped_p; then
         log "stopped: $(cat "$LOCK/stop-reason") (during build; the next window resumes from the compiled crates in target/)"
         finish stopped; return
     fi
     if [ "$b_rc" != 0 ]; then
-        log "build failed: exit $b_rc (see $BLOG)"
+        if grep -q 'needs to be updated but --locked was passed' "$BLOG" 2>/dev/null; then
+            log "build failed: Cargo.lock does not match the manifests (--locked: an unattended build never re-resolves; exit $b_rc, see $BLOG)"
+        else
+            log "build failed: exit $b_rc (see $BLOG)"
+        fi
         finish build-failed; return
     fi
     BIN="$OUTDIR/$COMMIT/lucinanet-servo"
@@ -571,8 +636,17 @@ do_build() {
             finish stopped; return
         fi
         log "check failed: $FAILED: nothing staged"
+        # C7: a commit whose failed check depends on the network gets ONE more try in a later window before it is
+        # remembered as check-failed (a retry is not "built": the next window runs it again)
+        if net_check_p "$FAILED" && [ "$(head -n1 "$RETRY" 2>/dev/null | tr -d " \r\t")" != "$COMMIT" ]; then
+            printf '%s\n' "$COMMIT" | atomic_write "$RETRY"
+            log "check $FAILED needs the network: one more try in a later window before $COMMIT is remembered as check-failed"
+            finish check-retry "$FAILED"; return
+        fi
+        safe_rm -f "$RETRY"
         finish check-failed "$FAILED"; return
     fi
+    safe_rm -f "$RETRY"
     if [ -n "${NEWBASE:-}" ]; then printf '%s' "$NEWBASE" | atomic_write "$BASELINE"; fi
     write_state staging ""
     stage_bundle "$OUTDIR/$COMMIT" "$COMMIT"
@@ -585,8 +659,8 @@ main() {
         --decide) decide; if [ "$DECISION" = build ]; then echo "build $COMMIT"; else echo "skip: $REASON"; fi; exit 0 ;;
         --provider)
             case ${2:-} in
-                ac) prov_ac ;; idle_s) prov_idle_s ;; display_asleep) prov_display_asleep ;; lid) prov_lid ;; free_kb) prov_free_kb ;;
-                *) echo "usage: $0 --provider ac|idle_s|display_asleep|lid|free_kb" >&2; exit 2 ;;
+                ac) prov_ac ;; idle_s) prov_idle_s ;; display_asleep) prov_display_asleep ;; display_held) prov_display_held ;; lid) prov_lid ;; free_kb) prov_free_kb ;;
+                *) echo "usage: $0 --provider ac|idle_s|display_asleep|display_held|lid|free_kb" >&2; exit 2 ;;
             esac
             exit 0 ;;
         '') ;;

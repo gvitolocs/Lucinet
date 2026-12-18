@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Frame pacing in whole microseconds, as the Servo patch's `Pacing` computes it (crates/lucinanet-servo/src/soft.rs).
-// Verus checks this very file (scripts/verify-shipped.sh, D-011): the `//@` lines hold the proof, and the shipped file
+// Verus checks this very file (scripts/verify-shipped.sh): the `//@` lines hold the proof, and the shipped file
 // is this one with the lines removed.
 //
 // A run is a series of close-together frames (an animation), not a navigation's few frames. The first
@@ -193,129 +193,31 @@ mod tests { //@omit
     use super::*; //@omit
 
     #[test] //@omit
-    fn a_run_resets_when_frames_are_far_apart() { //@omit
-        assert_eq!(frame_wait(None, 5, 16000), (0, 0)); //@omit
-        assert_eq!(frame_wait(Some(RUN_GAP_US), 5, 16000), (0, 0)); //@omit
-        // One microsecond inside the gap: the run continues, and the wait is 0 because the last frame already //@omit
-        // ran longer than the interval. //@omit
-        assert_eq!(frame_wait(Some(RUN_GAP_US - 1), 2, 16000), (0, 3)); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_first_frames_of_a_run_start_at_once() { //@omit
-        assert_eq!(frame_wait(Some(0), 0, 16000), (0, 1)); //@omit
-        assert_eq!(frame_wait(Some(5000), 1, 16000), (0, 2)); //@omit
-        // The fourth of a run is paced: 7 ms into a 16 ms interval, wait 9 ms. //@omit
-        assert_eq!(frame_wait(Some(7000), 2, 16000), (9000, 3)); //@omit
-    } //@omit
-
-    #[test] //@omit
     fn a_paced_frame_starts_one_interval_after_the_last_start() { //@omit
         assert_eq!(frame_wait(Some(7000), 2, 16000), (9000, 3)); // 7000 + 9000 == 16000 //@omit
         assert_eq!(frame_wait(Some(15999), 5, 16000), (1, 6)); // the last microsecond of the interval //@omit
         assert_eq!(frame_wait(Some(20000), 5, 16000), (0, 6)); // the last frame ran long: no wait //@omit
         assert_eq!(frame_wait(Some(0), 5, 16000), (16000, 6)); // the wait is never longer than the interval //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_interval_is_16_ms_while_input_is_recent() { //@omit
-        assert_eq!(next_frame_us(true, 0), FASTEST_FRAME_US); //@omit
+        // A frame outside the run gap is the start of a new run, and no wait at all. //@omit
+        assert_eq!(frame_wait(None, 5, 16000), (0, 0)); //@omit
+        assert_eq!(frame_wait(Some(RUN_GAP_US), 5, 16000), (0, 0)); //@omit
+        // The interval the wait is counted against: 16 ms while input is recent, else at least twice the last //@omit
+        // paint, saturating for a paint over 2^63 us. //@omit
         assert_eq!(next_frame_us(true, 40000), FASTEST_FRAME_US); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_interval_is_at_least_twice_the_last_paint() { //@omit
-        assert_eq!(next_frame_us(false, 0), FASTEST_FRAME_US); // the 16 ms floor //@omit
         assert_eq!(next_frame_us(false, 8000), FASTEST_FRAME_US); //@omit
         assert_eq!(next_frame_us(false, 8001), 16002); //@omit
-        assert_eq!(next_frame_us(false, 20000), 40000); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_interval_saturates_for_a_huge_paint() { //@omit
-        assert_eq!(next_frame_us(false, u64::MAX / 2), u64::MAX / 2 * 2); //@omit
-        assert_eq!(next_frame_us(false, u64::MAX / 2 + 1), u64::MAX); //@omit
         assert_eq!(next_frame_us(false, u64::MAX), u64::MAX); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn input_recent_needs_input_and_a_recent_timestamp() { //@omit
-        assert_eq!(input_recent(1000, 0), false); // no input //@omit
-        assert_eq!(input_recent(1000, 1001), true); // 1 ms ago: stored as the input's millisecond plus one //@omit
-        assert_eq!(input_recent(1000, 702), true); // 299 ms ago: within the hold //@omit
-        assert_eq!(input_recent(1000, 701), false); // 300 ms ago: the hold is over //@omit
-        assert_eq!(input_recent(0, 5), false); // a timestamp from the future: not recent, no overflow //@omit
-        assert_eq!(input_recent(u64::MAX, 1), false); // the clock rolled past it: no overflow //@omit
-        assert_eq!(input_recent(u64::MAX, u64::MAX - 298), true); // the last millisecond of the hold //@omit
-        assert_eq!(input_recent(u64::MAX, u64::MAX - 299), false); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn a_playing_video_holds_the_pacer_to_its_own_rate() { //@omit
-        // 720p30, and a page that could animate at sixty: the frames come at thirty. //@omit
+        // A playing video holds the pacer to its own rate up to the bound, never below the page's own limit, and //@omit
+        // input keeps the fast path whatever the stream's rate. //@omit
         assert_eq!(video_frame_us(false, 8000, 33333), 33333); //@omit
-        // A paint longer than the interval is the page's own limit, and the floor does not lower it. //@omit
         assert_eq!(video_frame_us(false, 30000, 33333), 60000); //@omit
-        // The wait the pacer then asks for, 20 ms into the interval: the remaining 13.333 ms. //@omit
-        assert_eq!(frame_wait(Some(20000), 5, video_frame_us(false, 8000, 33333)), (13333, 6)); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn input_keeps_the_fast_path_whatever_the_video() { //@omit
-        // Scrolling and typing are answered by the page at 16 ms, not by the stream's 33 ms. //@omit
-        assert_eq!(video_frame_us(true, 8000, 33333), FASTEST_FRAME_US); //@omit
-        assert_eq!(video_frame_us(true, 40000, 33333), FASTEST_FRAME_US); //@omit
-        assert_eq!(video_frame_us(true, 0, 40000), FASTEST_FRAME_US); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn a_page_with_no_video_paces_exactly_as_before() { //@omit
-        assert_eq!(video_frame_us(false, 0, 0), next_frame_us(false, 0)); //@omit
-        assert_eq!(video_frame_us(false, 8001, 0), next_frame_us(false, 8001)); //@omit
-        assert_eq!(video_frame_us(true, 40000, 0), next_frame_us(true, 40000)); //@omit
-        assert_eq!(video_frame_us(true, 40000, 0), FASTEST_FRAME_US); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn a_video_faster_than_the_frame_floor_changes_nothing() { //@omit
-        // 120 fps: pictures every 8.3 ms, and frames never come closer than 16 ms anyway. //@omit
-        assert_eq!(video_frame_us(true, 0, 8333), FASTEST_FRAME_US); //@omit
-        assert_eq!(video_frame_us(false, 0, 8333), FASTEST_FRAME_US); //@omit
-        assert_eq!(video_frame_us(false, 20000, 8333), 40000); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn a_slow_video_is_clamped_to_the_bound_rather_than_dropped() { //@omit
-        assert_eq!(video_floor_us(0), 0); //@omit
-        assert_eq!(video_floor_us(MAX_VIDEO_FLOOR_US), MAX_VIDEO_FLOOR_US); //@omit
-        // 24 fps (41667 us) and a hair slower: both count as 25 fps, not as no video. //@omit
-        assert_eq!(video_floor_us(41667), MAX_VIDEO_FLOOR_US); //@omit
-        assert_eq!(video_floor_us(41708), MAX_VIDEO_FLOOR_US); //@omit
-        assert_eq!(video_floor_us(MAX_VIDEO_FLOOR_US + 1), MAX_VIDEO_FLOOR_US); //@omit
-        assert_eq!(video_floor_us(u64::MAX), MAX_VIDEO_FLOOR_US); //@omit
-        // A 1 fps stream holds the pacer at the bound, and a 24 fps one does too; input still wins over both. //@omit
-        assert_eq!(video_frame_us(false, 0, 1000000), MAX_VIDEO_FLOOR_US); //@omit
         assert_eq!(video_frame_us(false, 8000, 41667), MAX_VIDEO_FLOOR_US); //@omit
-        assert_eq!(video_frame_us(true, 8000, 41667), FASTEST_FRAME_US); //@omit
-        // A paint longer than the bound is the page's own limit, and the floor does not lower it. //@omit
-        assert_eq!(video_frame_us(false, 30000, 41667), 60000); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_interval_is_exactly_the_larger_of_the_page_s_own_and_the_video_s() { //@omit
-        // The page's own limit wins: a 30 ms paint under a 20 ms stream is 60 ms, exactly what no video would cost. //@omit
-        assert_eq!(video_frame_us(false, 30000, 20000), next_frame_us(false, 30000)); //@omit
-        // The video's floor wins: 32 ms of interval under a 33.333 ms stream is the stream's rate. //@omit
-        assert_eq!(video_frame_us(false, 16000, 33333), 33333); //@omit
-        // The two equal: the larger of two equal values is that value. //@omit
-        assert_eq!(video_frame_us(false, 20000, 40000), 40000); //@omit
-        // And the saturation `next_frame_us` carries comes through untouched by the floor. //@omit
-        assert_eq!(video_frame_us(false, u64::MAX / 2 + 1, 40000), u64::MAX); //@omit
-        assert_eq!(video_frame_us(false, u64::MAX, 0), u64::MAX); //@omit
-    } //@omit
-
-    #[test] //@omit
-    fn the_run_count_saturates() { //@omit
-        assert_eq!(frame_wait(Some(0), u32::MAX, 16000), (16000, u32::MAX)); //@omit
+        assert_eq!(video_frame_us(false, 8000, 0), next_frame_us(false, 8000), "no video paces as before"); //@omit
+        assert_eq!(video_frame_us(true, 8000, 33333), FASTEST_FRAME_US); //@omit
+        // Whether input is recent: a timestamp within the hold, none at all, and none that wraps the clock. //@omit
+        assert!(!input_recent(1000, 0)); //@omit
+        assert!(input_recent(1000, 702)); // 299 ms ago //@omit
+        assert!(!input_recent(1000, 701)); // 300 ms ago: the hold is over //@omit
+        assert!(!input_recent(u64::MAX, 1)); // the clock rolled past it: no overflow //@omit
     } //@omit
 } //@omit

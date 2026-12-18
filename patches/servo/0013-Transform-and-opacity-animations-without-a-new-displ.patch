@@ -13,7 +13,7 @@ Paint gives them to WebRender as dynamic properties. Anything else takes the ful
 path as before. A bound element keeps its reference frame and stacking context while
 a keyframe scales it to 0 or makes it transparent.
 
-Measured on nezopt, Wikipedia article with the pulsing dot of the Vector skin, idle:
+Measured on the build host, Wikipedia article with the pulsing dot of the Vector skin, idle:
 script thread 63% -> 3% of a core, scene builder 27% -> out of the top threads,
 display lists in 30 s about 1600 -> 7. Layout per tick was 8.6 ms of stacking context
 tree and display list for 0.16 ms of restyle.

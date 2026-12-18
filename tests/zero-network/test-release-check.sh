@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C111: prove release-check.sh. It exits 0 only when the NEWEST line of the nightly log is PASS,
+# prove release-check.sh. It exits 0 only when the NEWEST line of the nightly log is PASS,
 # for the given commit (full sha or prefix), and no older than max-age-hours (default 26). Every other
 # situation - a newest FAIL, a newest ERROR, a stale PASS, a wrong commit, an empty or missing log - is
 # red and prints exactly one line saying why. No network, no binary: it only reads constructed logs.

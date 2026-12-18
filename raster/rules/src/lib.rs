@@ -1,5 +1,5 @@
 // The pure arithmetic of the Rust rasterizer: rectangles cut to a texture, the 32-row stripes that threads own, where a
-// texel lives in a buffer, the blend-mode table and the 8-bit blend arithmetic. Verus checks this very file (D-011):
+// texel lives in a buffer, the blend-mode table and the 8-bit blend arithmetic. Verus checks this very file:
 // `//@` lines hold the proof, see raster/verify.sh. The original for each function is named on it; swgl is in ../../swgl.
 // What it does not cover: that a caller's buffer really is `stride * height` bytes long. That is the allocator's, and
 // `texture_size` below is what it must allocate.

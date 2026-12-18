@@ -1,10 +1,10 @@
-//! Lucina Chat: the browser's own assistant, and the tabs and page it can act on (LN-C170).
+//! Lucina Chat: the browser's own assistant, and the tabs and page it can act on.
 //!
 //! Two halves live here. The first always works: a deterministic reader of what a person typed into the chat bubble,
-//! turning plain commands — "open example.com", "switch tab 2", "put some danish music", "search rust tokio",
-//! "scroll down", "click accept all", "read", "pause adblock" — into the [`BrowserAction`]s that carry them out and a
-//! sentence saying what it did. Reading a prompt opens no socket at all, so a fresh profile with nothing configured
-//! still has a chat that lists its tabs, plays a video and obeys them, and `tests/zero-network` can prove that.
+//! turning plain commands — "open example.com", "switch tab 2", "close current", "read", "pause adblock" — into the
+//! [`BrowserAction`]s that carry them out and a sentence saying what it did. This half never touches the network, so a
+//! fresh profile with nothing configured still has a chat that lists its tabs and obeys them, and `tests/zero-network`
+//! can prove that.
 //!
 //! The second half is optional: anything that is not one of those commands is offered to a remote Secretary, if — and
 //! only if — one is configured through `LUCINA_CHAT_URL`/`LUCINA_CHAT_TOKEN` or `<profile>/lucina-chat.json`. That call
@@ -50,18 +50,6 @@ pub enum BrowserAction {
     SetAdblock(bool),
     /// Pause or resume blocking on this host.
     ToggleAdblockHost(String),
-    /// LN-C174: play a YouTube search. `new_tab` opens the results in a tab of their own; otherwise the shown tab
-    /// moves there, which is what a person already on YouTube means — the home feed replaced, not shadowed. The
-    /// engine clicks the first result once the page has one, so the reply is playback rather than a list to work.
-    PlayYouTube {
-        query: String,
-        new_tab: bool,
-    },
-    /// Move the shown page: `0` is the top, `i32::MAX` the bottom, anything else that many viewports down — or up,
-    /// when the number is negative.
-    ScrollPage(i32),
-    /// Click the first visible link or button whose text or `aria-label` says `text`.
-    ClickByText(String),
 }
 
 impl BrowserAction {
@@ -79,18 +67,6 @@ impl BrowserAction {
             BrowserAction::SetAdblock(true) => "ad blocking on".to_owned(),
             BrowserAction::SetAdblock(false) => "ad blocking off".to_owned(),
             BrowserAction::ToggleAdblockHost(host) => format!("toggled ad blocking for {host}"),
-            BrowserAction::PlayYouTube { query, new_tab } => {
-                if *new_tab {
-                    format!("playing {query} in a new tab")
-                } else {
-                    format!("playing {query} in this tab")
-                }
-            }
-            BrowserAction::ScrollPage(0) => "scrolled to the top".to_owned(),
-            BrowserAction::ScrollPage(amount) if *amount == i32::MAX => "scrolled to the bottom".to_owned(),
-            BrowserAction::ScrollPage(amount) if *amount < 0 => "scrolled up".to_owned(),
-            BrowserAction::ScrollPage(_) => "scrolled down".to_owned(),
-            BrowserAction::ClickByText(text) => format!("clicked {text}"),
         })
     }
 
@@ -170,13 +146,9 @@ pub fn current_config() -> Option<ChatConfig> {
 /// The whole of what the chat can do on its own, shown when a question is not a command and there is no remote to ask.
 pub fn fallback_reply() -> String {
     let mut text = String::from(
-        "I can work your tabs, your page and your blocker right here, with nobody to ask. Try:\n\
+        "I can work your tabs and your blocker right here, with no network. Try:\n\
          • open <site> — a new tab; `go to <site>` moves this one\n\
          • tabs / switch tab <n or title> / close tab <n or current>\n\
-         • play <music or video> / put some <music> — YouTube finds it and starts it\n\
-         • search <query> — this tab searches\n\
-         • click <button> — presses the page's own control\n\
-         • scroll down / up / top / bottom\n\
          • read — what is on this page\n\
          • reload, back, forward\n\
          • adblock on/off, pause adblock, resume adblock\n\n",
@@ -222,44 +194,34 @@ pub fn handle_local(prompt: &str, ctx: &ChatContext) -> Option<(String, Vec<Brow
 
     let words: Vec<&str> = trimmed.split_whitespace().collect();
     let first = *words.first()?;
-    let verb = first.to_ascii_lowercase();
     let rest = trimmed.replacen(first, "", 1).trim().to_owned();
-    match verb.as_str() {
+    match first.to_ascii_lowercase().as_str() {
         "tabs" | "list" => Some((render_tabs(ctx), Vec::new())),
         "open" | "new" | "newtab" | "new-tab" => open(rest),
         "go" | "goto" | "navigate" | "nav" => navigate(rest, ctx),
         "switch" | "activate" | "select" | "use" => switch(rest, ctx),
         "close" => close(rest, ctx),
-        "play" | "put" | "listen" | "stream" => play(&rest, ctx),
-        "search" | "look" => search(&verb, &rest, ctx),
-        "scroll" => scroll(&rest),
-        "click" | "press" => click_text(&rest),
         "reload" | "refresh" => Some(("Reloading this page.".to_owned(), vec![BrowserAction::Reload])),
         "back" | "previous" => Some(("Going back.".to_owned(), vec![BrowserAction::Back])),
         "forward" | "next" => Some(("Going forward.".to_owned(), vec![BrowserAction::Forward])),
         "read" | "summarize" | "page" | "summary" => Some((read_page(ctx), Vec::new())),
         "adblock" | "ad" | "blocker" | "block" => adblock(rest, ctx),
-        "pause" | "resume" => pause_resume(verb.as_str(), rest, ctx),
+        "pause" | "resume" => pause_resume(first.to_ascii_lowercase().as_str(), rest, ctx),
         _ => None,
     }
 }
 
 /// Drop leading filler words so "switch tab 2", "switch to Docs" and "go to example.net" all leave the real target.
 fn strip_fillers(rest: &str) -> String {
-    strip_leading(rest, &["tab", "to", "the", "this", "a"])
-}
-
-/// Take `fillers` off the front of a phrase, so "for rust tokio" leaves "rust tokio". It stops at the first word
-/// that is not one of them, so a page titled "The Docs" keeps its leading word.
-fn strip_leading(phrase: &str, fillers: &[&str]) -> String {
-    let mut words: Vec<&str> = phrase.split_whitespace().collect();
+    let mut words: Vec<&str> = rest.split_whitespace().collect();
     while let Some(first) = words.first() {
-        if fillers.contains(&first.to_ascii_lowercase().as_str()) {
+        if matches!(first.to_ascii_lowercase().as_str(), "tab" | "to" | "the" | "this" | "a") {
             words.remove(0);
         } else {
             break;
         }
     }
+    // Stop eating once a real target begins, so a page titled "The Docs" keeps its leading word.
     words.join(" ").trim().to_owned()
 }
 
@@ -316,121 +278,6 @@ fn close(rest: String, ctx: &ChatContext) -> Option<(String, Vec<BrowserAction>)
         )),
         None => Some((format!("There is no tab matching \"{target}\"."), Vec::new())),
     }
-}
-
-/// `play <thing>`, `put some <thing>`, `listen to <thing>`, `stream <thing>`: a YouTube search, and the first
-/// result clicked once the page has one. A shown tab that is already on YouTube moves there itself — that is the
-/// home feed replaced rather than a second YouTube tab standing beside it — and anywhere else the video is worth a
-/// tab of its own. Nothing plays when no name was given: a bare "play" is prose, not an empty search.
-fn play(rest: &str, ctx: &ChatContext) -> Option<(String, Vec<BrowserAction>)> {
-    let query = strip_leading(rest, &PLAY_FILLERS);
-    if query.is_empty() {
-        return None;
-    }
-    let new_tab = !on_youtube(ctx);
-    let text = if new_tab { format!("Playing {query} on YouTube in a new tab.") } else { format!("Playing {query} in this tab.") };
-    Some((text, vec![BrowserAction::PlayYouTube { query, new_tab }]))
-}
-
-/// The words a play request carries ahead of the name — "put on some jazz", "listen to the rain" — rather than the
-/// thing asked for.
-const PLAY_FILLERS: &[&str] = &["some", "any", "a", "an", "the", "on", "to", "me", "for"];
-
-/// `search for <query>`, `search <query>`, `look up <query>`: the shown tab goes to a results page. YouTube's when
-/// it is already on YouTube, and DuckDuckGo otherwise — the one engine this command names, chosen because it is not
-/// an ad auction and asks nothing of the person first. Unlike `play` this searches and stops: nothing is clicked.
-fn search(verb: &str, rest: &str, ctx: &ChatContext) -> Option<(String, Vec<BrowserAction>)> {
-    // `look` is an ordinary sentence-opener, so it only counts with its particle after it.
-    let opening = rest.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
-    if verb == "look" && !matches!(opening.as_str(), "up" | "for") {
-        return None;
-    }
-    let query = strip_leading(rest, &SEARCH_FILLERS);
-    if query.is_empty() {
-        return None;
-    }
-    if on_youtube(ctx) {
-        let url = youtube_results_url(&query)?;
-        return Some((format!("Searching YouTube for {query}."), vec![BrowserAction::Navigate(url)]));
-    }
-    let url = web_search_url(&query)?;
-    Some((format!("Searching for {query}."), vec![BrowserAction::Navigate(url)]))
-}
-
-/// The words ahead of what a search is for: "search for rust", "look up rust".
-const SEARCH_FILLERS: &[&str] = &["for", "up", "about", "on", "the", "a", "an"];
-
-/// `scroll down` / `scroll up` / `scroll top` / `scroll to bottom`: the shown page moves by itself. The distance is
-/// whole viewports, and the two ends are the extremes of [`BrowserAction::ScrollPage`]. With no direction in it the
-/// ask is not a scroll, so it is left for the remote like any other prose.
-fn scroll(rest: &str) -> Option<(String, Vec<BrowserAction>)> {
-    let where_to = rest.to_ascii_lowercase();
-    let (amount, said) = if where_to.contains("top") {
-        (0, "to the top")
-    } else if where_to.contains("bottom") || where_to.contains("end") {
-        (i32::MAX, "to the bottom")
-    } else if where_to.contains("down") {
-        (1, "down")
-    } else if where_to.contains("up") {
-        (-1, "up")
-    } else {
-        return None;
-    };
-    Some((format!("Scrolling {said}."), vec![BrowserAction::ScrollPage(amount)]))
-}
-
-/// `click <text>` / `press <text>`: the first visible link or button on the page that says it. A trailing "button"
-/// or "link" names the kind of control rather than the label, so "press the sign in button" looks for "sign in".
-fn click_text(rest: &str) -> Option<(String, Vec<BrowserAction>)> {
-    let phrase = strip_leading(rest, &["on", "to", "the", "a", "an", "button", "link"]);
-    let mut words: Vec<&str> = phrase.split(' ').collect();
-    if words.len() > 1 && matches!(words[words.len() - 1].to_ascii_lowercase().as_str(), "button" | "link") {
-        words.pop();
-    }
-    let target = words.join(" ").trim().to_owned();
-    if target.is_empty() {
-        return None;
-    }
-    Some((format!("Clicking \"{target}\"."), vec![BrowserAction::ClickByText(target)]))
-}
-
-/// Whether a host is YouTube's, its subdomains included — the page a play request means, whether the tab is
-/// already on it or not. Public because the engine checks the same address before it clicks (`spend_autoplay`).
-pub fn is_youtube_host(host: &str) -> bool {
-    host == "youtube.com" || host.ends_with(".youtube.com")
-}
-
-/// Whether the shown tab is already on YouTube: it decides whether a play request moves that tab or opens a new one,
-/// and whether "search" means YouTube's results or the web's.
-fn on_youtube(ctx: &ChatContext) -> bool {
-    matches!(ctx.active_host(), Some(host) if is_youtube_host(&host))
-}
-
-/// YouTube's own results page for `query`. Public because `PlayYouTube` is carried out by the engine, which holds
-/// the words rather than the address, and the two halves must name one page rather than two spellings of it.
-pub fn youtube_results_url(query: &str) -> Option<Url> {
-    Url::parse(&format!("https://www.youtube.com/results?search_query={}", encode_query_component(query))).ok()
-}
-
-/// The web's results page for `query`, on the one search engine the chat names.
-fn web_search_url(query: &str) -> Option<Url> {
-    Url::parse(&format!("https://duckduckgo.com/?q={}", encode_query_component(query))).ok()
-}
-
-/// Percent-encode one query component the way a form does: alphanumerics and `-_.~` pass through, a space becomes
-/// `+` and every other byte is `%XX`. Written here rather than taken from a crate because the chat adds no
-/// dependency — the same reason its transport is hand-rolled — and because a person's words must stay one value:
-/// an `&`, an `=` or a quote inside a search is text to encode, never a parameter of its own.
-fn encode_query_component(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
-            b' ' => out.push('+'),
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
 }
 
 /// `read` / `summarize` / `page`: what the shown tab is.
@@ -767,290 +614,32 @@ mod tests {
         }
     }
 
-    fn act(prompt: &str) -> Option<(String, Vec<BrowserAction>)> {
-        handle_local(prompt, &ctx())
-    }
-
-    // ---- Tabs ----
-
-    #[test]
-    fn listing_tabs_names_each_one() {
-        let (text, actions) = act("tabs").unwrap();
-        assert!(actions.is_empty());
-        assert!(text.contains("3 tabs open"), "{text}");
-        assert!(text.contains("Example") && text.contains("News Daily") && text.contains("Docs"));
-        assert!(text.contains('→'), "the shown tab is marked");
-        assert!(act("list tabs").is_some());
-    }
-
-    #[test]
-    fn switching_by_number_targets_that_tabs_id() {
-        let (text, actions) = act("switch tab 1").unwrap();
-        assert_eq!(actions, vec![BrowserAction::SelectTab(7)], "tab number 1 is id 7 here");
-        assert!(text.contains("Example"), "{text}");
-    }
-
-    #[test]
-    fn switching_by_title_or_host_finds_the_tab() {
-        assert_eq!(act("switch to Docs").unwrap().1, vec![BrowserAction::SelectTab(9)]);
-        assert_eq!(act("switch tab Docs").unwrap().1, vec![BrowserAction::SelectTab(9)]);
-        assert_eq!(act("use docs.example.com").unwrap().1, vec![BrowserAction::SelectTab(9)]);
-        // Nothing matches: say so, act on nothing.
-        let (text, actions) = act("switch tab 99").unwrap();
-        assert!(actions.is_empty());
-        assert!(text.contains("no tab"), "{text}");
-    }
-
-    #[test]
-    fn closing_current_uses_the_active_id_and_another_uses_its_own() {
-        assert_eq!(act("close current").unwrap().1, vec![BrowserAction::CloseTab(8)]);
-        assert_eq!(act("close tab 3").unwrap().1, vec![BrowserAction::CloseTab(9)]);
-    }
-
-    #[test]
-    fn opening_a_site_starts_a_new_tab() {
-        let (text, actions) = act("open example.org").unwrap();
-        assert_eq!(actions.len(), 1);
-        match &actions[0] {
-            BrowserAction::OpenTab(Some(url)) => assert_eq!(url.as_str(), "https://example.org/"),
-            other => panic!("{other:?}"),
-        }
-        assert!(text.contains("example.org"), "{text}");
-    }
-
-    #[test]
-    fn open_and_new_tab_agree_and_a_bare_open_is_blank() {
-        assert!(matches!(&act("new tab example.org").unwrap().1[0], BrowserAction::OpenTab(Some(u)) if u.as_str() == "https://example.org/"));
-        assert_eq!(act("open tab example.org").unwrap().1, act("open example.org").unwrap().1);
-        assert_eq!(act("open").unwrap().1, vec![BrowserAction::OpenTab(None)]);
-        assert_eq!(act("new tab").unwrap().1, vec![BrowserAction::OpenTab(None)]);
-    }
-
-    #[test]
-    fn going_to_a_site_navigates_the_current_tab() {
-        let (_, actions) = act("go to example.net").unwrap();
-        assert_eq!(actions.len(), 1);
-        assert!(matches!(&actions[0], BrowserAction::Navigate(u) if u.as_str() == "https://example.net/"));
-        assert!(matches!(&act("navigate example.net").unwrap().1[0], BrowserAction::Navigate(_)));
-    }
-
-    #[test]
-    fn the_navigation_keys_move_without_a_target() {
-        assert_eq!(act("reload").unwrap().1, vec![BrowserAction::Reload]);
-        assert_eq!(act("refresh").unwrap().1, vec![BrowserAction::Reload]);
-        assert_eq!(act("back").unwrap().1, vec![BrowserAction::Back]);
-        assert_eq!(act("forward").unwrap().1, vec![BrowserAction::Forward]);
-    }
-
-    // ---- Page ----
-
-    #[test]
-    fn reading_reports_the_shown_page_and_its_text() {
-        let (text, actions) = act("read").unwrap();
-        assert!(actions.is_empty());
-        assert!(text.contains("News Daily"), "{text}");
-        assert!(text.contains("https://www.example.com/"), "{text}");
-        assert!(text.contains("article about the thing"), "the snippet is quoted: {text}");
-    }
-
-    #[test]
-    fn every_way_of_asking_for_the_page_reads_it() {
-        for prompt in ["summarize", "page", "summary", "what is on this page", "read the article"] {
-            assert!(act(prompt).is_some(), "{prompt} should read the page");
-        }
-    }
-
-    #[test]
-    fn reading_with_no_page_says_so() {
-        let empty = ChatContext::default();
-        let (text, actions) = handle_local("read", &empty).unwrap();
-        assert!(actions.is_empty());
-        assert!(text.contains("no page"), "{text}");
-    }
-
-    // ---- Blocker ----
-
-    #[test]
-    fn the_adblock_switch_is_a_direct_action() {
-        assert_eq!(act("adblock on").unwrap().1, vec![BrowserAction::SetAdblock(true)]);
-        assert_eq!(act("adblock off").unwrap().1, vec![BrowserAction::SetAdblock(false)]);
-    }
-
-    #[test]
-    fn adblock_status_reflects_the_switch() {
-        let mut on = ctx();
-        on.adblock_enabled = true;
-        assert_eq!(handle_local("adblock status", &on).unwrap().0, "Ad blocking is on for this session.");
-        assert_eq!(act("adblock status").unwrap().0, "Ad blocking is off for this session.");
-        assert!(act("adblock status").unwrap().1.is_empty());
-    }
-
-    #[test]
-    fn pausing_and_resuming_target_the_shown_host() {
-        assert_eq!(act("pause adblock").unwrap().1, vec![BrowserAction::ToggleAdblockHost("www.example.com".to_owned())]);
-        assert_eq!(act("resume adblock").unwrap().1, vec![BrowserAction::ToggleAdblockHost("www.example.com".to_owned())]);
-        // A bare `pause` means the same thing.
-        assert_eq!(act("pause").unwrap().1, vec![BrowserAction::ToggleAdblockHost("www.example.com".to_owned())]);
-    }
-
-    // ---- Playing, searching, scrolling, clicking (LN-C174) ----
-
-    fn youtube() -> ChatContext {
-        ChatContext { tabs: vec![tab(3, 1, "YouTube", "https://www.youtube.com/feed/trending", true)], ..Default::default() }
-    }
-
-    #[test]
-    fn asking_for_music_starts_a_youtube_search_on_the_shown_tab() {
-        // A tab already on YouTube goes to the results itself: the home feed is replaced rather than left open
-        // behind a second YouTube tab.
-        let (text, actions) = handle_local("put some danish music", &youtube()).unwrap();
-        assert_eq!(actions, vec![BrowserAction::PlayYouTube { query: "danish music".to_owned(), new_tab: false }]);
-        assert!(text.contains("danish music"), "{text}");
-        // The reply is an action, not the static help: that was the whole of the complaint.
-        assert!(!text.contains("LUCINA_CHAT_URL"), "{text}");
-    }
-
-    #[test]
-    fn asking_for_music_off_youtube_opens_its_own_tab() {
-        let (_, actions) = act("put some danish music").unwrap();
-        assert_eq!(actions, vec![BrowserAction::PlayYouTube { query: "danish music".to_owned(), new_tab: true }]);
-        // No tabs at all is nowhere to play, so the video gets a tab.
-        let (_, fresh) = handle_local("put some danish music", &ChatContext::default()).unwrap();
-        assert_eq!(fresh, actions);
-    }
-
-    #[test]
-    fn youtube_is_recognised_by_its_own_host_and_not_a_lookalike() {
-        // The rule the engine checks a committed address against before it clicks anything.
-        assert!(is_youtube_host("youtube.com"));
-        assert!(is_youtube_host("www.youtube.com"));
-        assert!(is_youtube_host("music.youtube.com"));
-        assert!(!is_youtube_host("notyoutube.com"));
-        assert!(!is_youtube_host("youtube.com.evil.test"));
-    }
-
-    #[test]
-    fn every_way_of_asking_for_a_video_names_the_same_search() {
-        for (prompt, query) in [
-            ("play lo-fi hip hop", "lo-fi hip hop"),
-            ("play some tycho", "tycho"),
-            ("put on some jazz", "jazz"),
-            ("put danish radio", "danish radio"),
-            ("listen to afrobeats", "afrobeats"),
-            ("stream tv sound", "tv sound"),
-        ] {
-            let (_, actions) = handle_local(prompt, &youtube()).unwrap();
-            assert_eq!(actions, vec![BrowserAction::PlayYouTube { query: query.to_owned(), new_tab: false }], "{prompt}");
-        }
-    }
-
-    #[test]
-    fn searching_moves_the_shown_tab_to_the_results_it_means() {
-        let (text, actions) = act("search rust tokio").unwrap();
-        assert!(text.contains("rust tokio"), "{text}");
-        // Off YouTube the web is searched, and nothing is clicked: this ask stops at the results page.
-        assert_eq!(actions, vec![BrowserAction::Navigate(Url::parse("https://duckduckgo.com/?q=rust+tokio").unwrap())]);
-        // On YouTube the same words mean YouTube's results.
-        let (said, on_youtube) = handle_local("search rust tokio", &youtube()).unwrap();
-        assert!(said.contains("YouTube"), "{said}");
-        assert_eq!(
-            on_youtube,
-            vec![BrowserAction::Navigate(Url::parse("https://www.youtube.com/results?search_query=rust+tokio").unwrap())]
-        );
-        assert_eq!(handle_local("look up rust tokio", &youtube()).unwrap().1, on_youtube);
-        assert_eq!(handle_local("search for rust tokio", &ctx()).unwrap().1, actions);
-    }
-
-    #[test]
-    fn a_query_that_carries_punctuation_stays_one_value() {
-        let (_, actions) = act("search a&b=c?d \"e/f\"").unwrap();
-        let BrowserAction::Navigate(url) = &actions[0] else { panic!("{:?}", actions[0]) };
-        assert_eq!(url.query(), Some("q=a%26b%3Dc%3Fd+%22e%2Ff%22"), "{url}");
-        assert_eq!(url.host_str(), Some("duckduckgo.com"), "the words are a value, never a host");
-    }
-
-    #[test]
-    fn scrolling_names_an_end_or_a_direction() {
-        assert_eq!(act("scroll down").unwrap().1, vec![BrowserAction::ScrollPage(1)]);
-        assert_eq!(act("scroll up").unwrap().1, vec![BrowserAction::ScrollPage(-1)]);
-        assert_eq!(act("scroll top").unwrap().1, vec![BrowserAction::ScrollPage(0)]);
-        assert_eq!(act("scroll to top").unwrap().1, vec![BrowserAction::ScrollPage(0)]);
-        assert_eq!(act("scroll bottom").unwrap().1, vec![BrowserAction::ScrollPage(i32::MAX)]);
-        assert_eq!(act("scroll to the bottom").unwrap().1, vec![BrowserAction::ScrollPage(i32::MAX)]);
-        // No direction is no scroll.
-        assert!(act("scroll").is_none());
-    }
-
-    #[test]
-    fn clicking_carries_the_label_and_nothing_else() {
-        assert_eq!(act("click accept all").unwrap().1, vec![BrowserAction::ClickByText("accept all".to_owned())]);
-        assert_eq!(act("press accept all").unwrap().1, vec![BrowserAction::ClickByText("accept all".to_owned())]);
-        // A trailing word for the kind of control is not part of its label.
-        assert_eq!(act("press the sign in button").unwrap().1, vec![BrowserAction::ClickByText("sign in".to_owned())]);
-        assert!(act("click").is_none());
-    }
-
-    #[test]
-    fn conversation_is_still_left_for_the_secretary() {
-        // None means the caller may ask a remote, and none of these opened a socket to find out. Only an ask that
-        // begins with the verb is a command; a sentence that merely contains one is prose.
-        for prompt in [
-            "why is the sky blue?",
-            "what should I listen to",
-            "how do I put a video on this tab",
-            "who plays the drums in that band",
-            "searching for a job is hard",
-            "scrolled up the comments already",
-            "clicked the link already",
-            "look, more tabs",
-        ] {
-            assert!(act(prompt).is_none(), "{prompt} is not a command");
-        }
-    }
-
-    #[test]
-    fn a_verb_that_names_nothing_falls_through_rather_than_searching_blanks() {
-        for prompt in ["play", "put some", "listen to", "stream a", "search", "scroll", "click"] {
-            assert!(handle_local(prompt, &youtube()).is_none(), "{prompt} names nothing to look for");
-        }
-        // "look" needs its particle, so an exclamation is not a browse order.
-        assert!(handle_local("look at all these tabs", &youtube()).is_none());
-    }
-
-    // ---- Offline guarantees ----
-
-    #[test]
-    fn a_question_that_is_not_a_command_is_left_for_the_remote() {
-        // None means the caller may consult a Secretary; nothing here made a call to prove it.
-        assert!(act("who won the world cup in 1998").is_none());
-        assert!(act("hello there").is_none());
-        assert!(act("").is_none());
-    }
-
-    #[test]
-    fn the_fallback_names_the_commands_and_how_to_go_remote() {
-        let text = fallback_reply();
-        let tokens = ["open", "tabs", "play", "search", "click", "scroll", "read", "adblock", "LUCINA_CHAT_URL", "lucina-chat.json"];
-        for token in tokens {
-            assert!(text.contains(token), "the help should mention {token}: {text}");
-        }
-    }
-
     #[test]
     fn no_local_command_path_touches_the_network() {
         // Driving every branch over every tab must succeed with a config that does not exist and never blocks: it is a
-        // standing proof that the whole local surface is offline.
+        // standing proof that the whole local surface is offline. The answers ride along, so the command-to-action
+        // mapping the bar acts on is checked by the same call that proves nothing went to the network.
         let context = ctx();
         for prompt in [
-            "tabs", "switch tab 2", "close current", "open example.org", "go to example.net",
-            "reload", "back", "forward", "read", "adblock on", "adblock off", "pause adblock",
-            "resume adblock", "put some danish music", "play lo-fi hip hop", "search rust tokio",
-            "look up rust tokio", "scroll down", "click accept all", "why is the sky blue?",
-            "some question for the remote",
+            "tabs", "switch tab 2", "close current", "open example.org", "new tab example.org",
+            "go to example.net", "reload", "back", "forward", "read", "summarize", "adblock on",
+            "adblock off", "adblock status", "pause adblock", "resume adblock",
         ] {
-            let _ = handle_local(prompt, &context);
-            let _ = handle_local(prompt, &youtube());
+            assert!(handle_local(prompt, &context).is_some(), "{prompt} is a local command");
         }
+        // A question is not a command: the answer is None, which is the caller's leave to go remote.
+        for prompt in ["some question for the remote", "hello there", ""] {
+            assert_eq!(handle_local(prompt, &context), None, "{prompt} is not a command");
+        }
+        assert_eq!(handle_local("switch to Docs", &context).unwrap().1, vec![BrowserAction::SelectTab(9)]);
+        assert_eq!(handle_local("reload", &context).unwrap().1, vec![BrowserAction::Reload]);
+        assert_eq!(handle_local("close current", &context).unwrap().1, vec![BrowserAction::CloseTab(8)]);
+        assert_eq!(handle_local("pause adblock", &context).unwrap().1, vec![BrowserAction::ToggleAdblockHost("www.example.com".to_owned())]);
+        assert_eq!(handle_local("adblock on", &context).unwrap().1, vec![BrowserAction::SetAdblock(true)]);
+        assert!(
+            matches!(&handle_local("go to example.net", &context).unwrap().1[0], BrowserAction::Navigate(u) if u.as_str() == "https://example.net/"),
+            "a bare host is made into an address"
+        );
     }
 
     // ---- Config parsing (no env, no file, no network) ----
@@ -1067,54 +656,6 @@ mod tests {
         // Not a web address, not a chat endpoint.
         assert!(config_from(Some("ftp://sec.example.test".to_owned()), Some("tok".to_owned())).is_none());
         assert!(config_from(Some("not a url".to_owned()), Some("tok".to_owned())).is_none());
-    }
-
-    #[test]
-    fn the_secretary_path_is_appended_without_doubling_a_slash() {
-        assert_eq!(chat_endpoint("https://sec.example.test").as_deref(), Some("/api/secretary/chat"));
-        assert_eq!(chat_endpoint("https://sec.example.test/").as_deref(), Some("/api/secretary/chat"));
-        assert_eq!(chat_endpoint("https://sec.example.test/base").as_deref(), Some("/base/api/secretary/chat"));
-        assert_eq!(chat_endpoint("https://sec.example.test/base/").as_deref(), Some("/base/api/secretary/chat"));
-    }
-
-    #[test]
-    fn the_request_carries_the_page_and_tabs_the_person_has() {
-        let body = request_body("what tabs are open", &ctx());
-        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(value["message"], "what tabs are open");
-        assert_eq!(value["channel"], "mac");
-        assert_eq!(value["sessionId"], "lucinet-browser");
-        assert_eq!(value["tabs"].as_array().unwrap().len(), 3);
-        assert_eq!(value["activePage"]["title"], "News Daily");
-        assert!(value["activePage"]["text"].as_str().unwrap().contains("article"));
-    }
-
-    #[test]
-    fn the_action_note_reads_as_a_done_line() {
-        assert_eq!(BrowserAction::notes(&[BrowserAction::Reload, BrowserAction::Back]).as_deref(), Some("reloaded the page, went back"));
-        assert_eq!(BrowserAction::notes(&[]), None);
-        // LN-C174: the page's own actions are said as done work too, since the bubble shows the note beside the text.
-        let playing = BrowserAction::PlayYouTube { query: "danish music".to_owned(), new_tab: false };
-        let both = BrowserAction::notes(&[playing.clone(), BrowserAction::ScrollPage(1)]);
-        assert_eq!(both.as_deref(), Some("playing danish music in this tab, scrolled down"));
-        assert_eq!(playing.note().as_deref(), Some("playing danish music in this tab"));
-        let fresh = BrowserAction::PlayYouTube { query: "jazz".to_owned(), new_tab: true };
-        assert_eq!(fresh.note().as_deref(), Some("playing jazz in a new tab"));
-        assert_eq!(BrowserAction::ScrollPage(0).note().as_deref(), Some("scrolled to the top"));
-        assert_eq!(BrowserAction::ScrollPage(i32::MAX).note().as_deref(), Some("scrolled to the bottom"));
-        assert_eq!(BrowserAction::ScrollPage(-1).note().as_deref(), Some("scrolled up"));
-        assert_eq!(BrowserAction::ClickByText("reject all".to_owned()).note().as_deref(), Some("clicked reject all"));
-    }
-
-    #[test]
-    fn the_same_search_address_is_what_the_engine_will_open() {
-        // `PlayYouTube` carries the words and the engine builds the page from them, so the two halves are checked
-        // against one another here rather than against a copy of the rule.
-        let url = youtube_results_url("lo-fi hip hop").unwrap();
-        assert_eq!(url.as_str(), "https://www.youtube.com/results?search_query=lo-fi+hip+hop");
-        assert_eq!(youtube_results_url("a&b=c").unwrap().query(), Some("search_query=a%26b%3Dc"));
-        // A command only reaches here with a name in it, and one name stays one value on either engine.
-        assert_eq!(web_search_url("rust tokio").unwrap().as_str(), "https://duckduckgo.com/?q=rust+tokio");
     }
 
     #[test]

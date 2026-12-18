@@ -19,7 +19,7 @@ reflow that has nothing to do.
 - The reflow carries an accessibility request only when the tree may change:
   a restyle, new facts or damage, a focus move, or layout's own need.
 
-On nezopt, the Rust article idle: Script 3% with the tree off, open, or read.
+On the build host, the Rust article idle: Script 3% with the tree off, open, or read.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---

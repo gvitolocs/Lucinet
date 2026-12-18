@@ -1,0 +1,19 @@
+2026-11-17 14:57:04 +0100 
+Assertion status system-wide:
+   BackgroundTask                 0
+   ApplePushServiceTask           0
+   UserIsActive                   1
+   PreventUserIdleDisplaySleep    0
+   SoftwareUpdateTask             0
+   PreventSystemSleep             0
+   PreventSystemSleepSecurityIndicator 0
+   ExternalMedia                  0
+   PreventUserIdleSystemSleep     1
+   NetworkClientActive            0
+Listed by owning process:
+   pid N(powerd): [0x000028e400018ad1] 03:26:51 PreventUserIdleSystemSleep named: "Powerd - Prevent sleep while display is on"  
+   pid N(WindowServer): [0x000028e400098ad0] 00:16:39 UserIsActive named: "com.apple.iohideventsystem.queue.tickle serviceID:REDACTED service:AppleMultitouchDevice product:Apple Internal Keyboard / Trackpad eventType:11"  
+	Timeout will fire in 800 secs Action=TimeoutActionRelease
+   pid N(Claude): [0x000004a000018481] 19:59:34 NoIdleSleepAssertion named: "Electron"  
+Kernel Assertions: 0x100=MAGICWAKE
+   id=552  level=255 0x100=MAGICWAKE creat=16.11.2026, 18.52  mod=17.11.2026, 13.16 description=REDACTED

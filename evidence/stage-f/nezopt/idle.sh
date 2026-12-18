@@ -2,9 +2,9 @@
 # Cost of the accessibility tree on an idle page: tree off (no socket), socket open but nobody reading,
 # and somebody reading (one tree request, then idle: the tree stays on for 30 s).
 # Per run: reflows in 15 s idle, and the Script thread's CPU over those 15 s.
-out=/home/nez/scratch/stage-f/proof/out/idle; mkdir -p "$out"
-bin=${BIN:-/home/nez/scratch/stage-f/target-net/probe/lucinanet-servo}
-axctl=/home/nez/scratch/stage-f/target-axtest/debug/examples/axctl
+out=/home/user/scratch/stage-f/proof/out/idle; mkdir -p "$out"
+bin=${BIN:-/home/user/scratch/stage-f/target-net/probe/lucinanet-servo}
+axctl=/home/user/scratch/stage-f/target-axtest/debug/examples/axctl
 url=${1:-https://en.wikipedia.org/wiki/Rust_(programming_language)}
 sock=/run/user/$(id -u)/stage-f/idle-ax.sock
 ticks() { for t in /proc/$1/task/*; do [ "$(cat $t/comm)" = "Script#1" ] && cut -d")" -f2- $t/stat | awk "{print \$12+\$13}"; done | head -1; }

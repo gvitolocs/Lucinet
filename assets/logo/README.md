@@ -1,6 +1,6 @@
-# Lucinet logo
+# LucinaNet logo
 
-The Lucinet mark is a ray of light bent inside a glass tile, with a point of light above the bend. Light is
+The LucinaNet mark is a ray of light bent inside a glass tile, with a point of light above the bend. Light is
 what the browser puts on the screen, and glass is how its interface looks: the ray enters the tile shallowly,
 crosses the middle, and leaves steeply — refraction, in two straight legs and one kink.
 
@@ -70,12 +70,12 @@ this directory contains text at all.
 
 ## Licence
 
-The mark and its files are MIT-licensed (see the licence text below). The name Lucinet and the mark identify the
+The mark and its files are MIT-licensed (see the licence text below). The name LucinaNet and the mark identify the
 project.
 
     MIT License
 
-    Copyright (c) 2026 Lucinet contributors
+    Copyright (c) 2026 LucinaNet contributors
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal

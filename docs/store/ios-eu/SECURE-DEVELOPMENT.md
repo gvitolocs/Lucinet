@@ -53,9 +53,9 @@ The checks themselves do exist and are run by hand or from the lane scripts:
 
 ## 4. Formal verification we actually have
 
-Verus is pinned: `verification/verus.version:1` = `0.2026.11.02.8bf68ee`. The repository's rule D-011 requires proofs
+Verus is pinned: `verification/verus.version:1` = `0.2026.11.02.8bf68ee`. The repository's the rule requires proofs
 of *shipped* files and labels anything that is only a model — `verification/registry/model.rs:1` opens "MODEL, not the
-shipped code (D-011)", while `verification/servo-ax.rs:1-3` says it proves "the SHIPPED code in our Servo fork", and
+shipped code", while `verification/servo-ax.rs:1-3` says it proves "the SHIPPED code in our Servo fork", and
 `scripts/verify-shipped.sh:27-29` makes that claim checkable.
 
 Proved rules that sit on the web-content path (`docs/rust-store.md:50-55`): a record field lies inside its record and a

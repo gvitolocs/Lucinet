@@ -1,11 +1,11 @@
 #!/bin/bash
-# Stage F proof on nezopt: Lucina's requests (lucina-ax protocol) read a page's tree and fill and submit a search form by
+# Stage F proof on the build host: Lucina's requests (lucina-ax protocol) read a page's tree and fill and submit a search form by
 # node id, through LucinaNet's accessibility socket. No page JavaScript is sent; no coordinates.
 # Usage: run.sh <url>   (default: the local search page)
 set -u
-dir=/home/nez/scratch/stage-f/proof
-bin=/home/nez/scratch/stage-f/target-net/probe/lucinanet-servo
-axctl=/home/nez/scratch/stage-f/target-axtest/debug/examples/axctl
+dir=/home/user/scratch/stage-f/proof
+bin=/home/user/scratch/stage-f/target-net/probe/lucinanet-servo
+axctl=/home/user/scratch/stage-f/target-axtest/debug/examples/axctl
 sock=/run/user/$(id -u)/stage-f/lucinanet-ax.sock
 if [ -z "${1:-}" ]; then
   # The local pages over loopback HTTP, as a site would serve them.

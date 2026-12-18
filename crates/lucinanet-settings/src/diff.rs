@@ -146,9 +146,13 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
+    /// Every field the file has, the one path the unknown map has, and nothing at all between two equal files.
     #[test]
-    fn changed_keys_reports_dotted_names_sorted() {
+    fn changed_keys_reports_dotted_names_sorted_and_nothing_between_equal_files() {
         let before = Settings::default();
+        assert!(before.changed_keys(&before.clone()).is_empty());
+        assert!(Settings::default().changed_keys(&Settings::default()).is_empty());
+
         let mut after = Settings::default();
         after.general.home_page = "https://example.org/home".to_string();
         after.search.engines.push(Engine {
@@ -202,13 +206,6 @@ mod tests {
         let mut keyword = Settings::default();
         keyword.search.engines[0].keyword = Some("dd".to_string());
         assert_eq!(before.changed_keys(&keyword), vec!["search.engines"]);
-    }
-
-    #[test]
-    fn changed_keys_empty_for_equal() {
-        let settings = Settings::default();
-        assert!(settings.changed_keys(&settings.clone()).is_empty());
-        assert!(Settings::default().changed_keys(&Settings::default()).is_empty());
 
         // Two files that differ only in the order their unknown keys were written in
         // are the same settings: the map holds the keys either way.
@@ -225,8 +222,8 @@ mod tests {
         assert_eq!(a.changed_keys(&b), vec!["unknown"]);
 
         // A round trip through the file reports nothing.
-        let text = settings.to_json();
+        let text = before.to_json();
         let (loaded, _) = Settings::from_json(&text).expect("the default file reads");
-        assert!(settings.changed_keys(&loaded).is_empty());
+        assert!(before.changed_keys(&loaded).is_empty());
     }
 }

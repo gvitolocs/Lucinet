@@ -5,7 +5,7 @@ LucinaJS implements some web APIs and not others, and a page that calls a missin
 every frame, before the page's own scripts and before `LUCINANET_USER_JS` (a harness build only, `docs/harness-doors.md`)** (engine.rs, next to the user content
 manager). It defines each API **only where the engine has none**, so a real implementation is never overridden; the one
 member it takes over rather than fills in is `Element.prototype.animate`, and it does that behind a probe that hands
-every call back to the engine as soon as the engine's own version proves it works (LN-C063, below).
+every call back to the engine as soon as the engine's own version proves it works (below).
 `LUCINANET_COMPAT_SHIMS=0` leaves every page exactly as it was. The script is ES5-level syntax on purpose (no arrow,
 `class`, template string or block scoping): LucinaJS parses the file as one script, so one construct it would reject
 takes the whole shim down, and only a page run shows that.
@@ -20,11 +20,12 @@ takes the whole shim down, and only a page run shows that.
 | `Element.prototype.getAnimations` / `Document.prototype.getAnimations` | The fallback animations this file is running for that target (an element's own, the document's whole set), plus the engine's own list where the engine has one — and `[]` while nothing animates, the answer for a page that reads animations at script load instead of getting a `TypeError` | An animation the *engine* is running is only as good as the engine's own `animate` (which is the stub the row above works around), and an element that has finished with nothing filled off it is no longer listed |
 | `document.queryCommandState` / `queryCommandSupported` / `queryCommandEnabled` / `queryCommandValue` | The engine has no `execCommand` family and `www.deepl.com` calls `queryCommandState` 8× at load; here state, supported and enabled are `false` and a value is `""` | No command is reported as on or supported, so a rich-text toolbar built on these shows everything off — it stops throwing, it does not start working |
 | `navigator.serviceWorker.getRegistrations` | Resolves to `Promise.resolve([])` where the container lacks the method — on `ServiceWorkerContainer.prototype`, or on the instance itself if `navigator.serviceWorker` is a plain object (`pokoin.com`, 1×) | There are no registrations to return, and no other container member (`register`, `getRegistration`, the `ready` promise) is shimmed — a page that awaits only this stops throwing |
+| `navigator.userAgentData` | A W3C User-Agent Client Hints `NavigatorUAData` fallback: the low-entropy `brands` / `mobile` / `platform`, a `toJSON()`, and a `getHighEntropyValues()` promise, all derived from `navigator.userAgent` / `navigator.platform` by the **exact** rules the engine's `ua_client_hints.rs` uses for its `Sec-CH-UA*` headers, so the JS view never disagrees with what the server is already sent — see the section below | Installed only in a secure context (`isSecureContext === true`, matching the HTTPS-only `Sec-CH-UA*` behaviour) and only where the name is absent, so a native `NavigatorUAData` (ln-c170-ua-client-hints) makes it a no-op; no `NavigatorUAData` global is defined, and of the high-entropy hints only the ones derivable from the UA string are real (`fullVersionList`, `uaFullVersion`, `formFactors`) — `architecture` / `bitness` / `model` / `platformVersion` resolve to `""` and `wow64` to `false` |
 
 ## `document.all`: the engine has it, since this pin
 
 The engine pinned here, LucinaNet-servo `engine-next` at `40c0ff93cec46c2b962dac7273f75fa6b2f0e7e3`, carries `HTMLAllCollection`
-and the `[[IsHTMLDDA]]` object itself, so `document.all` is the real thing: falsy, `typeof` it is `"undefined"`, and never `=== undefined` on any host. (flaw fl-ca10a8e8)
+and the `[[IsHTMLDDA]]` object itself, so `document.all` is the real thing: falsy, `typeof` it is `"undefined"`, and never `=== undefined` on any host. (flaw a tracked flaw)
 The interim `compat.js` shim of it, with its `allHostSuffixes` host list, is removed; the sanitizer guard it stood in for stood down by itself the moment `document.all === undefined` stopped being true.
 
 ## Measured and dropped: `Animation` and `Element.prototype.animate`
@@ -46,7 +47,7 @@ removed the polyfill is back on both sides of the comparison, subject only to wh
 (table below).
 
 A complete Web Animations shim — `Animation` plus `KeyframeEffect` plus `document.timeline`, or nothing — is the shape
-that would be worth adding, and it is still not what this file does. What LN-C063 adds is the other half of the
+that would be worth adding, and it is still not what this file does. What contract-rewrite adds is the other half of the
 distinction: those three names stay untouched, and the member the engine already advertises gets the behaviour it is
 missing. That is the section two below, and none of the numbers here were taken with it in place.
 
@@ -77,7 +78,7 @@ webidl and `document.getAnimations()` does not exist, so a page that feature-tes
 this row ever was — is satisfied, and a page that plays an animation still gets nothing. Numbers, both probes and every
 pair of PNGs: `~/scratch/lucinanet/web-animations-pref/` (`analyze.py` prints them all from the run logs).
 
-## `Element.prototype.animate`: the feature-detected fallback (LN-C063)
+## `Element.prototype.animate`: the feature-detected fallback
 
 The engine exposes `Element.prototype.animate` and returns an `Animation` object, but `Element::Animate`
 (`LucinaNet-servo/components/script/dom/element/element.rs`) stops at `// TODO: Step 6. Run the procedure to play an
@@ -126,7 +127,7 @@ the empty value the real API returns when there is nothing to report: `[]`, `fal
 `getAnimations` is the one that could read as a contradiction with the section above, so the distinction is stated
 plainly: the removed shim answered `typeof Animation == "function"`, and *that* is what preempted YouTube's own Web
 Animations loader. Neither that shim nor this one defines `Animation`, `KeyframeEffect` or `document.timeline`, and since
-LN-C063 it is no longer a bare `[]` either: it reports the animations the fallback above is running, and where the engine
+contract-rewrite it is no longer a bare `[]` either: it reports the animations the fallback above is running, and where the engine
 has its own `getAnimations`, that list with ours appended to it. A page that feature-tests those *names* still falls back
 exactly as before; a page that merely reads `getAnimations()` at load stops throwing, and a page that reads it to ask
 whether anything is animating gets the truth about what is animating here.
@@ -136,6 +137,43 @@ grows the real API both leave them untouched. They are added on log evidence and
 `check_compat.js` / `index.html` proof pattern under *Proof* has **not** been extended to cover these three as of this
 change, so a page run that prints PASS/FAIL for each is still open.
 
+## `navigator.userAgentData`: the secure-context UA-CH fallback
+
+The pinned engine (LucinaNet-servo `af893ff020`, which carries LN-C169 SameSite/CHIPS cookies and LN-C170a HTTP
+`Sec-CH-UA*` headers) sends the User-Agent Client Hints request headers from a derivation over the UA string in
+`components/shared/net/ua_client_hints.rs`, but there is no `navigator.userAgentData` on the JS side: a page that reads
+it gets `undefined` and either falls back to `navigator.userAgent` (a lossy, easily-wrong parse) or breaks. This shim
+fills the same members the headers already agree on, from the same inputs, so the JS view and the wire view never
+disagree.
+
+**Derivation, mirroring `ua_client_hints.rs` exactly.** From `String(navigator.userAgent || "")` and
+`String(navigator.platform || "")`:
+
+- The first whitespace-separated `Chrome/<ver>` or `Chromium/<ver>` token whose `<ver>` begins with an ASCII digit is the
+  full version. Found → `fullVersionBrands = [{Chromium, fullVersion}, {Not:A-Brand, "24"}]`,
+  `brands = [{Chromium, majorVersion}, {Not:A-Brand, "24"}]` (major = before the first `.`, else `"0"`),
+  `uaFullVersion = fullVersion`. Not found → both brand lists are `[]` and `uaFullVersion` is `""` (Chromium's own
+  answer for a non-Chromium UA).
+- `mobile` is the lowercased UA containing `android` or `mobile`.
+- `platform` is the lowercased UA tested in order — `android`→`Android`, `macintosh`/`mac os x`→`macOS`,
+  `windows`→`Windows`, `linux`/`x11`→`Linux` — and otherwise mapped from the lowercased `navigator.platform`
+  (`win32`/`windows`/`windows nt`→`Windows`, `mac`/`macintel`/`macppc`/`macintosh`→`macOS`, `linux`/`x11`→`Linux`,
+  `android`→`Android`, else `Unknown`).
+
+`brands` and every entry are frozen, so `navigator.userAgentData.brands` behaves like a WebIDL `FrozenArray`.
+`toJSON()` returns the cloned low-entropy `{ brands, mobile, platform }`. `getHighEntropyValues(hints)` returns a
+`Promise.resolve(...)` of the low-entropy fields plus only the requested keys: `fullVersionList` (cloned),
+`uaFullVersion`, `formFactors` (`["mobile"]` / `["desktop"]`), and — because none of it is derivable from a UA string —
+`architecture` / `bitness` / `model` / `platformVersion` as `""` and `wow64` as `false`. A `hints` argument that is
+omitted, null or not array-like resolves to the low-entropy fields without throwing.
+
+**The guard, which is also the retirement condition.** It installs only when `navigator` is a non-null object, the name
+is absent (`!("userAgentData" in navigator)`, or reads back `undefined` / `null`), and `global.isSecureContext === true`.
+Once Servo grows a native `NavigatorUAData` (ln-c170-ua-client-hints) the name is present and the shim does nothing, and
+a frozen `navigator` cannot make a page throw — the `Object.defineProperty` is wrapped with an assignment fallback.
+Unlike the Web Animations row above, nothing global is named (no `NavigatorUAData` constructor), and no value is
+invented beyond what the UA string carries.
+
 ## Proof
 
 Nothing in Rust can parse a script in a unit test, so the checks are a script and a page, both outside the repo:
@@ -143,7 +181,7 @@ Nothing in Rust can parse a script in a unit test, so the checks are a script an
 - `~/scratch/lucinanet/compat/check_compat.js` runs the file under node as a classic script and again under
   `"use strict"`, asserts each API's behaviour (including the `delay`, `signal` and second-run cases), asserts
   `Animation` is **not** defined and that a pre-existing API is left alone, and greps out the syntax LucinaJS may not
-  have. Its older `Element.prototype.animate` assertion is superseded by LN-C063: the member is wrapped from here on,
+  have. Its older `Element.prototype.animate` assertion is superseded by the member is wrapped from here on,
   and the naming assertions (`Animation`, `KeyframeEffect`) are the ones that keep the youtube.com row closed.
 - `~/scratch/lucinanet/compat/check_waapi.js` runs the same file against a mock DOM — the engine's `animate` standing
   in as a stub (LucinaJS today), as a working Step 6, and as absent — and asserts the probe result either way: the

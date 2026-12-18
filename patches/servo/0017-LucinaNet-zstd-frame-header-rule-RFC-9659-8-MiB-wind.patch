@@ -21,7 +21,7 @@ index 000000000..4231bd4b8
 + * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 +
 +// What a zstd frame header may ask of the decoder (RFC 8878 section 3.1.1), read before any of the frame is decoded. Verus checks
-+// this very file: `//@` lines hold the proof, see LucinaNet scripts/verify-shipped.sh (D-011).
++// this very file: `//@` lines hold the proof, see LucinaNet scripts/verify-shipped.sh.
 +//
 +// The limit is RFC 9659's for `Content-Encoding: zstd`: a window of at most 8 MiB, which Chromium and Firefox both enforce
 +// (windowLogMax 23). libzstd through async-compression, what Servo used, allowed 128 MiB (its default windowLogMax 27), so a page

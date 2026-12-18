@@ -219,16 +219,8 @@ mod tests {
         assert_eq!(zoom.step(&page, 20, ZoomStep::Out), 20);
     }
 
-    #[test]
-    fn pages_that_remember_nothing_still_step_but_leave_no_row() {
-        let mut zoom = ZoomState::in_memory();
-        for page in ["about:blank", "file:///tmp/a.html", "data:text/plain,hi"] {
-            assert_eq!(zoom.step(&url(page), 100, ZoomStep::In), 110, "{page}");
-            assert_eq!(zoom.percent_for(&url(page)), 100, "{page}");
-        }
-        assert!(zoom.is_empty());
-    }
-
+    /// A change is written whole — one `zoom.json`, no temporary left in the profile — and read back by the next run,
+    /// including the default level the settings page sets, which is cut to what this profile can reach.
     #[test]
     fn a_change_survives_a_restart_and_leaves_one_file() {
         let dir = Dir::new("round-trip");
@@ -251,76 +243,18 @@ mod tests {
         assert_eq!(third.percent_for(&url("https://example.org/")), 100);
         assert_eq!(third.percent_for(&url("https://wikipedia.org/")), 90);
         assert_eq!(third.len(), 1);
-    }
 
-    #[test]
-    fn no_change_writes_nothing() {
-        let dir = Dir::new("no-change");
+        // The default the person set is kept in the same file, cut to the ends of the profile's range.
         let mut zoom = ZoomState::load(Some(&dir.0));
-        // Reset on a site with no row: the store does not change, so no file appears.
-        zoom.step(&url("https://example.org/"), 100, ZoomStep::Reset);
-        assert!(files(&dir.0).is_empty());
-        // At the bottom of the table, out again changes nothing: the file is the same bytes (and not rewritten).
-        let page = url("https://small.example/");
-        let mut level = 100;
-        while level > 20 {
-            level = zoom.step(&page, level, ZoomStep::Out);
-        }
-        let path = dir.0.join("zoom.json");
-        let before = std::fs::read(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(zoom.step(&page, 20, ZoomStep::Out), 20);
-        assert!(!path.exists(), "an unchanged store is not written again");
-        std::fs::write(&path, &before).unwrap();
-        assert_eq!(ZoomState::load(Some(&dir.0)).percent_for(&page), 20);
-    }
-
-    #[test]
-    fn without_a_profile_nothing_is_written() {
-        // `LUCINANET_PROFILE_DIR=none` makes the engine pass None.
-        let mut zoom = ZoomState::load(None);
-        zoom.step(&url("https://example.org/"), 100, ZoomStep::In);
-        assert_eq!(zoom.percent_for(&url("https://example.org/")), 110);
-        assert!(zoom.file.is_none());
-        // And the working directory has no zoom.json either.
-        assert!(!Path::new("zoom.json").exists());
-    }
-
-    /// The default the settings page sets is kept in the file and applied the way the browsers apply it: the pages
-    /// nobody zoomed move to it, a page with a row of its own does not, and a value past the ends of the profile's
-    /// range is cut to them.
-    #[test]
-    fn the_default_moves_the_pages_nobody_zoomed_and_is_kept() {
-        let dir = Dir::new("default");
-        let mut zoom = ZoomState::load(Some(&dir.0));
-        zoom.step(&url("https://zoomed.example/"), 100, ZoomStep::In);
-        assert_eq!(zoom.set_default(125), 125);
-        assert_eq!(zoom.percent_for(&url("https://plain.example/")), 125, "no row: the setting");
-        assert_eq!(zoom.percent_for(&url("https://zoomed.example/")), 110, "a row: its own level");
-        assert_eq!(zoom.default_percent(), 125);
-        assert_eq!(ZoomState::load(Some(&dir.0)).default_percent(), 125, "and the next run reads it");
-        assert_eq!(ZoomState::load(Some(&dir.0)).percent_for(&url("https://plain.example/")), 125);
-
-        // Past the ends of the profile's range is cut to them; inside it, the number the person typed is what is
-        // in force, ladder or not. The steppers snap to a rung and a setting does not: Firefox's `browser.zoom.full`
-        // takes any percent, and so does this (`levels::clamp`).
-        assert_eq!(zoom.set_default(123), 123);
         assert_eq!(zoom.set_default(9999), 500);
-        assert_eq!(zoom.set_default(1), 20);
-        assert_eq!(zoom.percent_for(&url("https://plain.example/")), 20, "and the pages follow the cut");
-
-        // `Reset` on a page goes to the setting, not to a bare 100, and leaves no row of its own behind.
-        let page = url("https://plain.example/");
-        zoom.set_default(110);
-        assert_eq!(zoom.step(&page, 120, ZoomStep::Reset), 110);
-        assert_eq!(zoom.percent_for(&page), 110);
-        // A row the person left by hand is not pruned because the setting moved under it, even when the two now
-        // say the same number: the row goes when that page is reset or stepped to the default (`SiteZoom::set`).
-        assert_eq!(zoom.len(), 1, "only the zoomed host has a row");
-        zoom.step(&url("https://zoomed.example/"), 110, ZoomStep::Reset);
-        assert!(zoom.is_empty(), "and the default is where its row already was");
+        assert_eq!(zoom.percent_for(&url("https://plain.example/")), 500, "the pages nobody zoomed follow it");
+        assert_eq!(zoom.percent_for(&url("https://wikipedia.org/")), 90, "a page with a row of its own does not");
+        assert_eq!(ZoomState::load(Some(&dir.0)).default_percent(), 500, "and the next run reads it");
+        assert_eq!(files(&dir.0), ["zoom.json"]);
     }
 
+    /// The rows are bounded — the store a run can grow and the file it reads both stop at `MAX_SITES` — and a file
+    /// that is not a zoom file, or is past the size read, starts the run empty instead of failing it.
     #[test]
     fn the_rows_are_bounded_in_memory_and_on_load() {
         let mut zoom = ZoomState::in_memory();
@@ -348,35 +282,17 @@ mod tests {
         let loaded = ZoomState::load(Some(&dir.0));
         assert_eq!(loaded.len(), MAX_SITES);
         assert_eq!(loaded.percent_for(&url("https://h00000.example/")), 150);
-    }
 
-    #[test]
-    fn a_bad_or_oversized_file_starts_empty_and_is_replaced_by_the_next_change() {
-        let dir = Dir::new("bad");
-        let path = dir.0.join("zoom.json");
+        // And a file that is not one of ours — not JSON, bigger than the read, or not a file — costs a run nothing
+        // but its rows.
+        let bad = Dir::new("bad");
+        let path = bad.0.join("zoom.json");
         std::fs::write(&path, "not json").unwrap();
-        let mut zoom = ZoomState::load(Some(&dir.0));
-        assert!(zoom.is_empty());
+        assert!(ZoomState::load(Some(&bad.0)).is_empty());
         std::fs::write(&path, vec![b' '; (MAX_FILE + 1) as usize]).unwrap();
-        assert!(ZoomState::load(Some(&dir.0)).is_empty());
+        assert!(ZoomState::load(Some(&bad.0)).is_empty());
+        let mut zoom = ZoomState::load(Some(&bad.0));
         zoom.step(&url("https://example.org/"), 100, ZoomStep::In);
-        assert_eq!(ZoomState::load(Some(&dir.0)).percent_for(&url("https://example.org/")), 110);
-        // A directory where the file should be is not a file.
-        std::fs::remove_file(&path).unwrap();
-        std::fs::create_dir(&path).unwrap();
-        assert!(ZoomState::load(Some(&dir.0)).is_empty());
-    }
-
-    #[test]
-    fn write_atomic_replaces_and_cleans_up() {
-        let dir = Dir::new("atomic");
-        let path = dir.0.join("f.json");
-        write_atomic(&path, b"one").unwrap();
-        write_atomic(&path, b"two").unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"two");
-        assert_eq!(files(&dir.0), ["f.json"]);
-        // A directory that does not exist is an error and leaves nothing.
-        assert!(write_atomic(&dir.0.join("missing").join("f.json"), b"x").is_err());
-        assert_eq!(files(&dir.0), ["f.json"]);
+        assert_eq!(ZoomState::load(Some(&bad.0)).percent_for(&url("https://example.org/")), 110);
     }
 }

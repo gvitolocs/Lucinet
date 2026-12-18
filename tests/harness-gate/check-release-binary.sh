@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C116: prove from the BUILT binary that the harness doors are not in it. Static: no run, no network, no display.
+# prove from the BUILT binary that the harness doors are not in it. Static: no run, no network, no display.
 #
 #   tests/harness-gate/check-release-binary.sh <binary>             a normal (non-harness) build: none of the names may be in it
 #   tests/harness-gate/check-release-binary.sh --harness <binary>   the positive control: a build with `--features harness`
@@ -20,7 +20,7 @@ set -u
 NAMES=(LUCINANET_USER_JS LUCINANET_USER_CSS LUCINANET_PREFS LUCINANET_SCRIPT LUCINANET_LOADS LUCINANET_RENDER_HOLD LUCINANET_AX
        --netprobe --udpdns --render)
 MARKER=LUCINANET-HARNESS-BUILD
-# LN-C120: names that must be absent from EVERY build, the harness build included (the harness build does not enable the glue's
+# names that must be absent from EVERY build, the harness build included (the harness build does not enable the glue's
 # `env-config` feature): the engine's function cache directory is not read from the environment, so its names are not strings in
 # the program at all. LUCINANET_JS_FN_CACHE (the opt-in switch we read ourselves) is not on this list, and is not a prefix check:
 # the whole name with its suffix is searched.

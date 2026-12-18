@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! LN-C018: the logins the browser keeps, and the two things it does with them - read a Google Password Manager
+//! the logins the browser keeps, and the two things it does with them - read a Google Password Manager
 //! export into the vault, and write one account into the page the person pressed Fill on.
 //!
 //! The vault is `lucinanet-passwords`' [`InfisicalStore`] over its [`FileBroker`]: the profile's

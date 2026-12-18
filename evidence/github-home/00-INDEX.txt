@@ -1,4 +1,4 @@
-LucinaNet lane github-home -- raw console/render log excerpts. Host nezopt, 2026-11-13.
+LucinaNet lane github-home -- raw console/render log excerpts. Host the build host, 2026-11-13.
 Binary ~/scratch/lucinanet/github-home/lucinanet-servo, sha256
 3ba0f8560d9213356037e4429457397a8181ea0e26b4305753a14546c13b8728
 Each file is the decision-relevant lines of one run, verbatim; full logs stay in

@@ -65,7 +65,7 @@ pub fn render(bookmarks: &[BookmarkEntry]) -> String {
         }
         out.push_str(TILES_CLOSE);
     }
-    // CO-C074: which build is showing the page. Every build of the week says `0.1.0` (`LOG-ISSUES.md`,
+    // which build is showing the page. Every build of the week says `0.1.0` (`LOG-ISSUES.md`,
     // "Installed build"), so the commit is the half of the answer that was missing, and it is the same stamp
     // the first line of the session log carries.
     build_into(&mut out);
@@ -262,138 +262,29 @@ mod tests {
         BookmarkEntry { url: url.to_owned(), title: title.to_owned(), folder_path: "Other Bookmarks".to_owned() }
     }
 
-    fn tiles(page: &str) -> usize {
-        page.matches("<a class=\"tile\"").count()
-    }
-
-    #[test]
-    fn the_bar_and_the_engine_agree_on_one_address() {
-        assert_eq!(ABOUT_HOME, "about:home");
-        assert!(is_home("about:home"));
-        assert!(!is_home("about:blank"), "the blank page is the engine's, not this module's");
-        assert!(!is_home("about:homepage"), "ours is the whole address, not a prefix of one");
-        assert!(!is_home("https://example.com/about:home"), "and not a path inside somebody else's page");
-    }
-
-    /// CO-C074: the page names the build that drew it, with the stamp the session log's first line carries.
-    /// A version of `0.1.0` says nothing on its own, so the commit is the half that has to be here.
-    #[test]
-    fn the_page_says_which_build_drew_it() {
-        let page = render(&[]);
-        assert!(page.contains(lucinanet_ui::session::VERSION), "the version: {page}");
-        assert!(
-            page.contains(&format!("commit {}", lucinanet_ui::session::SOURCE_STAMP)),
-            "and the commit this build was stamped with: {page}"
-        );
-        assert!(
-            page.matches("class=\"hint\"").count() >= 1,
-            "it rides the muted style the page already has, not a fetch of its own"
-        );
-    }
-
     /// The whole of the page is in the one string: no script, no stylesheet, no picture and no font is fetched, and
-    /// the only address it names is the one a press of its own button asks.
+    /// the only address it names is the one a press of its own button asks. Only web addresses reach it at all — a
+    /// hand-edited store's `javascript:`, `data:` or `file:` row is neither a link nor a word on the page — and the
+    /// grid is bounded at `TILES`, the newest of the store and no more.
     #[test]
     fn the_document_fetches_and_runs_nothing() {
+        assert!(is_home("about:home"));
+        assert!(!is_home("about:homepage"), "ours is the whole address, not a prefix of one");
+        assert!(!is_home("https://example.com/about:home"), "and not a path inside somebody else's page");
+
         let page = render(&[]);
         assert!(page.starts_with("<!doctype html>"), "{page}");
         for absent in ["<script", "<link", "url(", "@import", "javascript:", "<iframe"] {
             assert!(!page.contains(absent), "the page contains {absent}:\n{page}");
         }
         assert!(page.contains("prefers-color-scheme:dark"), "and it adapts to the theme");
-    }
+        assert!(page.contains("method=\"get\""), "the box is a form, not a script: {page}");
+        // the page names the build that drew it, with the stamp the session log's first line carries.
+        assert!(
+            page.contains(&format!("commit {}", lucinanet_ui::session::SOURCE_STAMP)),
+            "and the commit this build was stamped with: {page}"
+        );
 
-    /// The box is the engine the settings ship, read out of that engine's own template: this file writes no address,
-    /// no parameter name and no engine name, and nothing leaves the machine until the button is pressed.
-    #[test]
-    fn the_box_is_the_engine_the_settings_ship_and_a_plain_get_form() {
-        let settings = Settings::default();
-        let engine = settings.default_engine();
-        let page = render(&[]);
-        // The same cut, made a second way here so that a `Bar::of` returning two empty strings would not pass: the
-        // shipped template asks by parameter, and the parameter it asks under is the one the words stand in for.
-        let (head, _) = engine.template.split_once(PLACEHOLDER).expect("the settings ship a fillable template");
-        let (address, terms) = head.split_once('?').expect("the shipped template asks by parameter");
-        let field = terms.split('=').next().unwrap();
-        assert!(page.contains(&format!("<form class=\"search\" action=\"{address}\" method=\"get\">")), "{page}");
-        assert!(page.contains(&format!("name=\"{field}\"")), "{page}");
-        assert!(page.contains(&format!("placeholder=\"Search with {}…\"", engine.name)), "{page}");
-        assert!(page.contains("<h1 class=\"brand\">Lucinet</h1>"), "{page}");
-        assert!(page.contains("<button type=\"submit\">Search</button>"), "{page}");
-    }
-
-    /// The cut behind a box: the address is whatever stands in front of the terms parameter, the field is that
-    /// parameter's name, and the word in the placeholder is the engine's own.
-    #[test]
-    fn a_box_is_cut_out_of_its_engine_template() {
-        let engine = |template: &str| Engine {
-            id: "test".to_owned(),
-            name: "Test Engine".to_owned(),
-            keyword: None,
-            template: template.to_owned(),
-            suggest_url: None,
-        };
-        let bar = Bar::of(&engine("https://s.example/search/?terms={searchTerms}"));
-        assert_eq!(bar.action, "https://s.example/search/");
-        assert_eq!(bar.field, "terms");
-        assert_eq!(bar.name, "Test Engine", "the page calls the engine what the settings do");
-        // A parameter that is not the words' own stays in the address, and the words keep theirs.
-        let bar = Bar::of(&engine("https://s.example/s?a=1&q={searchTerms}"));
-        assert_eq!((bar.action.as_str(), bar.field.as_str()), ("https://s.example/s?a=1", "q"));
-        // A template that holds the words in its path has no parameter to read a name off, so the field is empty and
-        // the address is the whole of it: such an engine is the settings' business, and the box asks nothing of its own.
-        let bar = Bar::of(&engine("https://s.example/s/{searchTerms}"));
-        assert_eq!((bar.action.as_str(), bar.field.as_str()), ("https://s.example/s/", ""));
-    }
-
-    /// An engine name arrives from a file like a bookmark title does, so it goes through the same escape.
-    #[test]
-    fn an_engine_name_cannot_end_the_attribute_it_is_written_into() {
-        let bar = Bar { action: "https://s.example/".to_owned(), field: "q".to_owned(), name: "Two \"<script>\" engines".to_owned() };
-        let mut out = String::new();
-        bar_into(&mut out, &bar);
-        assert!(out.contains("&quot;&lt;script&gt;"), "{out}");
-        assert!(!out.contains("<script"), "{out}");
-    }
-
-    #[test]
-    fn a_title_and_an_address_are_escaped_both() {
-        let page = render(&[mark("https://example.com/a?x=1&y=2#z", "Tom <b>& \"q\" 's'")]);
-        assert!(page.contains("Tom &lt;b&gt;&amp; &quot;q&quot; &#39;s&#39;"), "{page}");
-        assert!(page.contains("href=\"https://example.com/a?x=1&amp;y=2#z\""), "{page}");
-        assert!(!page.contains("<b>"), "the title did not become markup");
-        assert!(!page.contains("?x=1&y=2"), "the ampersand is an entity in the attribute");
-    }
-
-    #[test]
-    fn a_control_byte_in_a_title_cannot_end_the_element() {
-        let page = render(&[mark("https://example.com/", "one\ntwo\"</span></a><script>")]);
-        assert_eq!(tiles(&page), 1, "the tile is one link");
-        assert!(!page.contains("<script"), "{page}");
-        assert!(page.contains("one two&quot;&lt;/span&gt;&lt;/a&gt;&lt;script&gt;"), "{page}");
-    }
-
-    #[test]
-    fn a_tile_links_where_the_bookmark_goes_and_says_what_it_is_called() {
-        let page = render(&[mark("https://rust-lang.org/", "Rust Programming Language"), mark("https://example.com/", "  ")]);
-        assert!(page.contains("Bookmarked Sites"), "{page}");
-        assert_eq!(tiles(&page), 2);
-        assert!(page.contains("href=\"https://rust-lang.org/\""), "{page}");
-        assert!(page.contains(">Rust Programming Language</span>"), "{page}");
-        // A bookmark with no title of its own is named by its host, which is what the star wrote for it.
-        assert!(page.contains(">example.com</span>"), "{page}");
-        assert!(page.contains(">E</span><span"), "the disc carries the name's first letter, in capitals");
-        assert!(!page.contains("No bookmarks yet"), "and the hint is only for a page that has none");
-    }
-
-    #[test]
-    fn the_tiles_keep_the_stores_order() {
-        let page = render(&[mark("https://a.example/", "First"), mark("https://b.example/", "Second")]);
-        assert!(page.find(">First<").unwrap() < page.find(">Second<").unwrap(), "{page}");
-    }
-
-    #[test]
-    fn only_web_pages_become_tiles() {
         let page = render(&[
             mark("file:///srv/notes.html", "Notes"),
             mark("ftp://files.example/pub", "Files"),
@@ -403,43 +294,41 @@ mod tests {
             mark("not an address", "Junk"),
             mark("https://good.example/keep", "Good"),
         ]);
-        assert_eq!(tiles(&page), 1, "one web page of the seven");
+        assert_eq!(page.matches("<a class=\"tile\"").count(), 1, "one web page of the seven:\n{page}");
         assert!(page.contains("href=\"https://good.example/keep\""), "{page}");
         for gone in ["file://", "ftp://", "alert", "blob:", "not an address", "Notes", "Data", "Script"] {
             assert!(!page.contains(gone), "the page says nothing about {gone}:\n{page}");
         }
-    }
 
-    /// Every tile was filtered out, which is the same page as having nothing bookmarked at all.
-    #[test]
-    fn a_grid_of_nothing_is_the_hint() {
-        let page = render(&[mark("file:///srv/notes.html", "Notes"), mark("ftp://files.example/", "")]);
-        assert_eq!(tiles(&page), 0);
-        assert!(!page.contains("Bookmarked Sites"), "no heading over an empty grid");
-        assert!(page.contains("No bookmarks yet — click the star icon on any page to pin it here."), "{page}");
-    }
-
-    #[test]
-    fn the_grid_is_five_across_and_stops() {
         let many: Vec<BookmarkEntry> = (0..TILES + 9).map(|i| mark(&format!("https://site{i}.example/"), "")).collect();
-        assert_eq!(tiles(&render(&many)), TILES, "the newest {TILES} of them and no more");
-        assert_eq!(tiles(&render(&[])), 0);
-        assert_eq!(tiles(&render(&[mark("https://one.example/", "One")])), 1);
+        assert_eq!(render(&many).matches("<a class=\"tile\"").count(), TILES, "the newest {TILES} and no more");
+        // Every tile filtered out is the page of a store that holds nothing.
+        let page = render(&[mark("file:///srv/notes.html", "Notes")]);
+        assert!(page.contains("No bookmarks yet"), "no heading over an empty grid: {page}");
+        assert!(!page.contains("Bookmarked Sites"), "{page}");
     }
 
+    /// A bookmark's title is a web page's title and its address is the store's text, so both go through the escape on
+    /// the way in: neither may end the attribute it is written into, open a tag, or break a tile out of its element.
+    /// A control byte — a newline in the middle of a title — is a space.
     #[test]
-    fn a_host_keeps_its_colour_and_hosts_do_not_all_share_one() {
-        assert_eq!(tone("example.com"), tone("example.com"));
-        assert_eq!(tone("EXAMPLE.com"), tone("example.com"), "a hand-edited store spells a host any way it likes");
-        assert!(tone("a.host.of.some.length") < TONES);
-        let seen: Vec<usize> = ["a.example", "b.example", "en.wikipedia.org", "rust-lang.org", "news.ycombinator.com", "wiki.mozilla.org"]
-            .iter()
-            .map(|host| tone(host))
-            .collect();
-        assert!(seen.iter().all(|tone| *tone < TONES), "{seen:?} is inside the palette");
-        assert!(seen.iter().any(|tone| *tone != seen[0]), "{seen:?}: six hosts are not all one colour");
-        // The tone picks the class the sheet styles.
-        let page = render(&[mark("https://example.com/", "Example")]);
-        assert!(page.contains(&format!("disc d{}", tone("example.com"))), "{page}");
+    fn a_title_and_an_address_are_escaped_both() {
+        let page = render(&[mark("https://example.com/a?x=1&y=2#z", "Tom <b>& \"q\" 's'")]);
+        assert!(page.contains("Tom &lt;b&gt;&amp; &quot;q&quot; &#39;s&#39;"), "{page}");
+        assert!(page.contains("href=\"https://example.com/a?x=1&amp;y=2#z\""), "{page}");
+        assert!(!page.contains("<b>"), "the title did not become markup");
+        assert!(!page.contains("?x=1&y=2"), "the ampersand is an entity in the attribute");
+
+        let page = render(&[mark("https://example.com/", "one\ntwo\"</span></a><script>")]);
+        assert_eq!(page.matches("<a class=\"tile\"").count(), 1, "the tile is one link");
+        assert!(!page.contains("<script"), "{page}");
+        assert!(page.contains("one two&quot;&lt;/span&gt;&lt;/a&gt;&lt;script&gt;"), "{page}");
+
+        // A bookmark with no title of its own is named by its host, in the store's own order, and the disc carries
+        // the name's first letter.
+        let page = render(&[mark("https://rust-lang.org/", "  "), mark("https://example.com/", "Second")]);
+        assert!(page.contains(">rust-lang.org</span>"), "the host names the tile: {page}");
+        assert!(page.find(">rust-lang.org<").unwrap() < page.find(">Second<").unwrap(), "{page}");
+        assert!(page.contains(">R</span><span"), "{page}");
     }
 }

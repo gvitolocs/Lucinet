@@ -1,4 +1,4 @@
-# lib.sh: shared by the tests of the build agent (sourced, POSIX sh). Tests run on Linux (nezopt) with injectable
+# lib.sh: shared by the tests of the build agent (sourced, POSIX sh). Tests run on Linux (the build host) with injectable
 # fakes; nothing here touches a real HOME, a real profile, a real Mac tool. Each test builds a throw-away HOME under
 # $TMPDIR (default $HOME/scratch/tmp), and its cleanup removes it and ends only the processes the test started
 # (their pids are written to $E/pids and checked against a marker before a signal).
@@ -61,15 +61,15 @@ mkenv() {
     : > "$E/pids"
     printf 'refresh-mac manifest\n  command:  refresh-mac.sh\n  resolved: %s\n  subject:  x\n\nCOMPONENT REPOSITORY REVISION\nlucinanet                LucinaNet                                %s\n' "$COMMIT" "$COMMIT" > "$SRC/MANIFEST.txt"
     printf '%s\n' "$COMMIT" > "$UPD/eligible-commit"
-    BUILD_AGENT_TEST=1; BUILD_AGENT_FAKE_AC=1; BUILD_AGENT_FAKE_IDLE_S=3600; BUILD_AGENT_FAKE_DISPLAY_ASLEEP=0
+    BUILD_AGENT_TEST=1; BUILD_AGENT_FAKE_AC=1; BUILD_AGENT_FAKE_IDLE_S=3600; BUILD_AGENT_FAKE_DISPLAY_ASLEEP=0; BUILD_AGENT_FAKE_DISPLAY_HELD=0
     BUILD_AGENT_FAKE_LID=open; BUILD_AGENT_FAKE_FREE_KB=99999999
-    export BUILD_AGENT_TEST BUILD_AGENT_FAKE_AC BUILD_AGENT_FAKE_IDLE_S BUILD_AGENT_FAKE_DISPLAY_ASLEEP BUILD_AGENT_FAKE_LID BUILD_AGENT_FAKE_FREE_KB FAKEDIR
+    export BUILD_AGENT_TEST BUILD_AGENT_FAKE_AC BUILD_AGENT_FAKE_IDLE_S BUILD_AGENT_FAKE_DISPLAY_ASLEEP BUILD_AGENT_FAKE_DISPLAY_HELD BUILD_AGENT_FAKE_LID BUILD_AGENT_FAKE_FREE_KB FAKEDIR
 }
 
-# fakes_in_files: put the five fakes in files (@file) so a test can change them while the agent runs
+# fakes_in_files: put the six fakes in files (@file) so a test can change them while the agent runs
 fakes_in_files() {
-    for fk in AC IDLE_S DISPLAY_ASLEEP LID FREE_KB; do
-        case $fk in AC) fv=1 ;; IDLE_S) fv=3600 ;; DISPLAY_ASLEEP) fv=0 ;; LID) fv=open ;; FREE_KB) fv=99999999 ;; esac
+    for fk in AC IDLE_S DISPLAY_ASLEEP DISPLAY_HELD LID FREE_KB; do
+        case $fk in AC) fv=1 ;; IDLE_S) fv=3600 ;; DISPLAY_ASLEEP) fv=0 ;; DISPLAY_HELD) fv=0 ;; LID) fv=open ;; FREE_KB) fv=99999999 ;; esac
         printf '%s' "$fv" > "$E/fake-$fk"
         eval "BUILD_AGENT_FAKE_$fk=@$E/fake-$fk"
         eval "export BUILD_AGENT_FAKE_$fk"
@@ -89,6 +89,7 @@ case ${FAKE_CARGO_MODE:-ok} in
     long) sleep 300 & echo "$$ $!" >> "$FAKEDIR/cargo-pids"; touch "$FAKEDIR/cargo-running"; wait ;;
     stubborn) trap '' TERM; sleep 300 & echo "$$ $!" >> "$FAKEDIR/cargo-pids"; touch "$FAKEDIR/cargo-running"; while :; do sleep 1; done ;;
     fail) echo "error: something" >&2; exit 3 ;;
+    lockfail) echo "error: the lock file $(pwd)/Cargo.lock needs to be updated but --locked was passed to prevent this" >&2; exit 101 ;;
     *) mkdir -p target/release && printf '#!/bin/sh\nexit 0\n' > target/release/lucinanet-servo && chmod +x target/release/lucinanet-servo ;;
 esac
 EOF
@@ -102,6 +103,7 @@ fake_checks() {
 #!/bin/sh
 echo "sink-check sink=$LUCINANET_MEDIA_SINK profile=$LUCINANET_PROFILE_DIR bin=$1" >> "$FAKEDIR/checks"
 echo "page https://example.invalid/secret-title"   # a check may print a URL: it must never reach the log
+[ "${FAKE_STOP_AFTER:-}" = sink-check ] && echo "test stop" > "$HOME/Library/Application Support/LucinaNetUpdate/build-agent.lock/stop-reason"
 exit ${FAKE_SINK_RC:-0}
 EOF
     cat > "$SRC/scripts/scroll-bench.sh" <<'EOF'
@@ -114,6 +116,7 @@ for s in $(echo "$scales" | tr , ' '); do
     v=${FAKE_P50:-16.7}
     { printf '{"frames":[{"interval_ms":0.0,"paint_ms":1}'; i=0; while [ $i -lt ${FAKE_FRAMES:-20} ]; do printf ',{"interval_ms":%s,"paint_ms":5.0}' "$v"; i=$((i+1)); done; echo ']}'; } > "$out/json/long-s$s-rust-vsync-r1.json"
 done
+[ "${FAKE_STOP_AFTER:-}" = scroll-bench ] && echo "test stop" > "$HOME/Library/Application Support/LucinaNetUpdate/build-agent.lock/stop-reason"
 exit ${FAKE_SCROLL_RC:-0}
 EOF
     for f in tests/crash/run.sh tests/web/github-home.sh tests/fonts/font-check.sh; do
@@ -122,6 +125,7 @@ EOF
         cat > "$SRC/$f" <<EOF
 #!/bin/sh
 echo "$n sink=\$LUCINANET_MEDIA_SINK profile=\$LUCINANET_PROFILE_DIR args=\$*" >> "\$FAKEDIR/checks"
+[ "\${FAKE_STOP_AFTER:-}" = "$n" ] && echo "test stop" > "\$HOME/Library/Application Support/LucinaNetUpdate/build-agent.lock/stop-reason"
 exit \${FAKE_RC_$(echo "$n" | tr 'a-z-' 'A-Z_'):-0}
 EOF
     done

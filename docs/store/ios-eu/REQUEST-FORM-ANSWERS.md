@@ -31,7 +31,7 @@ filled by the owner — the company's legal details appear in no repo, so nothin
 | Field | Answer |
 |---|---|
 | Entitlement requested | **Web Browser Engine Entitlement**, `com.apple.developer.web-browser-engine.host`, for a **browser app** — not the Embedded Browser Engine Entitlement (`docs/store/IOS-ENGINE-PLAN.md:49-52`). |
-| App name | `[OWNER: app name in the store]` (working name "Lucinet EU") |
+| App name | `[OWNER: app name in the store]` (working name "LucinaNet EU") |
 | Bundle identifier | `[OWNER: EU app bundle id]`. The existing rest-of-world app keeps `com.lucina.lucinanet` (`ios/LucinaNet/project.yml:34`). |
 | Extension bundle ids | `[OWNER: …]` for the three extension targets: content, networking, rendering (`docs/store/IOS-ENGINE-PLAN.md:225-228`). |
 | Default browser entitlement | **Yes, we also request it** (owner's decision, 2026-12-05, answering the plan's Q3). The host entitlement requires it, and it is a separate form: the Default browser entitlement request form at [developer.apple.com/contact/request/default-browser-entitlement/](https://developer.apple.com/contact/request/default-browser-entitlement/). |
@@ -113,7 +113,7 @@ These are the ones the research left open; all of them cost one sentence each.
 3. **One listing, or per-region binaries.** We read availability as a property of the app record — "All Countries or
    Regions, Specific Countries or Regions" — so one record cannot carry an EU engine build and a rest-of-world WebKit
    build. We are therefore requesting the entitlement for a separate EU app. Confirm if Apple offers anything else.
-4. **Japan is a later step**, not part of this request (the owner's decision, answering the plan's Q8). If we come
+4. **Japan is a later step**, not part of this request (the project's decision, answering the plan's Q8). If we come
    back for it, we understand it means a third app, iPhone only, with Memory Integrity Enforcement.
 5. **State does not move between our two apps** without the person's explicit permission, and they have different
    bundle identifiers and separate stores (`REQUIREMENTS.md` E3).

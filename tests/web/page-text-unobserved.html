@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>page-text-unobserved</title>
 <!--
-  LN-C133: the page cannot tell that the find bar asked for its text. Everything a page could use to notice a walk over its
+  the page cannot tell that the find bar asked for its text. Everything a page could use to notice a walk over its
   DOM is trapped before anything else runs, and the count is printed to the console every 100 ms ("TRAPS n"). The engine
   walks its own structs, so n has to stay 0. With #probe the page itself reads textContent once, which is the positive control:
   the trap works, so a 0 elsewhere means something.

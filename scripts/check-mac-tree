@@ -16,13 +16,13 @@
 #                with its logs, when it does not. mono-mac is never read or written (--out refuses it by name and by path).
 #
 # Run it through bq on a Linux host that has the Lucina repositories:
-#   ~/.local/bin/bq run --class short --who check-mac-tree -- scripts/check-mac-tree
+#   ~/.local/bin/scripts/check-mac-tree
 set -uo pipefail
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
-CI=${LUCINANET_CI_BIN:-/home/nez/scratch/lucinanet-ci/bin}
+CI=${LUCINANET_CI_BIN:-/home/user/scratch/lucinanet-ci/bin}
 LIVE=$CI/refresh-mac.sh
-B=${LUCINANET_CI:-/home/nez/scratch/lucinanet-ci}
+B=${LUCINANET_CI:-/home/user/scratch/lucinanet-ci}
 SCRATCH=mac-tree-check
 
 rev=
@@ -63,7 +63,7 @@ echo "check-mac-tree: the converter maps LucinaNet-ipc-channel and the assembler
 
 # 2. the resolution, from the repository copy so what is tested is what is committed
 if [ -n "$rev" ]; then args=(--check-lucinaos --lucinanet-rev "$rev"); src="LucinaNet $rev"; else args=(--check-lucinaos --lock Cargo.lock); src="$REPO/Cargo.lock"; fi
-echo "check-mac-tree: locating every LucinaOS package of $src in /home/nez/Projects/Lucina/LucinaOS"
+echo "check-mac-tree: locating every LucinaOS package of $src in /home/user/Projects/Lucina/LucinaOS"
 if ! bash "$REPO/scripts/refresh-mac.sh" "${args[@]}"; then
     echo "check-mac-tree: FAIL: refresh-mac.sh could not locate a pinned LucinaOS package; the Mac tree cannot be assembled from this lock." >&2
     exit 2

@@ -16,11 +16,11 @@ harness = ["lucinanet-ui/harness"]
 [dependencies]
 anyrender = "0.14.0"
 anyrender_vello_cpu = "0.18.0"
-blitz-dom = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-dom", default-features = false, features = ["svg", "woff", "floats", "accessibility"] }
-blitz-html = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-html", default-features = false }
-blitz-net = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-net", features = ["http2", "cookies"] }
-blitz-paint = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-paint", default-features = false }
-blitz-traits = { path = "/home/nez/Projects/Lucina/LucinaNet-blitz/packages/blitz-traits", default-features = false }
+blitz-dom = { path = "/home/user/Projects/Lucina/LucinaNet-blitz/packages/blitz-dom", default-features = false, features = ["svg", "woff", "floats", "accessibility"] }
+blitz-html = { path = "/home/user/Projects/Lucina/LucinaNet-blitz/packages/blitz-html", default-features = false }
+blitz-net = { path = "/home/user/Projects/Lucina/LucinaNet-blitz/packages/blitz-net", features = ["http2", "cookies"] }
+blitz-paint = { path = "/home/user/Projects/Lucina/LucinaNet-blitz/packages/blitz-paint", default-features = false }
+blitz-traits = { path = "/home/user/Projects/Lucina/LucinaNet-blitz/packages/blitz-traits", default-features = false }
 image = { version = "0.25.6", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 keyboard-types = "0.8"
 linebender_resource_handle = "0.1"

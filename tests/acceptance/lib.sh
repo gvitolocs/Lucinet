@@ -44,7 +44,7 @@ check_trace() {
   return 0
 }
 
-# LN-C116: the test and measurement scripts drive the browser through doors that only a `harness` build has (`--render`, the
+# the test and measurement scripts drive the browser through doors that only a `harness` build has (`--render`, the
 # environment's user script, style sheet and preferences: docs/harness-doors.md). Against a normal build those variables are
 # not read and `--render` is refused, so a run would silently measure nothing. A harness build carries this marker in its
 # version line (crates/lucinanet-ui/src/lib.rs VERSION_LINE).

@@ -4,7 +4,7 @@
 RUSTC_BOOTSTRAP = "crown,script,script_webcrypto,script_webgpu,script_bindings,style_tests,mozjs,mozjs_sys"
 SERVO_STYLE_THREAD_STACK_SIZE_KB = "8192"
 
-# LN-C116: the test and measurement build, with the `harness` doors (docs/harness-doors.md). The shipped build never has them.
+# the test and measurement build, with the `harness` doors (docs/harness-doors.md). The shipped build never has them.
 # `cargo build-harness` is the probe profile the scripts look in; tools/build-harness.sh prints and checks the same command.
 [alias]
 build-harness = "build --offline --profile probe -p lucinanet-servo --features desktop,media,harness"

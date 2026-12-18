@@ -47,7 +47,7 @@ pub fn available() -> bool {
 /// Whether planes may be handed over: BGRA only for `LUCINANET_MEDIA_YUV=0`, and planes everywhere else (unset, `1`,
 /// anything that is not `0`) on every platform.
 ///
-/// Planes were off by default for flaw fl-ca10a8e8 — a scaled video came out as vertical colour bars, one source row
+/// Planes were off by default for flaw a tracked flaw — a scaled video came out as vertical colour bars, one source row
 /// repeated over every output row, because the media planes' uv rect was handed to WebRender's software rasterizer
 /// unflipped. The engine commit 40c0ff93c fixed that; `0` stays as the way to force BGRA frames when debugging.
 fn yuv_enabled(env: Option<&str>) -> bool {
@@ -349,18 +349,16 @@ mod tests {
         assert!(!take_retired().contains(&u));
     }
 
+    /// The plane layout, and the one switch that turns it on: I420 splits into a luma plane and two half-size chroma
+    /// planes, mid grey with no colour comes out as the same grey the BGRA path gives, and only `LUCINANET_MEDIA_YUV=0`
+    /// turns YUV off - on every platform - while the unset default and any other value are planes.
     #[test]
-    fn yuv_enabled_is_the_whole_table() {
-        // (LUCINANET_MEDIA_YUV, planes). Only `0` turns them off, and it does so on every platform; the unset default and
-        // any other value are planes.
+    fn the_plane_layout_and_the_switch_that_turns_yuv_on() {
         let table = [(None, true), (Some("0"), false), (Some("1"), true), (Some(""), true), (Some("2"), true)];
         for (env, want) in table {
             assert_eq!(yuv_enabled(env), want, "LUCINANET_MEDIA_YUV {env:?}");
         }
-    }
 
-    #[test]
-    fn planes_split_as_i420() {
         let p = Planes { w: 5, h: 3, matrix: YuvMatrix::Bt601, data: (0..5 * 3 + 2 * 3 * 2).map(|i| i as u8).collect() };
         assert_eq!(p.chroma(), (3, 2));
         let (y, w, h, s) = p.plane(0);
@@ -369,11 +367,7 @@ mod tests {
         assert_eq!((u[0], u.len(), w, h, s), (15, 6, 3, 2, 3));
         let (v, ..) = p.plane(2);
         assert_eq!((v[0], v.len()), (21, 6));
-    }
 
-    #[test]
-    fn bgra_of_planes_matches_the_bgra_path() {
-        // Mid grey with no colour: the same formula as frames.rs gives the same bytes.
         let p = Planes { w: 4, h: 2, matrix: YuvMatrix::Bt601, data: [vec![126; 8], vec![128; 4]].concat() };
         let out = p.bgra();
         assert_eq!(out.len(), 32);

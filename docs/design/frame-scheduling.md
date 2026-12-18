@@ -1,6 +1,6 @@
 # Frame scheduling in LucinaEngine: vsync-driven, the way Chromium and Firefox do it
 
-Status: implemented on 2026-12-07 (engine `ln-vsync-frames`, Lucinet `ln-vsync-frames`). This replaces the
+Status: implemented on 2026-12-07 (engine `ln-vsync-frames`, LucinaNet `ln-vsync-frames`). This replaces the
 script thread's fixed fallback timers: 500 ms, then 33 ms, for an animation turn that built no display list, plus
 20 ms and 16 ms for rendering updates.
 
@@ -8,7 +8,7 @@ script thread's fixed fallback timers: 500 ms, then 33 ms, for an animation turn
 
 The renderer ticked animations only from inside a paint (`BaseRefreshDriver::notify_will_paint`, which ran in
 `Painter::render`). A requestAnimationFrame callback that changed nothing visible built no display list, so no
-paint happened and no tick came. Script then fell back to its own timer (500 ms in Lucinet), which caused the
+paint happened and no tick came. Script then fell back to its own timer (500 ms in LucinaNet), which caused the
 500-620 ms freezes on Duolingo's Lottie owl. The 33 ms value from earlier tonight only shortened that timer. Real
 browsers have no such timer: the frame clock runs on vsync while anything wants frames, damage or not.
 
@@ -64,7 +64,7 @@ browsers have no such timer: the frame clock runs on vsync while anything wants 
    * Throttled (hidden), render-blocked and canvas-waiting documents request nothing.
    * The one remaining timer is a 100 ms lost-frame watchdog. It is cancelled by every rendering update, never
      fires while vsync ticks, and only bounds a frame that never comes.
-3. **The vsync source** (Lucinet `crates/lucinanet-servo/src/vsync.rs`, used by `soft.rs`'s
+3. **The vsync source** (LucinaNet `crates/lucinanet-servo/src/vsync.rs`, used by `soft.rs`'s
    `PacedRefreshDriver`).
    * On macOS it is a `CVDisplayLink`. It starts with the first frame request and stops 250 ms after the last,
      like Chromium's DisplayLinkMac. A page that animates nothing costs no vsync wakeups.

@@ -95,34 +95,26 @@ pub fn site_from_key(key: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// The host half of the key: upper snake case, separators never repeated and never at an edge, an IP address
+    /// still making a key, and a non-ASCII host degrading to separators rather than breaking it.
     #[test]
-    fn host_slug_is_upper_snake_case() {
+    fn host_slug_is_upper_snake_case_and_never_repeats_a_separator() {
         assert_eq!(host_slug("accounts.google.com"), "ACCOUNTS_GOOGLE_COM");
         assert_eq!(host_slug("GitHub.com"), "GITHUB_COM");
         assert_eq!(host_slug("example.org:8443"), "EXAMPLE_ORG_8443");
-    }
-
-    #[test]
-    fn separators_never_repeat_or_edge_the_key() {
         assert_eq!(host_slug("a..b"), "A_B");
         assert_eq!(host_slug("-x-"), "X");
         assert_eq!(host_slug("..."), "HOST");
         assert_eq!(host_slug(""), "HOST");
-    }
-
-    #[test]
-    fn an_ip_address_still_makes_a_key() {
         assert_eq!(host_slug("127.0.0.1"), "127_0_0_1");
         assert_eq!(host_slug("[::1]"), "1");
-    }
-
-    #[test]
-    fn non_ascii_hosts_do_not_break_the_key() {
         // Punycode arrives as xn--, so the accent only ever shows as a separator.
         assert_eq!(host_slug("xn--mnchen-3ya.de"), "XN_MNCHEN_3YA_DE");
         assert_eq!(host_slug("münchen.de"), "M_NCHEN_DE");
     }
 
+    /// The user half: stable, case-insensitive, trimmed, sixteen hex digits — and an empty username still hashes
+    /// rather than producing a key that collides with a real one.
     #[test]
     fn user_hash_is_stable_and_case_insensitive() {
         assert_eq!(user_hash("alice"), user_hash("Alice"));
@@ -130,13 +122,11 @@ mod tests {
         assert_ne!(user_hash("alice"), user_hash("bob"));
         assert_eq!(user_hash("alice").len(), 16);
         assert!(user_hash("alice").bytes().all(|b| b.is_ascii_hexdigit()));
-    }
-
-    #[test]
-    fn an_empty_username_still_hashes() {
         assert_eq!(user_hash(""), format!("{:016X}", FNV_OFFSET));
     }
 
+    /// The whole key: deterministic, prefixed, and differing between two accounts on one site and between one
+    /// account on two sites.
     #[test]
     fn the_key_is_deterministic_and_prefixed() {
         let a = login_key("github.com", "alice");
@@ -144,10 +134,6 @@ mod tests {
         assert_eq!(a, format!("LOGIN_GITHUB_COM_{}", user_hash("alice")));
         assert!(a.starts_with(KEY_PREFIX));
         assert!(a.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'));
-    }
-
-    #[test]
-    fn two_accounts_on_one_site_and_one_account_on_two_sites_differ() {
         assert_ne!(login_key("github.com", "alice"), login_key("github.com", "bob"));
         assert_ne!(login_key("github.com", "alice"), login_key("gitlab.com", "alice"));
     }

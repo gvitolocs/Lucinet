@@ -1,6 +1,6 @@
 # Visible names: nothing a person reads says "Servo" or "LucinaNet"
 
-CO-C125 (CO-R250), finding 4 of `PLAY-CRASH.md`. The owner's words: *"its not serve enymore its
+CO-C125, finding 4 of `PLAY-CRASH.md`. The owner's words: *"its not serve enymore its
 lucinaengine"*. The screenshot that started it said **"Servo crashed! Send failed (Disconnected)"**.
 
 CO-R273, same owner, 17:40Z: *"its lucinet why you still write lucinanet"*. Build 46 still showed
@@ -114,7 +114,7 @@ what a person reads:
   own preferences — and `-v` prints that exemption rather than passing it quietly.
 
 `/usr/libexec/PlistBuddy` is used when it exists; `VISIBLE_NAMES_PLIST=awk` forces the awk reader,
-which is the only one nezopt has, so the same fixtures are proven under both.
+which is the only one the build host has, so the same fixtures are proven under both.
 
 ## What the sweep found, and what it did not
 
@@ -153,7 +153,7 @@ Round 1 left five **oracles** — `crates/lucinanet-ax/src/tests.rs:643`,
 `crates/lucinanet-errlog/src/tests.rs:814` (the page heading), `:1375` (the fault row), `:1424` (the
 digest title) and `crates/lucinanet-servo/src/home.rs:316` (the brand line) — asserting the old
 wording, RED by design, because an existing test's expectation is not a rename's to edit. **CO
-sanctioned them** in round 2: the visible name is the owner's order, so those five now assert the new
+sanctioned them** in round 2: the visible name is the project's order, so those five now assert the new
 text, and the five allowlist pins that were holding them went in the same commit. What the file still
 pins is data, not wording: `:1116`'s negative assertion about a phrase no string of this tree holds
 in either spelling, and the titles `visits.rs:396` and `browser.rs` invent for a page.

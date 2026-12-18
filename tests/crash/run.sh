@@ -14,8 +14,8 @@
 # Exit: 0 all runs passed or skipped, 1 any failure, 2 binary not executable.
 set -u
 
-bin=/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2
-out=/home/nez/scratch/lucinanet/health/crash-gate
+bin=/home/user/scratch/lucinanet/health/bin/lucinanet-servo-after2
+out=/home/user/scratch/lucinanet/health/crash-gate
 bbc=6
 stress=3
 while [ $# -gt 0 ]; do

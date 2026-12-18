@@ -1,7 +1,7 @@
 # The Mac tree, and how it is assembled
 
 `~/scratch/lucinanet-ci/mono-mac` is the single repository the Mac build is made from. `bin/refresh-mac.sh`
- rebuilds it: it reads the revisions Lucinet's own `Cargo.lock` and `Cargo.toml` pin, extracts each repository
+ rebuilds it: it reads the revisions LucinaNet's own `Cargo.lock` and `Cargo.toml` pin, extracts each repository
  at that revision out of its git objects (nothing is fetched, nothing is checked out), rewrites the git and
  absolute-path dependencies to relative paths, and stops unless the result resolves with
  `cargo metadata --offline --locked`. A failed run leaves the previous tree in place, so a bad pin never reaches
@@ -46,7 +46,7 @@ no manifest declares stops the run with exit 2 and names the package and the rev
 A crate under `third_party/` is staged with the stack around it — the whole `third_party/eyra-stack`, not `c-gull`
 alone — because it reaches its neighbours by relative path (`c-gull` depends on `../c-scape`, which depends on
 `../origin`), and those paths have to exist in the assembled tree. That subtree is excluded from the workspace, as
-LucinaOS excludes it itself: those crates' dev-dependencies are not in Lucinet's lock and cannot resolve offline.
+LucinaOS excludes it itself: those crates' dev-dependencies are not in LucinaNet's lock and cannot resolve offline.
 
 ## The two copies of the tool, and the check
 
@@ -69,7 +69,7 @@ the assembler, followed by `tar: This does not look like a tar archive`, on the 
 
 ## Is Eyra in the macOS graph?
 
-No, and it never was. `c-gull` and `c-scape` reach Lucinet through one edge only:
+No, and it never was. `c-gull` and `c-scape` reach LucinaNet through one edge only:
 
 ```
 lucinanet-ui -> lucina-app -> eyra -> c-gull -> c-scape -> origin

@@ -62,7 +62,7 @@ sh: kB: bad number
 sh: kB: bad number
 lucinanet: resolve 72 ms, paint 68 ms
 
-thread 'engine' (1053) panicked at /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/vello_cpu-0.3.0/src/fine/mod.rs:1085:44:
+thread 'engine' (1053) panicked at /home/user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/vello_cpu-0.3.0/src/fine/mod.rs:1085:44:
 Image ImageId(0) not found in registry
 stack backtrace:
 note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.

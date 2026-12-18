@@ -1,7 +1,7 @@
 #!/bin/sh
 # run-all.sh: every test of the build agent, under bash and under bash invoked as `sh` (POSIX mode: that is how the
 # Mac runs /bin/sh, bash 3.2). The agent needs `set -m` to give each job its own process group; dash refuses that
-# without a tty ("job control turned off"), so dash is used for the syntax check only (test-static.sh). Run on nezopt
+# without a tty ("job control turned off"), so dash is used for the syntax check only (test-static.sh). Run on the build host
 # (Linux), never on the Mac:
 #   scripts/mac-build-agent/tests/run-all.sh          (TMPDIR defaults to $HOME/scratch/tmp)
 # Prints each test file's SUMMARY line, every FAIL line, and a TOTAL line. Exit 0 only when nothing failed.

@@ -178,7 +178,7 @@ impl Demuxer for MseDemux {
             if !b.tracks.contains_key(&self.track_id) {
                 // A second initialization segment maps the tracks to new ids (`init_received`, by kind order), and this reader's
                 // (buffer, track id) is a snapshot of its own: follow the kind it reads instead of reporting an end of stream
-                // that the data never reached (NAV-05 face F2).
+                // that the data never reached (case F2).
                 let Some((id, _)) = b.tracks.iter().find(|(_, t)| t.is_video()) else { return Ok(None) };
                 let id = *id;
                 trace!("video track {} is gone after a new initialization segment: reading {id}", self.track_id);
@@ -489,7 +489,7 @@ fn run_sound(
             // A second initialization segment maps the tracks to the ids it declares, by kind order (`init_received`). The
             // (buffer, track id) resolved at open can then name nothing while the frames — which rode along with the track
             // buffer — sit under another id of the same kind, and reading nothing looked like the end of the sound
-            // (NAV-05 face F2: no reader watched for it).
+            // (case F2: no reader watched for it).
             let s = shared.lock();
             if s.buffers.get(buffer).and_then(|b| b.as_ref()).and_then(|b| b.tracks.get(&track_id)).is_none()
                 && let Some((nb, nt)) = s.track_of(false)
@@ -621,7 +621,7 @@ mod tests {
         t
     }
 
-    /// NAV-05 face F2. A reader's `(buffer, track id)` is a snapshot of its own, and the next initialization segment maps the
+    /// case F2. A reader's `(buffer, track id)` is a snapshot of its own, and the next initialization segment maps the
     /// tracks onto the ids it declares (`init_received`, by kind order): the track moves, the frames with it, the snapshot stays.
     /// Finding nothing under the old id was the end of the stream, so a reader that outlived a re-key stopped the picture and
     /// — the audio reader does the same — reported the sound as over, with seconds of it still buffered.

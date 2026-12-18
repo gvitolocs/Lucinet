@@ -450,7 +450,7 @@ mod tests {
         }
     }
 
-    /// NAV-05 face F2, the fact a reader has to survive: the next initialization segment maps the tracks onto the ids it
+    /// case F2, the fact a reader has to survive: the next initialization segment maps the tracks onto the ids it
     /// declares, by kind order. The frames ride along with the track buffer, under the new id, and the only thing that says the
     /// ids moved is `generation` — which every initialization segment bumps, and which the readers cached once and never read.
     #[test]
@@ -476,6 +476,9 @@ mod tests {
         assert_eq!(c.tracks[&9].frame_count(), 11);
     }
 
+    /// `buffered` is the intersection of the tracks: audio that runs further on than the video is not buffered until the
+    /// video catches up. Sequence mode places segments one after another however their timestamps were written, so the
+    /// answer is the same run either way.
     #[test]
     fn buffered_is_the_intersection_of_the_tracks() {
         let mut c = core();
@@ -490,10 +493,20 @@ mod tests {
         segment(&mut c, 2_000_000);
         // The segment at 2 s brings both tracks to 2.4 s.
         assert_eq!(c.buffered(false), vec![(0, 800_000), (2_000_000, 2_400_000)]);
+
+        let mut c = core();
+        c.set_mode(Mode::Sequence);
+        segment(&mut c, 5_000_000);
+        c.set_mode(Mode::Sequence);
+        segment(&mut c, 9_000_000);
+        assert_eq!(c.buffered(false), vec![(0, 800_000)]);
     }
 
+    /// A frame before a random access point is dropped, at the start of a track and after a discontinuity alike, and the
+    /// append window and the timestamp offset decide the same way: a frame before the window is not appended, and the
+    /// first one after it still has to be a key.
     #[test]
-    fn a_frame_before_a_random_access_point_is_dropped_after_a_discontinuity() {
+    fn a_frame_before_a_random_access_point_or_before_the_window_is_dropped() {
         let mut c = core();
         // First frame not a key: dropped, the track needs one.
         assert!(!c.process(frame(1, 0, 40_000, false)));
@@ -502,10 +515,20 @@ mod tests {
         // A jump of a second: a discontinuity; a non-key frame there is dropped.
         assert!(!c.process(frame(1, 1_080_000, 40_000, false)));
         assert!(c.process(frame(1, 1_120_000, 40_000, true)));
+
+        let mut c = core();
+        c.timestamp_offset_us = 10_000_000;
+        c.append_window_start_us = 10_100_000;
+        assert!(!c.process(frame(1, 0, 40_000, true)), "before the window");
+        assert!(!c.process(frame(1, 40_000, 40_000, false)), "needs a key after the window cut");
+        assert!(c.process(frame(1, 200_000, 40_000, true)));
+        assert_eq!(c.tracks[&1].frames.values().next().unwrap().pts_us, 10_200_000);
     }
 
+    /// Appending over buffered frames replaces them and everything that depended on them, and `remove` does the same for
+    /// the frames it takes: the non-key frame after a removed one goes with it, and a key is kept.
     #[test]
-    fn appending_over_buffered_frames_replaces_them_and_their_dependents() {
+    fn appending_over_or_removing_takes_what_depends_on_what_goes() {
         let mut c = core();
         for i in 0..10 {
             c.process(frame(1, i * 40_000, 40_000, i % 5 == 0));
@@ -523,31 +546,7 @@ mod tests {
         let t = &c.tracks[&1];
         let pts: Vec<i64> = t.frames.values().map(|f| f.pts_us).collect();
         assert_eq!(pts, vec![0, 200_000, 240_000, 280_000, 320_000, 360_000]);
-    }
 
-    #[test]
-    fn the_append_window_and_the_timestamp_offset() {
-        let mut c = core();
-        c.timestamp_offset_us = 10_000_000;
-        c.append_window_start_us = 10_100_000;
-        assert!(!c.process(frame(1, 0, 40_000, true)), "before the window");
-        assert!(!c.process(frame(1, 40_000, 40_000, false)), "needs a key after the window cut");
-        assert!(c.process(frame(1, 200_000, 40_000, true)));
-        assert_eq!(c.tracks[&1].frames.values().next().unwrap().pts_us, 10_200_000);
-    }
-
-    #[test]
-    fn sequence_mode_places_segments_one_after_another() {
-        let mut c = core();
-        c.set_mode(Mode::Sequence);
-        segment(&mut c, 5_000_000);
-        c.set_mode(Mode::Sequence);
-        segment(&mut c, 9_000_000);
-        assert_eq!(c.buffered(false), vec![(0, 800_000)]);
-    }
-
-    #[test]
-    fn remove_takes_frames_and_what_depends_on_them() {
         let mut c = core();
         segment(&mut c, 0);
         c.remove(100_000, 150_000);

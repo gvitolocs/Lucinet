@@ -23,7 +23,16 @@ also all Servo needs, since it trims only at a navigation.
 is a capacity per side, not a count. The ledger (`ledger.rs`) records when each entry was left, from the engine's
 `notify_history_changed` list; an entry at the same index with the same URL is the same entry. Because the sample is taken
 at a navigation, a pressure spike between two navigations is seen at the next one; `LowMemory` (the browser's last
-resort) is unchanged and still frees caches, closes the page or quits on its own check.
+resort) still frees caches, discards the background tabs, closes the page or quits on its own check, and since LN-C164
+(a tracked flaw, `docs/analysis/a tracked flaw-outlook-oom-watchdog.md`) each step that navigates also drops the kept pages:
+`HistoryDepth::drop_kept_pages` puts the depth at 0 *before* the navigation to `about:blank` — ahead of both the
+background discard and the close, since either one would otherwise push the documents it is freeing into the history
+that keeps them alive. Servo trims only at a navigation, and the sample `apply` takes arrives after the one that was
+about to be trimmed. The hold is the watchdog's own state
+(`lowmem::State::history_held`, set by the discard step and by the step that closes the page): `apply` reads it every pass and the depth is 0
+while it is set, so no kept page comes back with the next navigation. It ends when the memory is back above
+`CLOSE_PAGE_MIB` — the line the page steps work below, so a browser oscillating between the close and the caches line
+gets its Back and Forward back rather than staying held at 0 on a stale episode.
 
 ## Tabs
 
@@ -63,7 +72,7 @@ Revisions read on 2026-11-11 (raw files, no memory):
 | Moderate pressure | back_forward_cache_impl.cc `foreground_cache_size_on_moderate_pressure` | chromium 2656708d | 3 (background tabs 1) | adopt: `LOW_PRESSURE_ENTRIES = 3` |
 | Critical pressure | back_forward_cache_impl.cc `foreground_cache_size_on_critical_pressure` | chromium 2656708d | 0 (background 0) | adopt: 0 |
 | Low-memory devices | back_forward_cache_impl.cc `kBackForwardCacheMemoryControls` | chromium 2656708d | disabled below a field-trial threshold of total RAM (Android only, off by default; the threshold is a server-side param, not in source) | reference; our rule is Firefox's table (0 below 64 MiB) |
-| Page cost | none | none | Firefox assumes 4 MB per viewer in its comment | adapt: 250 MiB (`PAGE_COST_MIB`), measured on nezopt 2026-11-10: peak RSS 115 MiB (example.com) to 560 MiB (YouTube) with a Servo document; Firefox is 60 times lighter |
+| Page cost | none | none | Firefox assumes 4 MB per viewer in its comment | adapt: 250 MiB (`PAGE_COST_MIB`), measured on the build host 2026-11-10: peak RSS 115 MiB (example.com) to 560 MiB (YouTube) with a Servo document; Firefox is 60 times lighter |
 | Reserve | none | none | none | adapt: max(500 MiB, total/8) always left to the current page and the system; 500 is the engine `FREE_CACHES_MIB` |
 | Share | none | none | none | adapt: kept pages use at most total/4 |
 | Pressure levels | none | none | the OS tells (Firefox `memory-pressure`, Chromium `base::MemoryLimit`) | adapt: from a sample, critical below 300 MiB available, low below 500 (engine `CLOSE_PAGE_MIB`, `FREE_CACHES_MIB`) until the OS gives the level |
@@ -73,7 +82,7 @@ low-memory threshold of `kBackForwardCacheMemoryControls` is a server param). Fi
 `modules/libpref/init/all.js` line 155 at gecko-dev 5836a062 (not in `StaticPrefList.yaml`).
 
 Results: Juno (4096 MiB): 0 at 512 MiB available or less, 1 from 762, 2 from 1012, 3 from 1262, 4 in all from 1512 and up,
-so per side up to 3 at 1512 (a quarter of the machine); never a fixed 0 or 2. nezopt (61440 MiB): 8 in all (3 per side)
+so per side up to 3 at 1512 (a quarter of the machine); never a fixed 0 or 2. the build host (61440 MiB): 8 in all (3 per side)
 whenever more than about 9.7 GiB are available, fewer as it falls, 0 at 7.5 GiB.
 
 Under pressure the oldest entries go first: lowering the depth makes Servo's trim close the farthest entries, and the
@@ -82,8 +91,8 @@ ledger's ages cut the stale ones the same way. Back to a closed entry reloads th
 ## Provenance (docs/porting-guidelines.md of SecretaryIOS)
 
 Behaviour and numbers only, no code taken (Firefox MPL-2.0, Chromium BSD-3-Clause; ours MPL-2.0). The pins are in
-`docs/upstreams.toml` of this repository (SecretaryIOS has no copy of Lucinet entries yet; as for LucinaInference, copy the
-two `[[upstream]]` entries into SecretaryIOS `docs/upstreams.toml` when this merges).
+`docs/upstreams.toml` of this repository (SecretaryIOS has no copy of LucinaNet entries yet; as for LucinaInference, copy the
+two `[[upstream]]` entries into `third_party/UPSTREAMS.toml` when this merges).
 
 | Candidate | Verdict | Why |
 | --- | --- | --- |
@@ -106,7 +115,7 @@ notifies apps (a socket or event on Juno's lucina-eventd, as PSI's `memory.press
 - Polling `/proc/meminfo` once a second can miss a spike (a page that allocates 300 MiB in under a second) and burns
   wakeups on a device that sleeps; a notification costs nothing until it matters.
 - Thresholds (500/300 MiB) belong in one place per machine, not in every app.
-- The same signal serves Lucinet, the viewers and the shell, so they give back consistently.
+- The same signal serves LucinaNet, the viewers and the shell, so they give back consistently.
 
 Until that exists the browser samples: `engine.rs` reads `MemTotal` and `MemAvailable` only when a navigation starts or a
 history entry is left (never on a timer, so an idle page and a sleeping Juno cost nothing) and maps them with
@@ -145,9 +154,9 @@ hover repaint.
 `newtab <url>` sends `Cmd::NewTab` and is timed like a load (the new tab is shown at once, so its frames and Loading
 signals are the shown tab's).
 
-## Measured (nezopt, 2026-11-11, load average 19 to 24; raw lines in ~/scratch/lucinanet/harness/results.txt)
+## Measured (the build host, 2026-11-11, load average 19 to 24; raw lines in ~/scratch/lucinanet/harness/results.txt)
 
-Sequence load A, load B, back, forward on the test sites, depth policy (8 on nezopt) vs `LUCINANET_HISTORY_DEPTH=0`:
+Sequence load A, load B, back, forward on the test sites, depth policy (8 on the build host) vs `LUCINANET_HISTORY_DEPTH=0`:
 Back and Forward from the kept page take 4 to 40 ms to the first frame and send no Loading signal (`complete_ms=-`); with depth 0
 they reload: complete in 27 to 200 ms (Back) and 245 to 1800 ms (Forward), served from the HTTP cache. A crash (SIGSEGV, also in the
 Nov 8 binary) on leaving the bbc.com and youtube.com pages in a process cut those rows short; it is not caused by this change.

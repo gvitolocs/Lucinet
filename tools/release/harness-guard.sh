@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# LN-C116: the one place that says what a harness build is and refuses it. SOURCED by tools/release/package-macos.sh and
+# the one place that says what a harness build is and refuses it. SOURCED by tools/release/package-macos.sh and
 # tools/release/build-linux-desktop.sh; scripts/mac-build-agent/build-agent.sh carries the same two checks inline (it runs on
 # a Mac without this tree). A harness build (cargo feature `harness`, docs/harness-doors.md) carries test and measurement
 # doors the shipped browser must not have: it is never packaged, published, installed or put over the owner's app.

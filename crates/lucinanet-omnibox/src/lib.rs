@@ -35,7 +35,7 @@ pub(crate) mod testing {
         SearchEngine {
             name: "Test".to_owned(),
             keyword: None,
-            template: "https://duckduckgo.com/html/?q={searchTerms}".to_owned(),
+            template: "https://duckduckgo.com/?q={searchTerms}&kae=d".to_owned(),
         }
     }
 }

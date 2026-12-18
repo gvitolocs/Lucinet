@@ -10,8 +10,8 @@ set -u -o pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-bin=/home/nez/scratch/lucinanet/health/bin/lucinanet-servo-after2
-out=/home/nez/scratch/lucinanet/health/sitesuite
+bin=/home/user/scratch/lucinanet/health/bin/lucinanet-servo-after2
+out=/home/user/scratch/lucinanet/health/sitesuite
 size=1280x800
 only=
 firefox=${FIREFOX:-firefox}

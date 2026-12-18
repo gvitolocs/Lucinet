@@ -1,5 +1,5 @@
 // tests/name/fixtures/internal.rs — NOTHING here may be reported.
-// CO-C125: the checker looks inside strings, not at code. This fixture is the proof
+// the checker looks inside strings, not at code. This fixture is the proof
 // that a rename of the internals stays out of its way: if the scanner starts shouting
 // at comments, paths or identifiers, it will be switched off within a week.
 

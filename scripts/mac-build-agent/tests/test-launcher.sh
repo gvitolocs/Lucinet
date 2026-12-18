@@ -73,7 +73,7 @@ rm -f "$M/refused"
 printf '#!/bin/sh\necho "legacy args: $*"\n' > "$M/lucinanet-bin"; chmod +x "$M/lucinanet-bin"
 
 # --- what the installed launcher does before it execs: the log directory, LUCINANET_CONSOLE, stdout+stderr appended to the
-# session log of that stamp, no LUCINANET_MEDIA_YUV, and (LN-C116) no LUCINA* / LUCINANET_* variable of the caller's: the
+# session log of that stamp, no LUCINANET_MEDIA_YUV, and no LUCINA* / LUCINANET_* variable of the caller's: the
 # only one the engine sees is the one the launcher sets itself
 cat > "$M/versions/$C3/lucinanet-servo" <<'XEOF'
 #!/bin/sh

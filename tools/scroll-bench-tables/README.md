@@ -2,7 +2,7 @@
 
 Turns scroll-bench run directories and the matrix job logs they went through into the six findings
 tables of `docs/analysis/scroll-bench-findings.md`. It is the Rust port of `py/scroll-bench-analyse.py`,
-which the owner's rule that new tools are Rust retires; the tables print the same numbers, in the same
+which the project's rule that new tools are Rust retires; the tables print the same numbers, in the same
 order, under the same headings, byte for byte.
 
 Its own Cargo workspace, like `tools/wpt-reftest` and `tools/sitecheck`. It links no engine crate,
@@ -27,7 +27,7 @@ cargo run --release --manifest-path ~/Projects/LucinaNet/tools/scroll-bench-tabl
 ```
 
 The tables go to stdout. The one thing on stderr is a note about runs with no load line, and it is
-absent when every run matched - which is the case for the 72 runs of the three nezopt matrices.
+absent when every run matched - which is the case for the 72 runs of the three the build host matrices.
 
 ## Where each number comes from
 

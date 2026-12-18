@@ -4,7 +4,7 @@ The two scripts that turn a tree into a shipped build, and the checklist that or
 
 | Path | What it does |
 |---|---|
-| `build-linux-desktop.sh` | Builds the Linux x86_64 desktop binary (`--release --offline --locked -p lucinanet-servo --features desktop,media`) inside Debian 12 for a low glibc floor, offline, on nezopt. LN-C068. |
+| `build-linux-desktop.sh` | Builds the Linux x86_64 desktop binary (`--release --offline --locked -p lucinanet-servo --features desktop,media`) inside Debian 12 for a low glibc floor, offline, on the build host. linux-build. |
 | `package-macos.sh` | Builds a macOS `.app` from an already-built arm64 engine binary: stages, copies fonts and the mark licence, ad-hoc signs, verifies, writes a manifest, optional zip. Runs on a Mac. A release passes `--output <staging>/Lucinet.app`; the `.icns` takes that folder's stem. |
 | `Dockerfile.linux-desktop` | The Debian 12 build image `build-linux-desktop.sh` runs cargo inside. |
 
@@ -21,12 +21,12 @@ must exit 0. A red or stale nightly zero-network result blocks the push and the 
 carry that as a documented precondition comment in their headers; neither runs it (behaviour
 unchanged) — the operator does.
 
-Until the nightly timer ([`../nightly/`](../nightly/), LN-C115) is installed on the build host and has
+Until the nightly timer ([`../nightly/`](../nightly/)) is installed on the build host and has
 produced a PASS line for the commit, `release-check.sh` finds nothing to read — it exits red with
 `no nightly log at $HOME/scratch/lucinanet/nightly/zero-network.log` — so this checklist step is not yet
 enforceable, only documented.
 
-## Harness builds are never shipped (LN-C116)
+## Harness builds are never shipped
 
 The shipped browser has no test and measurement doors (`--render`, `LUCINANET_USER_JS` and the rest: `docs/harness-doors.md`). They exist
 only in a build made with the cargo feature `harness` (`tools/build-harness.sh`), which says so in `lucinanet --version` and in its
@@ -52,10 +52,10 @@ window title and carries the marker `LUCINANET-HARNESS-BUILD`.
 * `.github/workflows/release.yml` is named by `package-macos.sh` as the reference for ad-hoc signing but is not in this tree; if the
   public repository has one, it must build without `harness` and run `check-release-binary.sh` on the result.
 
-## Known issues for the next build (LN-C124)
+## Known issues for the next build
 
 * **WebGPU buffer mapping panics the page's pipeline at unmap** until the engine pays the free owner at detach (follow-ups C2, C3 of
-  the H2 review: GLUE-06/GLUE-07; Servo `datablock.rs`). WebGPU is **off** by default in our builds and `navigator.gpu` is not
+  the H2 review: panic containment; Servo `datablock.rs`). WebGPU is **off** by default in our builds and `navigator.gpu` is not
   exposed to an ordinary page, so no page reached by normal browsing hits this.
 
 <!-- LN-C124, verified 2026-11-21 against the pinned fork 6080fb8315 and glue d4b6752.
@@ -75,7 +75,7 @@ window title and carries the marker `LUCINANET-HARNESS-BUILD`.
      `src/js/runtime/embed/api.rs:310-316` (`ExternalOwner::Free` frees "after the buffer has been detached or has died and been
      collected"), the callback runs in `finalize_external_free_cell` (`src/js/runtime/embed/mod.rs:1150-1155`), and
      `detach_external` (`src/js/runtime/intrinsics/array_buffer_object.rs:327-332`) only drops the owner.
-     The C2/C3/GLUE-06/GLUE-07 numbering is the JS lead's (review-h2-opus.md); that file is not on this host and was not re-read. -->
+     The C2/C3/panic containment numbering is the JS lead's (review-h2-opus.md); that file is not on this host and was not re-read. -->
 
 * **Memory: the JS heap starts at 256 MB on desktop.** The glue defaults the engine's minimum heap to 256 MB on macOS and Linux
   x86_64 (elsewhere, and for a context with a parent runtime, the engine's 64 MB). It is reserved, not committed: the engine takes
@@ -83,7 +83,7 @@ window title and carries the marker `LUCINANET-HARNESS-BUILD`.
   the heap is used — the resident cost of a light page is not measured here. **A memory complaint after an install should first check
   this default**; `LUCINANET_JS_MIN_HEAP_MB=64` restores the old figure only when the engine binary is started directly
   (`lucinanet-servo`, or the bootstrap `lucinanet-bin`), not through the launcher or the app bundle: both launchers scrub every
-  `LUCINA*` and `LUCINANET_*` variable out of the caller's environment before exec'ing the engine (LN-C116), so a variable set in a
+  `LUCINA*` and `LUCINANET_*` variable out of the caller's environment before exec'ing the engine, so a variable set in a
   shell, an rc file or `launchctl setenv` never reaches it. For a normally started app the heap minimum is
   **known, not adjustable from the app**. A real setting for it is planned (the settings wiring of the Search-study item 1);
   no date is promised.

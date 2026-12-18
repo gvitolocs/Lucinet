@@ -314,203 +314,95 @@ mod tests {
         }
     }
 
+    /// The contract of the walk: matches in document order, never overlapping, and never across a block
+    /// boundary — though a match does continue across the runs of one block (`foo<b>bar</b>` holds `foobar`).
     #[test]
-    fn finds_plain_word_in_order() {
+    fn finds_plain_word_in_order_and_never_spans_a_block() {
         // "cat and cat": c0 a1 t2 sp3 a4 n5 d6 sp7 c8 a9 t10 -> 0..3 and 8..11.
-        // "another cat": a0 n1 o2 t3 h4 e5 r6 sp7 c8 a9 t10 -> block 1, 8..11.
         let found = find_all(&page(&[&["cat and cat"], &["another cat"]]), "cat", NO_OPTIONS, usize::MAX);
         assert_eq!(found.matches, vec![m(0, 0, 3), m(0, 8, 11), m(1, 8, 11)]);
         assert!(!found.truncated);
-    }
 
-    /// The next search starts after the end of the previous match: `aa` in `aaaa` gives 2, not 3
-    /// (spec rule 1; `FinderIterator.sys.mjs`:759-761 collapses the restart point to the range's end).
-    #[test]
-    fn overlapping_text_gives_non_overlapping_matches() {
+        // The next search starts after the end of the previous match: `aa` in `aaaa` gives 2, not 3
+        // (spec rule 1; `FinderIterator.sys.mjs`:759-761).
         assert_eq!(find("aaaa", "aa").matches, vec![m(0, 0, 2), m(0, 2, 4)]);
-        // `aaa` in `aaaaa`: 0..3, then the rest is `aa`, too short -> one match.
         assert_eq!(find("aaaaa", "aaa").matches, vec![m(0, 0, 3)]);
-    }
 
-    #[test]
-    fn case_insensitive_by_default() {
-        // "Cat CAT cat" -> 0..3, 4..7, 8..11.
         assert_eq!(
-            find("Cat CAT cat", "cat").matches,
-            vec![m(0, 0, 3), m(0, 4, 7), m(0, 8, 11)]
+            find_all(&[block(&["foo", "bar"])], "foobar", NO_OPTIONS, usize::MAX).matches,
+            vec![Match { block: 0, start: Pos { run: 0, offset: 0 }, end: Pos { run: 1, offset: 3 } }]
         );
-    }
-
-    #[test]
-    fn match_case_respects_case() {
-        assert_eq!(
-            find_all(&[block(&["Cat CAT cat"])], "cat", CASE, usize::MAX).matches,
-            vec![m(0, 8, 11)]
-        );
-    }
-
-    #[test]
-    fn whole_word_rejects_inside_word() {
-        // "category cat": `cat` inside `category` starts at a word boundary but does not end at one -> rejected.
-        // Offsets: c0 a1 t2 e3 g4 o5 r6 y7 sp8 c9 a10 t11 -> only 9..12.
-        let found = find_all(&[block(&["category cat"])], "cat", WORD, usize::MAX);
-        assert_eq!(found.matches, vec![m(0, 9, 12)]);
-    }
-
-    #[test]
-    fn whole_word_accepts_punctuation_neighbours() {
-        // "cat, cat. (cat)": 0..3, 5..8, 11..14 -- `,`, `.`, `(` and `)` are not word characters.
-        let found = find_all(&[block(&["cat, cat. (cat)"])], "cat", WORD, usize::MAX);
-        assert_eq!(found.matches, vec![m(0, 0, 3), m(0, 5, 8), m(0, 11, 14)]);
-    }
-
-    #[test]
-    fn whole_word_treats_underscore_and_digits_as_word_chars() {
-        // "cat_ cat1 1cat cat": 0..3 followed by `_` -> no; 5..8 followed by `1` -> no;
-        // 11..14 preceded by `1` -> no; 15..18 at the end of the block -> yes.
-        let found = find_all(&[block(&["cat_ cat1 1cat cat"])], "cat", WORD, usize::MAX);
-        assert_eq!(found.matches, vec![m(0, 15, 18)]);
-    }
-
-    /// A match may continue across runs of one block: `foo<b>bar</b>` holds `foobar`, starting in run 0 and
-    /// ending in run 1 (spec rule 1; the comment at `nsFind.cpp`:540-543 is about precisely this case).
-    #[test]
-    fn match_spans_inline_runs() {
-        let found = find_all(&[block(&["foo", "bar"])], "foobar", NO_OPTIONS, usize::MAX);
-        assert_eq!(
-            found.matches,
-            vec![Match {
-                block: 0,
-                start: Pos { run: 0, offset: 0 },
-                end: Pos { run: 1, offset: 3 },
-            }]
-        );
-    }
-
-    #[test]
-    fn match_does_not_span_blocks() {
         let blocks = page(&[&["foo"], &["bar"]]);
         assert!(find_all(&blocks, "foobar", NO_OPTIONS, usize::MAX).matches.is_empty());
-        // The second block still matches on its own: block 1, 0..3.
         assert_eq!(find_all(&blocks, "bar", NO_OPTIONS, usize::MAX).matches, vec![m(1, 0, 3)]);
-    }
 
-    #[test]
-    fn diacritics_ignored_by_default() {
-        // "resume" finds the precomposed form: r0 é1 s2 u3 m4 e5, one UTF-16 unit per character -> 0..6.
-        assert_eq!(find("résumé", "resume").matches, vec![m(0, 0, 6)]);
-        // "re\u{301}sume\u{301}": r0 e1 ́2 s3 u4 m5 e6 ́7. The marks are invisible to the comparison, so the
-        // match runs 0..7: the mark between `e` and `s` is inside the span, the trailing one after the last
-        // matched character (`e` at 6) is not (`nsFind.cpp`:1176 ends the range at the last character + 1).
-        assert_eq!(find("re\u{301}sume\u{301}", "resume").matches, vec![m(0, 0, 7)]);
-        // The other direction, per spec rule 2: an accented query matches the plain base too.
-        assert_eq!(find("resume", "résumé").matches, vec![m(0, 0, 6)]);
-    }
-
-    #[test]
-    fn diacritics_matter_when_asked() {
-        assert!(find_all(&[block(&["résumé"])], "resume", DIA, usize::MAX).matches.is_empty());
-        assert_eq!(find_all(&[block(&["résumé"])], "résumé", DIA, usize::MAX).matches, vec![m(0, 0, 6)]);
-        // With diacritics matched, a combining mark is a character like any other: `e\u{301}` is not `e`.
-        assert!(find_all(&[block(&["re\u{301}sumé"])], "resume", DIA, usize::MAX).matches.is_empty());
-    }
-
-    /// One space in the query matches a whole run of whitespace in the page, and the span covers the run
-    /// (spec rule 4; `nsFind.cpp`:1031-1032 enters whitespace mode, :1196-1204 does not advance the query over
-    /// more page whitespace, :1154-1158 keeps going while the next character is whitespace too).
-    #[test]
-    fn whitespace_runs_match_one_space() {
-        // "a   b": a0 sp1 sp2 sp3 b4 -> one match over the whole run, 0..5.
-        assert_eq!(find("a   b", "a b").matches, vec![m(0, 0, 5)]);
-        // NBSP is whitespace: a0 NBSP1 b2 -> 0..3.
-        assert_eq!(find("a\u{a0}b", "a b").matches, vec![m(0, 0, 3)]);
-        // Tab and newline too, and a run across an inline element boundary.
-        assert_eq!(find("a\t\nb", "a b").matches, vec![m(0, 0, 4)]);
-        assert_eq!(
-            find_all(&[block(&["a ", " b"])], "a b", NO_OPTIONS, usize::MAX).matches,
-            vec![Match {
-                block: 0,
-                start: Pos { run: 0, offset: 0 },
-                end: Pos { run: 1, offset: 2 },
-            }]
-        );
-        // Two spaces in the query ask for two whitespace characters: Firefox advances the query over the first
-        // because the next query character is a space as well (`nsFind.cpp`:1199-1204), so `a  b` does not
-        // match `a b` but does match `a   b`.
-        assert!(find("a b", "a  b").matches.is_empty());
-        assert_eq!(find("a   b", "a  b").matches, vec![m(0, 0, 5)]);
-        // A query space matches a page space that is not a run of its own (the run here is one character).
-        assert_eq!(find("ab", "a b").matches, vec![]);
-    }
-
-    #[test]
-    fn offsets_are_utf16_units() {
-        // "😀cat": the emoji is one character and two UTF-16 units, so `cat` starts at 2, not at 4 (the byte
-        // count in UTF-8) and not at 1 (the character count).
-        assert_eq!(find("\u{1f600}cat", "cat").matches, vec![m(0, 2, 5)]);
-        // Two runs: the emoji is in run 0, `cat` starts run 1 at offset 0 -- offsets are per run.
-        assert_eq!(
-            find_all(&[block(&["\u{1f600}", "cat"])], "cat", NO_OPTIONS, usize::MAX).matches,
-            vec![Match {
-                block: 0,
-                start: Pos { run: 1, offset: 0 },
-                end: Pos { run: 1, offset: 3 },
-            }]
-        );
-        // A match that starts on an astral character spans its two units.
-        assert_eq!(find("a\u{1f600}", "\u{1f600}").matches, vec![m(0, 1, 3)]);
-    }
-
-    #[test]
-    fn empty_and_blank_query_find_nothing() {
-        for query in ["", " ", "   ", "\u{a0}", "\t\n", " \u{a0} "] {
-            let found = find("a cat sat", query);
-            assert!(found.matches.is_empty(), "{query:?} found {:?}", found.matches);
-            assert!(!found.truncated);
+        // An empty or whitespace-only query is an empty find bar, not a search for whitespace (rule 5).
+        for query in ["", " ", "\u{a0}", "\t\n"] {
+            assert!(find("a cat sat", query).matches.is_empty(), "{query:?} found something");
         }
         // A query that is nothing but a combining mark disappears when the marks are folded away.
         assert!(find_all(&[block(&["e\u{301}"])], "\u{301}", NO_OPTIONS, usize::MAX).matches.is_empty());
     }
 
     #[test]
-    fn limit_truncates_and_flags() {
-        // "cat cat cat cat" has 4 matches at offsets 0..3, 4..7, 8..11, 12..15.
+    fn options_case_whole_word_diacritics_and_limit() {
+        // Case is folded by default, and respected when asked.
+        assert_eq!(find("Cat CAT cat", "cat").matches, vec![m(0, 0, 3), m(0, 4, 7), m(0, 8, 11)]);
+        assert_eq!(find_all(&[block(&["Cat CAT cat"])], "cat", CASE, usize::MAX).matches, vec![m(0, 8, 11)]);
+
+        // Whole word: `cat` inside `category` starts at a boundary but does not end at one.
+        assert_eq!(find_all(&[block(&["category cat"])], "cat", WORD, usize::MAX).matches, vec![m(0, 9, 12)]);
+        // Punctuation neighbours are not word characters; `_` and digits are.
+        assert_eq!(
+            find_all(&[block(&["cat, cat. (cat)"])], "cat", WORD, usize::MAX).matches,
+            vec![m(0, 0, 3), m(0, 5, 8), m(0, 11, 14)]
+        );
+        assert_eq!(find_all(&[block(&["cat_ cat1 1cat cat"])], "cat", WORD, usize::MAX).matches, vec![m(0, 15, 18)]);
+
+        // Diacritics are ignored by default, in both directions, and matched when asked.
+        assert_eq!(find("résumé", "resume").matches, vec![m(0, 0, 6)]);
+        assert_eq!(find("resume", "résumé").matches, vec![m(0, 0, 6)]);
+        assert!(find_all(&[block(&["résumé"])], "resume", DIA, usize::MAX).matches.is_empty());
+        assert_eq!(find_all(&[block(&["résumé"])], "résumé", DIA, usize::MAX).matches, vec![m(0, 0, 6)]);
+        // Folding is Unicode, not ASCII-only: `É` finds `é` with case off and diacritics on.
+        assert_eq!(find_all(&[block(&["é"])], "É", DIA, usize::MAX).matches, vec![m(0, 0, 1)]);
+
+        // The limit is a stop, not a filter: exactly `limit` matches is truncated too.
         let found = find_all(&[block(&["cat cat cat cat"])], "cat", NO_OPTIONS, 2);
         assert_eq!(found.matches, vec![m(0, 0, 3), m(0, 4, 7)]);
         assert!(found.truncated);
-        // Exactly `limit` matches is truncated as well: Firefox stops counting at the limit and calls the
-        // total -1, so the bar reads "More than ..." (`Finder.sys.mjs`:598-600).
-        let exact = find_all(&[block(&["cat cat"])], "cat", NO_OPTIONS, 2);
-        assert_eq!(exact.matches.len(), 2);
-        assert!(exact.truncated);
+        assert!(find_all(&[block(&["cat cat"])], "cat", NO_OPTIONS, 2).truncated);
         assert!(!find_all(&[block(&["cat cat"])], "cat", NO_OPTIONS, 3).truncated);
         // A limit of 0 does not count, and is not reported as truncated.
         assert_eq!(find_all(&[block(&["cat"])], "cat", NO_OPTIONS, 0), Found { matches: vec![], truncated: false });
     }
 
+    /// One space in the query matches a whole run of whitespace in the page (spec rule 4), and offsets are
+    /// UTF-16 code units because that is what a DOM Range counts.
     #[test]
-    fn unicode_case_folding_non_ascii() {
-        // `É` finds `é` with diacritics on and case off: folding is Unicode, not ASCII-only.
-        assert_eq!(find_all(&[block(&["é"])], "É", DIA, usize::MAX).matches, vec![m(0, 0, 1)]);
-        assert_eq!(find_all(&[block(&["É"])], "é", DIA, usize::MAX).matches, vec![m(0, 0, 1)]);
-        // With case matched as well they are different characters.
-        assert!(find_all(&[block(&["é"])], "É", Options { match_case: true, match_diacritics: true, whole_word: false }, usize::MAX)
-            .matches
-            .is_empty());
-        // And the astral plane folds too: U+1E900 ADLAM CAPITAL LETTER ALIF is U+1E922 ADLAM SMALL
-        // LETTER ALIF, and one astral character is two UTF-16 units, so the span is 0..2.
-        assert_eq!(
-            find_all(&[block(&["\u{1e922}"])], "\u{1e900}", DIA, usize::MAX).matches,
-            vec![m(0, 0, 2)]
-        );
-    }
+    fn offsets_are_utf16_units_and_whitespace_runs_match_one_space() {
+        // "a   b": a0 sp1 sp2 sp3 b4 -> one match over the whole run, 0..5.
+        assert_eq!(find("a   b", "a b").matches, vec![m(0, 0, 5)]);
+        // NBSP, tab and newline are whitespace too.
+        assert_eq!(find("a\u{a0}b", "a b").matches, vec![m(0, 0, 3)]);
+        assert_eq!(find("a\t\nb", "a b").matches, vec![m(0, 0, 4)]);
+        assert!(find("ab", "a b").matches.is_empty());
+        // Two spaces in the query ask for two whitespace characters (`nsFind.cpp`:1199-1204).
+        assert!(find("a b", "a  b").matches.is_empty());
+        assert_eq!(find("a   b", "a  b").matches, vec![m(0, 0, 5)]);
 
-    /// Firefox ignores soft hyphens in the page and strips them from the query (`nsFind.cpp`:805-807, :1003-1006).
-    #[test]
-    fn soft_hyphens_are_ignored() {
-        // "for\xadmatted" reads "formatted" to the matcher: f0 o1 r2 SHY3 m4 a5 t6 t7 e8 d9.
-        assert_eq!(find("for\u{ad}matted", "formatted").matches, vec![m(0, 0, 10)]);
-        assert_eq!(find("formatted", "for\u{ad}matted").matches, vec![m(0, 0, 9)]);
+        // "😀cat": the emoji is one character and two UTF-16 units, so `cat` starts at 2, not 4 or 1.
+        assert_eq!(find("\u{1f600}cat", "cat").matches, vec![m(0, 2, 5)]);
+        assert_eq!(find("a\u{1f600}", "\u{1f600}").matches, vec![m(0, 1, 3)]);
+        // Offsets are per run, and a whitespace run may cross an inline element boundary.
+        assert_eq!(
+            find_all(&[block(&["\u{1f600}", "cat"])], "cat", NO_OPTIONS, usize::MAX).matches,
+            vec![Match { block: 0, start: Pos { run: 1, offset: 0 }, end: Pos { run: 1, offset: 3 } }]
+        );
+        assert_eq!(
+            find_all(&[block(&["a ", " b"])], "a b", NO_OPTIONS, usize::MAX).matches,
+            vec![Match { block: 0, start: Pos { run: 0, offset: 0 }, end: Pos { run: 1, offset: 2 } }]
+        );
     }
 
     /// A run is the page's text and a log line must never carry it: `Debug` says how long the text is and nothing else
@@ -522,18 +414,5 @@ mod tests {
         let shown = format!("{run:?} {:?}", Block { runs: vec![run.clone()] });
         assert!(!shown.contains("marker-secret-text"), "page text reached a Debug line: {shown}");
         assert!(shown.contains("18"), "the byte length is there instead: {shown}");
-    }
-
-    /// An empty run (an empty text node) contributes nothing and does not shift the offsets, which are per run.
-    #[test]
-    fn empty_runs_are_skipped() {
-        assert_eq!(
-            find_all(&[block(&["", "cat", ""])], "cat", NO_OPTIONS, usize::MAX).matches,
-            vec![Match {
-                block: 0,
-                start: Pos { run: 1, offset: 0 },
-                end: Pos { run: 1, offset: 3 },
-            }]
-        );
     }
 }

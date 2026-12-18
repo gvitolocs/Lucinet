@@ -3,7 +3,7 @@
 # Run from the repo root. `servo/` is a gitignored clone with branch `lucinanet`; patches/servo is its export.
 set -eu
 pin=$(cat docs/servo-pin)
-shared=/home/nez/Projects/Lucina/LucinaNet-servo
+shared=/home/user/Projects/Lucina/LucinaNet-servo
 if [ ! -d "$shared/.git" ]; then
   git init -q "$shared"
   git -C "$shared" remote add origin https://github.com/servo/servo.git

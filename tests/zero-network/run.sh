@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# LN-C104/LN-C105: prove that a REAL start of the desktop binary makes no network request until the user acts.
+# LN-C104/prove that a REAL start of the desktop binary makes no network request until the user acts.
 # The idle observation must see zero connect/sendto/sendmsg/sendmmsg attempts to any destination that is not
 # AF_UNIX, not a local kernel socket (AF_NETLINK) and not loopback (127.0.0.0/8, ::1). Afterwards a positive
 # control drives one user-caused request (load http://127.0.0.1:<port> from a tiny local listener) and the SAME
 # observer must see that connect: a blind observer cannot pass.
 #
 # Two cases, same observer, same PASS rule, each with its own positive control:
-#   fresh   (LN-C104) an empty profile, the double-click of a first run.
-#   seeded  (LN-C105) a profile that already has a past: history entries and bookmarks, written by the stores'
+#   fresh   an empty profile, the double-click of a first run.
+#   seeded  a profile that already has a past: history entries and bookmarks, written by the stores'
 #                     own serializers (cargo run -p lucinanet-historydb --example seed-profile), then started
 #                     with no address. This is what asks whether a remembered page pulls anything - a favicon
 #                     fetch for a bookmark, a history prefetch, a resolver lookup for a stored host.
-#   planted (LN-C116) the variables of the former harness doors planted at files that would reach the local listener,
+#   planted the variables of the former harness doors planted at files that would reach the local listener,
 #                     and `--render` as an argument: the shipped (non-harness) binary must ignore every one of them.
 #   all     the three, the default.
 #
@@ -48,7 +48,7 @@ CONTROL=${CONTROL_SECONDS:-15}
 SEED_BIN=${LN_SEED_BIN:-}
 T0_RUN=$(date +%s)
 
-# LN-C111: --record <file> / LUCINANET_ZERO_NET_RECORD=<file> writes the nightly line; --self-test runs the
+# --record <file> / LUCINANET_ZERO_NET_RECORD=<file> writes the nightly line; --self-test runs the
 # record/finish/abort logic against stubbed state (no binary, no Xvfb, no network) for test-record.sh.
 RECORD_FILE=${LUCINANET_ZERO_NET_RECORD:-}
 SELF_TEST=0
@@ -105,7 +105,7 @@ EXTRA_ARGS=()
 say() { printf '%s\n' "$*" | tee -a "$OUT"; }
 note() { printf '  %s\n' "$*" >>"$OUT"; }
 
-# LN-C111: append one stable line to RECORD_FILE (a no-op when --record / LUCINANET_ZERO_NET_RECORD is unset).
+# append one stable line to RECORD_FILE (a no-op when --record / LUCINANET_ZERO_NET_RECORD is unset).
 # Never called with a status that has not been vetted by finish/abort, so a PASS here means a genuinely clean run.
 record_status() {
   [ -n "$RECORD_FILE" ] || return 0
@@ -583,7 +583,7 @@ run_case() {
   return "$bad"
 }
 
-# ---------------------------------------------------------------- the planted case (LN-C116)
+# ---------------------------------------------------------------- the planted case
 # The shipped binary has no harness doors (cargo feature `harness` is off, so the code is not in it). This case plants
 # the variables those doors used to read, at files that WOULD make a request to the local control listener if any
 # door were open, and starts the NON-harness binary with them and no address. Nothing may connect to the listener,

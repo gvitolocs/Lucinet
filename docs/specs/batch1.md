@@ -1,4 +1,4 @@
-# Lucinet batch 1: nine pure crates
+# LucinaNet batch 1: nine pure crates
 
 Nine independent crates, cut from main 58acc9f. None depends on another, none has a Servo dependency, and none
 is wired into the browser yet. Each is pure logic with times and inputs passed as arguments.

@@ -12,7 +12,7 @@ without FT_CONFIG_OPTION_SUBPIXEL_RENDERING), CBDT/EBDT/sbix strikes with PNG de
 padding and gamma code. Mono thresholds smooth coverage instead of FreeType 1-bit scan conversion.
 Variations now reach the rasterizer: the FreeType backend looked FT_Set_Var_Design_Coordinates up with dlsym,
 which finds nothing in a static binary, so variable fonts always rendered at their default instance.
-Oracle against the crates.io FreeType crate: /home/nez/scratch/lucinanet/ft/raster/REPORT-table.md.
+Oracle against the crates.io FreeType crate: /home/user/scratch/lucinanet/ft/raster/REPORT-table.md.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -364,7 +364,7 @@ index e48f38c..9796d1f 100644
 -[target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))'.dependencies.freetype]
 -version = "0.8"
 +[target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))'.dependencies.lucina-ftcompat]
-+path = "/home/nez/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-ftcompat"
++path = "/home/user/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-ftcompat"
 +
 +[target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))'.dependencies.memmap2]
 +version = "0.9"
@@ -408,7 +408,7 @@ index 3fd54fe..19d2260 100644
  [target.'cfg(any(target_os = "android", all(unix, not(any(target_os = "macos", target_os = "ios")))))'.dependencies]
 -freetype = { version = "0.8", default-features = false }
 -libc = "0.2"
-+lucina-ftcompat = { path = "/home/nez/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-ftcompat" }
++lucina-ftcompat = { path = "/home/user/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-ftcompat" }
 +memmap2 = "0.9"
 +png = "0.17"
 +skrifa = { version = "0.49", default-features = false, features = ["std"] }

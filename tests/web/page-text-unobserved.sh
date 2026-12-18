@@ -1,5 +1,5 @@
 #!/bin/sh
-# page-text-unobserved (LN-C133): the find bar's page-text request is invisible to the page.
+# page-text-unobserved: the find bar's page-text request is invisible to the page.
 #   tests/web/page-text-unobserved.sh [--bin PATH]
 #
 # Loads tests/web/page-text-unobserved.html offscreen (`--render`, a HARNESS build: tools/build-harness.sh) with a LUCINANET_LOADS

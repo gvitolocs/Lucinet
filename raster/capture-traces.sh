@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records swgl call traces of real pages for the rasterizer comparison (raster/gltrace). On nezopt:
+# Records swgl call traces of real pages for the rasterizer comparison (raster/gltrace). On the build host:
 #   raster/capture-traces.sh <lucinanet-servo binary> <out dir> [site ...]
 # Each site is `name=url`; without sites, the default set below. Each run is short test work, not background work: it
 # waits only while Tctl is at or above MAX_TCTL (default 97 °C), runs at nice 10, pinned to CPUs 4-11 (8, like the laptop). Pokoin idles 3 s with its animations; Wikipedia scrolls 4 steps down and up.
@@ -18,7 +18,7 @@ if [ ${#sites[@]} -eq 0 ]; then
     )
 fi
 temp() { sensors | awk '/Tctl/{gsub(/[+°C]/,"",$2); print int($2); exit}'; }
-export LUCINANET_FONT_DIRS=${LUCINANET_FONT_DIRS:-/home/nez/scratch/lucinanet/fonts}
+export LUCINANET_FONT_DIRS=${LUCINANET_FONT_DIRS:-/home/user/scratch/lucinanet/fonts}
 for site in "${sites[@]}"; do
     name=${site%%=*}; url=${site#*=}
     dir=$out/$name

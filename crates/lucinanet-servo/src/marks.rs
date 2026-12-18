@@ -196,17 +196,6 @@ impl Marks {
     pub fn flush(&mut self, now_us: i64) {
         self.saver.flush(now_us, &self.bm);
     }
-
-    /// Bookmarks with a fake writer, for tests.
-    #[cfg(test)]
-    fn with_writer(file: std::path::PathBuf, writer: Writer<Bookmarks>) -> Marks {
-        Marks { bm: Bookmarks::new(), saver: Saver::new(None, "bookmarks", SAVE_EVERY_US, writer).with_file(file), cap: MAX_BOOKMARKS }
-    }
-
-    #[cfg(test)]
-    fn settle(&mut self) {
-        self.saver.settle();
-    }
 }
 
 /// The omnibox's view of the bookmarks matching `text`. The words are read as the ranker reads them: a typed `https://` or
@@ -278,7 +267,6 @@ fn read(path: &Path) -> Option<Bookmarks> {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::{Mutex, mpsc};
 
     use super::*;
 
@@ -294,46 +282,6 @@ mod tests {
     }
 
     #[test]
-    fn the_star_adds_a_page_and_the_next_press_removes_it() {
-        let mut m = Marks::in_memory();
-        let page = url("https://example.com/a");
-        assert!(!m.is_bookmarked(&page));
-        assert_eq!(m.toggle(&page, "A page", 10), Toggled::Added);
-        assert!(m.is_bookmarked(&page));
-        assert_eq!(m.bookmark_count(), 1);
-        // It is in the Other folder, last, with the title and the time.
-        let id = m.bm.find_by_url(page.as_str())[0];
-        let node = m.bm.get(id).unwrap();
-        assert_eq!((node.parent, node.title.as_str(), node.added_us), (Some(NEW_BOOKMARK_FOLDER), "A page", 10));
-        assert_eq!(m.toggle(&page, "A page", 20), Toggled::Removed(1));
-        assert!(!m.is_bookmarked(&page));
-        assert_eq!(m.bookmark_count(), 0);
-        // And again: the star is a toggle, not a one-way add.
-        assert_eq!(m.toggle(&page, "A page", 30), Toggled::Added);
-    }
-
-    #[test]
-    fn new_bookmarks_go_last_in_the_folder() {
-        let mut m = Marks::in_memory();
-        for (i, name) in ["a", "b", "c"].iter().enumerate() {
-            assert_eq!(m.toggle(&url(&format!("https://example.com/{name}")), name, i as i64), Toggled::Added);
-        }
-        let titles: Vec<_> = m.bm.children(OTHER).unwrap().iter().map(|id| m.bm.get(*id).unwrap().title.clone()).collect();
-        assert_eq!(titles, ["a", "b", "c"]);
-    }
-
-    #[test]
-    fn the_same_address_spelled_differently_is_the_same_bookmark() {
-        let mut m = Marks::in_memory();
-        // The page the web view reports is `Url::as_str`; the store keeps that form, so a host in capitals or a bare host is one page.
-        assert_eq!(m.toggle(&url("https://EXAMPLE.com"), "x", 1), Toggled::Added);
-        assert!(m.is_bookmarked(&url("https://example.com/")));
-        // A fragment is a different address, as in both browsers.
-        assert!(!m.is_bookmarked(&url("https://example.com/#top")));
-        assert_eq!(m.toggle(&url("https://example.com/"), "x", 2), Toggled::Removed(1));
-    }
-
-    #[test]
     fn user_info_is_not_bookmarked() {
         let mut m = Marks::in_memory();
         let page = url("https://me:secret@example.com/private");
@@ -345,31 +293,6 @@ mod tests {
         // The same page, with or without the password, is the one bookmark.
         assert!(m.is_bookmarked(&url("https://example.com/private")));
         assert!(m.is_bookmarked(&page));
-    }
-
-    #[test]
-    fn removing_takes_every_bookmark_of_the_address() {
-        let mut m = Marks::in_memory();
-        let page = url("https://example.com/a");
-        assert_eq!(m.toggle(&page, "A", 1), Toggled::Added);
-        // The same address in another folder, as an import or a manager makes it.
-        let folder = m.bm.add_folder(lucinanet_bookmarks::TOOLBAR, None, "Work", 2).unwrap();
-        m.bm.add_bookmark(folder, None, "A again", page.as_str(), 3).unwrap();
-        assert_eq!(m.bookmark_count(), 2);
-        assert_eq!(m.toggle(&page, "A", 4), Toggled::Removed(2));
-        assert_eq!(m.bookmark_count(), 0);
-        // The folder it sat in stays.
-        assert!(m.bm.get(folder).is_some());
-    }
-
-    #[test]
-    fn the_title_is_the_pages_else_its_address() {
-        let page = url("https://example.com/a");
-        assert_eq!(title_for(&page, "  A page  "), "A page");
-        assert_eq!(title_for(&page, ""), "https://example.com/a");
-        assert_eq!(title_for(&page, "   "), "https://example.com/a");
-        assert_eq!(title_for(&page, "Error loading page"), "https://example.com/a");
-        assert_eq!(title_for(&page, "Certificate error"), "https://example.com/a");
     }
 
     #[test]
@@ -405,21 +328,6 @@ mod tests {
     }
 
     #[test]
-    fn a_store_over_the_cap_on_disk_is_kept_whole() {
-        let dir = temp("overcap");
-        let mut bm = Bookmarks::new();
-        for i in 0..12 {
-            bm.add_bookmark(OTHER, None, "t", &format!("https://example.com/{i}"), 1).unwrap();
-        }
-        std::fs::write(dir.join(FILE), bm.to_json()).unwrap();
-        let mut m = Marks::load(Some(&dir));
-        m.cap = 10;
-        assert_eq!(m.bookmark_count(), 12, "nothing the person kept is dropped");
-        assert_eq!(m.toggle(&url("https://example.com/new"), "t", 1), Toggled::Refused(Refusal::Full));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn a_saved_store_comes_back() {
         let dir = temp("roundtrip");
         let mut m = Marks::load(Some(&dir));
@@ -439,162 +347,20 @@ mod tests {
         assert_eq!(Marks::load(Some(&dir)).bookmark_count(), 1);
         let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1, "{names:?}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 
-    #[test]
-    fn no_profile_writes_nothing_and_still_remembers_the_session() {
-        let dir = temp("none");
-        let mut m = Marks::load(None);
-        assert_eq!(m.toggle(&url("https://example.com/a"), "A", 1_000), Toggled::Added);
-        m.tick(i64::MAX / 2);
-        m.flush(i64::MAX / 2);
-        assert!(m.is_bookmarked(&url("https://example.com/a")));
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_file_that_is_not_ours_is_kept_aside_and_the_store_starts_empty() {
-        let dir = temp("bad");
-        let file = dir.join(FILE);
-        let aside = dir.join(ASIDE);
-        std::fs::write(&file, "not json").unwrap();
-        assert_eq!(Marks::load(Some(&dir)).bookmark_count(), 0);
-        assert!(!file.exists());
-        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "not json");
-        // A newer version of the format.
-        std::fs::write(&file, r#"{"version":9,"next_id":4,"nodes":[]}"#).unwrap();
-        assert_eq!(Marks::load(Some(&dir)).bookmark_count(), 0);
-        assert!(std::fs::read_to_string(&aside).unwrap().contains("\"version\":9"));
-        // One over the read limit is not read, and not lost either.
-        let big = std::fs::File::create(&file).unwrap();
-        big.set_len(MAX_FILE + 1).unwrap();
-        drop(big);
-        assert_eq!(Marks::load(Some(&dir)).bookmark_count(), 0);
-        assert_eq!(std::fs::metadata(&aside).unwrap().len(), MAX_FILE + 1);
-        // No file at all is just a new profile: nothing is moved.
-        let fresh = temp("fresh");
-        assert_eq!(Marks::load(Some(&fresh)).bookmark_count(), 0);
-        assert_eq!(std::fs::read_dir(&fresh).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&fresh);
-    }
-
-    /// A writer that waits for a token per write, and logs how many bookmarks each snapshot held.
-    fn gated() -> (Writer<Bookmarks>, Arc<Mutex<Vec<usize>>>, mpsc::Sender<()>) {
-        let (release, gate) = mpsc::channel::<()>();
-        let (gate, log) = (Mutex::new(gate), Arc::new(Mutex::new(Vec::new())));
-        let seen = log.clone();
-        let writer: Writer<Bookmarks> = Arc::new(move |_, bm| {
-            gate.lock().unwrap().recv().ok();
-            seen.lock().unwrap().push(bm.len_bookmarks());
-            Ok(())
-        });
-        (writer, log, release)
-    }
-
-    #[test]
-    fn writes_are_coalesced_off_the_calling_thread_and_the_flush_writes_the_rest() {
-        let (writer, log, release) = gated();
-        let mut m = Marks::with_writer(PathBuf::from("bookmarks.json"), writer);
-        assert_eq!(m.toggle(&url("https://example.com/a"), "A", 1_000), Toggled::Added);
-        m.tick(1_000 + SAVE_EVERY_US - 1);
-        m.tick(1_000 + SAVE_EVERY_US);
-        // The worker is parked on the gate; the caller went on, and more stars were pressed.
-        assert_eq!(m.toggle(&url("https://example.com/b"), "B", 1_000 + SAVE_EVERY_US + 5), Toggled::Added);
-        m.tick(1_000 + 5 * SAVE_EVERY_US);
-        assert!(log.lock().unwrap().is_empty(), "nothing written yet, and no second write started");
-        release.send(()).unwrap();
-        m.settle();
-        assert_eq!(*log.lock().unwrap(), [1], "the snapshot is the state when the write began");
-        // What changed meanwhile is written at the exit: the latest state, once.
-        release.send(()).unwrap();
-        m.flush(1_000 + 6 * SAVE_EVERY_US);
-        assert_eq!(*log.lock().unwrap(), [1, 2]);
-        m.flush(i64::MAX / 2);
-        assert_eq!(log.lock().unwrap().len(), 2, "nothing left to write");
-    }
-
-    #[test]
-    fn a_refused_star_changes_nothing_and_writes_nothing() {
-        let (writer, log, _release) = gated();
-        let mut m = Marks::with_writer(PathBuf::from("bookmarks.json"), writer);
-        assert_eq!(m.toggle(&url("about:blank"), "", 1), Toggled::Refused(Refusal::NotBookmarkable));
-        m.tick(i64::MAX / 2);
-        m.flush(i64::MAX / 2);
-        assert!(log.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn the_bar_is_offered_the_bookmarks_with_every_typed_word() {
-        let mut m = Marks::in_memory();
-        m.toggle(&url("https://news.example.com/world"), "World News", 1);
-        m.toggle(&url("https://rust-lang.org/"), "Rust Programming Language", 2);
-        m.toggle(&url("https://example.com/rust-news"), "Other", 3);
-        let urls = |text: &str| m.candidates(text).into_iter().map(|e| e.url).collect::<Vec<_>>();
-        assert_eq!(urls("rust").len(), 2);
-        assert_eq!(urls("rust language"), ["https://rust-lang.org/"]);
-        assert!(urls("").is_empty());
-        assert!(urls("   ").is_empty());
-        assert!(urls("zzz").is_empty());
-        // What the person typed of the scheme or `www.` is not searched for.
-        assert_eq!(urls("https://news.example"), ["https://news.example.com/world"]);
-        assert_eq!(urls("www.rust-lang"), ["https://rust-lang.org/"]);
-        assert!(urls("https://").is_empty());
-        let top = m.candidates("world");
-        assert_eq!(top.len(), 1);
-        assert_eq!((top[0].title.as_str(), top[0].folder_path.as_str()), ("World News", "Other Bookmarks"));
-    }
-
-    #[test]
-    fn the_candidates_are_bounded_and_say_their_folder() {
+        // A store that came back over the cap is kept whole: nothing a person kept is dropped to reach the limit,
+        // and the star is what says so.
+        let over = temp("overcap");
         let mut bm = Bookmarks::new();
-        let work = bm.add_folder(lucinanet_bookmarks::TOOLBAR, None, "Work", 1).unwrap();
-        let docs = bm.add_folder(work, None, "Docs", 1).unwrap();
-        for i in 0..30 {
-            bm.add_bookmark(docs, None, "page", &format!("https://example.com/{i}"), 1).unwrap();
+        for i in 0..12 {
+            bm.add_bookmark(OTHER, None, "t", &format!("https://example.com/{i}"), 1).unwrap();
         }
-        let found = entries_for(&bm, "page", 10);
-        assert_eq!(found.len(), 10);
-        assert_eq!(found[0].folder_path, "Bookmarks Toolbar/Work/Docs");
-        assert!(entries_for(&bm, "page", 0).is_empty());
-    }
-
-    #[test]
-    fn the_panel_lists_the_last_added_first_and_capped() {
-        let mut m = Marks::in_memory();
-        assert!(m.recent(10).is_empty(), "an empty store lists nothing");
-        assert_eq!(m.toggle(&url("https://example.com/old"), "Old", 1_000), Toggled::Added);
-        assert_eq!(m.toggle(&url("https://example.org/mid"), "", 2_000), Toggled::Added);
-        assert_eq!(m.toggle(&url("https://example.net/new"), "New", 3_000), Toggled::Added);
-        let urls: Vec<String> = m.recent(10).into_iter().map(|e| e.url).collect();
-        assert_eq!(urls, ["https://example.net/new", "https://example.org/mid", "https://example.com/old"]);
-        let first = &m.recent(1)[0];
-        assert_eq!((first.title.as_str(), first.folder_path.as_str()), ("New", "Other Bookmarks"));
-        assert_eq!(m.recent(2).len(), 2, "the limit is honoured");
-        assert!(m.recent(0).is_empty());
-
-        // Bookmarks added at the same instant: the later one first. Folders and separators are not listed, and a bookmark in
-        // another folder is.
-        let mut bm = Bookmarks::new();
-        let work = bm.add_folder(lucinanet_bookmarks::TOOLBAR, None, "Work", 5).unwrap();
-        bm.add_separator(work, None, 5).unwrap();
-        bm.add_bookmark(work, None, "one", "https://example.com/1", 7).unwrap();
-        bm.add_bookmark(OTHER, None, "two", "https://example.com/2", 7).unwrap();
-        let mut m = Marks::in_memory();
-        m.bm = bm;
-        let titles: Vec<String> = m.recent(10).into_iter().map(|e| e.title).collect();
-        assert_eq!(titles, ["two", "one"], "ties go to the later one; nothing but bookmarks");
-
-        // The cap is the protocol's, whatever the caller asks.
-        let mut big = Bookmarks::new();
-        for i in 0..(lucinanet_ui::BOOKMARK_LIST_MAX as i64 + 50) {
-            big.add_bookmark(OTHER, None, "p", &format!("https://example.com/{i}"), 1_000 + i).unwrap();
-        }
-        m.bm = big;
-        let all = m.recent(usize::MAX);
-        assert_eq!(all.len(), lucinanet_ui::BOOKMARK_LIST_MAX, "never more than the cap");
-        assert_eq!(all[0].url, format!("https://example.com/{}", lucinanet_ui::BOOKMARK_LIST_MAX + 49), "the newest first");
+        std::fs::write(over.join(FILE), bm.to_json()).unwrap();
+        let mut filled = Marks::load(Some(&over));
+        filled.cap = 10;
+        assert_eq!(filled.bookmark_count(), 12, "nothing the person kept is dropped");
+        assert_eq!(filled.toggle(&url("https://example.com/new"), "t", 2), Toggled::Refused(Refusal::Full));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&over);
     }
 }

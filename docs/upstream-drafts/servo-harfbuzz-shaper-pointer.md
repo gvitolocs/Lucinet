@@ -2,7 +2,7 @@
 
 Status: **draft, not filed.** It needs the owner's OK before it goes to servo/servo (porting guidelines:
 contributions upstream are draft-only). Found by the unsafe audit of our patch series (finding F1, 2026-11-05);
-our fork fixed the same pattern in its HarfRust shaper (Lucinet patch 0040).
+our fork fixed the same pattern in its HarfRust shaper (LucinaNet patch 0040).
 Checked against upstream `main` at 2b94d76a6971 (2026-11-01).
 
 ---

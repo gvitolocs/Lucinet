@@ -567,14 +567,26 @@ mod tests {
         InfisicalStore::new(MemoryBroker::new())
     }
 
+    /// The vault this crate talks to is the project it was written for, and the path every REST call signs
+    /// names that project and environment, with the key left for the caller to fill in.
     #[test]
-    fn the_default_scope_is_the_project_this_crate_exists_for() {
+    fn the_scope_is_the_project_and_the_api_path_names_it() {
         let s = store();
         assert_eq!(s.project(), DEFAULT_PROJECT);
         assert_eq!(s.environment(), DEFAULT_ENV);
         assert_eq!((DEFAULT_PROJECT, DEFAULT_ENV), ("lucina-passwords", "prod"));
+        assert_eq!(
+            s.api_path("LOGIN_GITHUB_COM_deadbeefdeadbeef"),
+            "/api/v3/secrets/raw/LOGIN_GITHUB_COM_deadbeefdeadbeef?environment=prod&projectId={projectId}"
+        );
+        assert_eq!(s.api_path(""), "/api/v3/secrets/raw?environment=prod&projectId={projectId}");
+        let other = InfisicalStore::with_scope(MemoryBroker::new(), "vault", "dev");
+        assert_eq!(other.api_path("K"), "/api/v3/secrets/raw/K?environment=dev&projectId={projectId}");
     }
 
+    /// Saving writes exactly one secret, under a key made from the host and the account alone, and the value is
+    /// the payload in the order a vault reads it. The same login again replaces rather than piles up, and a login
+    /// with no host is refused rather than filed under a key nobody could ever find again.
     #[test]
     fn a_saved_login_becomes_one_deterministically_keyed_secret() {
         let broker = MemoryBroker::new();
@@ -583,6 +595,10 @@ mod tests {
         assert_eq!(broker.len(), 1);
         // LOGIN_<HOST_SLUG>_<USER_HASH>, with the www and the case already gone from the host.
         assert_eq!(broker.keys(), vec![format!("LOGIN_GITHUB_COM_{}", key::user_hash("octocat"))]);
+        assert_eq!(
+            broker.get_secret(&s.key_for(&github()).unwrap()).unwrap().unwrap(),
+            r#"{"name":"GitHub","url":"https://github.com/","origin":"https://github.com","site":"github.com","username":"octocat","password":"hunter2","note":"personal"}"#
+        );
 
         // Same site, same account: the same key, so nothing piles up.
         let mut again = github();
@@ -591,45 +607,30 @@ mod tests {
         assert_eq!(broker.len(), 1);
         assert_eq!(s.save_credential(&again).unwrap(), SaveOutcome::Unchanged);
         assert_eq!(broker.len(), 1);
-    }
 
-    #[test]
-    fn the_value_is_the_seven_field_payload_in_this_order() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
-        s.save_credential(&github()).unwrap();
-        let value = broker.get_secret(&s.key_for(&github()).unwrap()).unwrap().unwrap();
-        assert_eq!(
-            value,
-            r#"{"name":"GitHub","url":"https://github.com/","origin":"https://github.com","site":"github.com","username":"octocat","password":"hunter2","note":"personal"}"#
-        );
-    }
-
-    #[test]
-    fn a_key_is_derived_from_the_host_and_the_account_only() {
-        let s = store();
+        // The key reads the host and the account only: a changed password or note is the same key, a changed
+        // account is not, and a `www.` or another casing of the account name is still the same key.
         let mut other = github();
         other.password = "different".into();
         other.note = "different".into();
         assert_eq!(s.key_for(&github()), s.key_for(&other));
         other.username = "someone-else".into();
         assert_ne!(s.key_for(&github()), s.key_for(&other));
-        // www is the same site, so it is the same key.
         let www = Credential::new("", "https://www.github.com/", "octocat", "hunter2", "");
         assert_eq!(s.key_for(&www), s.key_for(&github()));
-        // An account name is hashed case-folded, because two exports wrote it two ways.
         let shifted = Credential::new("", "https://github.com/", "Octocat", "hunter2", "");
         assert_eq!(s.key_for(&shifted), s.key_for(&github()));
         assert_eq!(s.key_for(&Credential::default()), None);
-    }
 
-    #[test]
-    fn a_login_with_no_host_is_refused_not_stored() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
+        // Nowhere to file it under, so nothing is stored.
         let err = s.save_credential(&Credential::new("Note", "", "someone", "x", "")).unwrap_err();
         assert_eq!(err, Error::InvalidUrl("".into()));
+
+        // Deleting removes the key it wrote, and says so when there is nothing left to remove.
+        assert!(s.delete_credential(&github()).unwrap());
         assert!(broker.is_empty());
+        assert!(!s.delete_credential(&github()).unwrap());
+        assert!(!s.delete_credential(&Credential::default()).unwrap());
     }
 
     #[test]
@@ -655,21 +656,12 @@ mod tests {
         s.save_credential(&Credential::new("GitHub work", "github.com", "worker", "pw2", "")).unwrap();
         let names: Vec<String> = s.lookup_for_origin("https://github.com/").into_iter().map(|c| c.username).collect();
         assert_eq!(names, ["octocat", "worker"]);
-    }
 
-    #[test]
-    fn a_plain_http_page_far_from_here_is_offered_nothing() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
-        s.save_credential(&github()).unwrap();
+        // Plain http away from this machine is a network somebody else can read, so nothing is offered there.
         assert!(s.lookup_for_origin("http://github.com/").is_empty());
         assert!(s.lookup_for_origin("http://example.com/").is_empty());
-    }
 
-    #[test]
-    fn a_development_origin_is_matched_with_its_port() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
+        // A development origin is matched only with the port it was saved on.
         s.save_credential(&Credential::new("Dev", "http://localhost:3000/", "dev", "pw", "")).unwrap();
         assert_eq!(s.lookup_for_origin("http://localhost:3000/login").len(), 1);
         assert!(s.lookup_for_origin("http://localhost:3001/login").is_empty());
@@ -693,17 +685,6 @@ mod tests {
         assert!(broker.get_secret("DATABASE_URL").unwrap().is_some());
         assert!(broker.get_secret("LOGIN_not-our-shape").unwrap().is_some());
         assert!(s.lookup_for_origin("https://gist.github.com/").iter().all(|c| c.username == "stranger"));
-    }
-
-    #[test]
-    fn a_delete_removes_the_key_it_wrote() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
-        s.save_credential(&github()).unwrap();
-        assert!(s.delete_credential(&github()).unwrap());
-        assert!(broker.is_empty());
-        assert!(!s.delete_credential(&github()).unwrap());
-        assert!(!s.delete_credential(&Credential::default()).unwrap());
     }
 
     #[test]
@@ -738,18 +719,17 @@ mod tests {
         assert_eq!(rotated.imported, 0);
         assert_eq!(broker.len(), 1);
         assert_eq!(s.lookup_for_origin("https://github.com/")[0].password, "hunter3");
-    }
 
-    #[test]
-    fn a_broken_file_is_an_error_and_leaves_the_vault_alone() {
-        let broker = MemoryBroker::new();
-        let s = InfisicalStore::new(broker.clone());
+        // A file that is not an export at all - a missing column, an unclosed quote - is an error saying why,
+        // and an empty vault is still empty afterwards.
+        let other = MemoryBroker::new();
+        let broken = InfisicalStore::new(other.clone());
         assert_eq!(
-            s.import_google_csv("name,url,username,note\nGitHub,x,a,n").unwrap_err(),
+            broken.import_google_csv("name,url,username,note\nGitHub,x,a,n").unwrap_err(),
             Error::MissingColumn("password".into())
         );
-        assert!(s.import_google_csv("a,\"b").is_err());
-        assert!(broker.is_empty());
+        assert!(broken.import_google_csv("a,\"b").is_err());
+        assert!(other.is_empty());
     }
 
     #[test]
@@ -824,18 +804,6 @@ mod tests {
     }
 
     #[test]
-    fn the_api_path_is_the_shape_a_rest_broker_signs() {
-        let s = store();
-        assert_eq!(
-            s.api_path("LOGIN_GITHUB_COM_deadbeefdeadbeef"),
-            "/api/v3/secrets/raw/LOGIN_GITHUB_COM_deadbeefdeadbeef?environment=prod&projectId={projectId}"
-        );
-        assert_eq!(s.api_path(""), "/api/v3/secrets/raw?environment=prod&projectId={projectId}");
-        let other = InfisicalStore::with_scope(MemoryBroker::new(), "vault", "dev");
-        assert_eq!(other.api_path("K"), "/api/v3/secrets/raw/K?environment=dev&projectId={projectId}");
-    }
-
-    #[test]
     fn the_payload_carries_the_site_and_an_older_one_is_still_read() {
         let broker = MemoryBroker::new();
         let s = InfisicalStore::new(broker.clone());
@@ -865,6 +833,21 @@ mod tests {
         assert_eq!(s.site_for_key(&blank).as_deref(), Some("blank.example"));
         assert_eq!(s.site_for_key("LOGIN_NOT_A_KEY"), None);
         assert_eq!(s.site_for_key("DATABASE_URL"), None);
+
+        // A key reads back as the site it was made from, so a listing can name a site without opening the
+        // secret under it - and a key that is not this shape is nothing this crate wrote.
+        assert_eq!(key::site_from_key(&key::login_key("github.com", "octocat")).as_deref(), Some("github.com"));
+        assert_eq!(key::site_from_key(&key::login_key("accounts.google.com", "me")).as_deref(), Some("accounts.google.com"));
+        assert_eq!(key::site_from_key(&key::login_key("127.0.0.1", "me")).as_deref(), Some("127.0.0.1"));
+        assert_eq!(key::site_from_key(&key::login_key("localhost", "me")).as_deref(), Some("localhost"));
+        // The slug is undone by the rule that made it, so it is a name rather than the truth about a port.
+        assert_eq!(key::site_from_key("LOGIN_WWW_GITHUB_COM_AB12CD34EF567890").as_deref(), Some("www.github.com"));
+        assert_eq!(key::site_from_key(""), None);
+        assert_eq!(key::site_from_key("DATABASE_URL"), None);
+        assert_eq!(key::site_from_key("LOGIN_GITHUB_COM"), None);
+        assert_eq!(key::site_from_key("LOGIN_GITHUB_COM_DEADBEEF"), None, "the account half is sixteen wide");
+        assert_eq!(key::site_from_key("LOGIN__AB12CD34EF567890"), None, "no host to read back");
+        assert_eq!(key::site_from_key("LOGIN_AB12CD34EF567890"), None, "a host slug is not a hash");
     }
 
     #[test]
@@ -892,23 +875,6 @@ mod tests {
         assert_eq!(s.remember_login("", "me", "x"), Err(Error::InvalidUrl(String::new())));
         assert_eq!(s.remember_login("https://example.org/", "", ""), Err(Error::InvalidUrl("example.org".into())));
         assert_eq!(broker.len(), 2);
-    }
-
-    #[test]
-    fn a_key_reads_back_as_the_site_it_was_made_from() {
-        assert_eq!(key::site_from_key(&key::login_key("github.com", "octocat")).as_deref(), Some("github.com"));
-        assert_eq!(key::site_from_key(&key::login_key("accounts.google.com", "me")).as_deref(), Some("accounts.google.com"));
-        assert_eq!(key::site_from_key(&key::login_key("127.0.0.1", "me")).as_deref(), Some("127.0.0.1"));
-        assert_eq!(key::site_from_key(&key::login_key("localhost", "me")).as_deref(), Some("localhost"));
-        // The slug is undone by the rule that made it, so it is a name rather than the truth about a port.
-        assert_eq!(key::site_from_key("LOGIN_WWW_GITHUB_COM_AB12CD34EF567890").as_deref(), Some("www.github.com"));
-        // Nothing here is a key this crate wrote.
-        assert_eq!(key::site_from_key(""), None);
-        assert_eq!(key::site_from_key("DATABASE_URL"), None);
-        assert_eq!(key::site_from_key("LOGIN_GITHUB_COM"), None);
-        assert_eq!(key::site_from_key("LOGIN_GITHUB_COM_DEADBEEF"), None, "the account half is sixteen wide");
-        assert_eq!(key::site_from_key("LOGIN__AB12CD34EF567890"), None, "no host to read back");
-        assert_eq!(key::site_from_key("LOGIN_AB12CD34EF567890"), None, "a host slug is not a hash");
     }
 
     #[test]
@@ -947,12 +913,11 @@ mod tests {
         assert_eq!(again.all().unwrap()[0].username, "me");
         assert!(!again.is_empty());
         assert!(InfisicalStore::new(FileBroker::open(dir.0.join("second.json")).unwrap()).is_empty());
-    }
 
-    #[test]
-    fn an_import_lands_in_the_file_and_reads_back_from_it() {
-        let dir = Dir::new("import");
-        let s = InfisicalStore::new(FileBroker::open(dir.file()).unwrap());
+        // An import lands in the same file and reads back from it: the next run offers the same two logins on
+        // the same two sites.
+        let imported = Dir::new("import");
+        let s = InfisicalStore::new(FileBroker::open(imported.file()).unwrap());
         let report = s
             .import_google_csv(concat!(
                 "name,url,username,password,note\r\n",
@@ -961,25 +926,21 @@ mod tests {
             ))
             .unwrap();
         assert_eq!((report.imported, report.skipped_invalid), (2, 0));
-        // The next run reads the same two logins, offered on the same two sites.
-        let next = InfisicalStore::new(FileBroker::open(dir.file()).unwrap());
+        let next = InfisicalStore::new(FileBroker::open(imported.file()).unwrap());
         assert_eq!(next.all().unwrap().len(), 2);
         assert_eq!(next.lookup_for_origin("https://github.com/")[0].password, "hunter2");
         assert_eq!(next.lookup_for_origin("https://www.bank.example/")[0].username, "me");
         assert_eq!(next.site_for_key(&key::login_key("bank.example", "me")).as_deref(), Some("bank.example"));
-    }
 
-    #[test]
-    fn an_ephemeral_vault_holds_logins_and_writes_no_file() {
-        let dir = Dir::new("ephemeral");
+        // A vault pointed at no file holds logins the same way, and writes nothing anywhere.
+        let nowhere = Dir::new("ephemeral");
         let s = InfisicalStore::new(FileBroker::ephemeral());
         assert!(s.is_empty());
         s.save_credential(&github()).unwrap();
         assert_eq!(s.all().unwrap().len(), 1);
         assert!(!s.is_empty());
         assert_eq!(s.broker().path(), None);
-        // The directory it was not pointed at is still the directory it was not pointed at.
-        assert!(names(&dir.0).is_empty());
+        assert!(names(&nowhere.0).is_empty(), "the directory it was not pointed at is still empty");
     }
 
     #[test]

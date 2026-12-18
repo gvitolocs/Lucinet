@@ -1,6 +1,6 @@
-# Media in Lucinet: `<video>`, `<audio>` and WebAudio on Juno
+# Media in LucinaNet: `<video>`, `<audio>` and WebAudio on Juno
 
-Lucinet's Juno build is static musl. GStreamer does not fit it, so until now servo-media ran its dummy backend and nothing
+LucinaNet's Juno build is static musl. GStreamer does not fit it, so until now servo-media ran its dummy backend and nothing
 played. `crates/lucinanet-media` is a servo-media backend in Rust, built on the media parts Juno already has in LucinaOS.
 
 ## What plays
@@ -10,7 +10,7 @@ played. `crates/lucinanet-media` is a servo-media backend in Rust, built on the 
 | Containers | MP4 (plain, moov at either end, fragmented), Matroska and WebM for pictures (`lucina_video::demux`); MP4, Matroska, WebM, Ogg, MP3, FLAC, WAV, AIFF for sound (symphonia through `lucina_audio_decode`) |
 | Video | H.264, H.265, VP9 on the Venus video block when it takes the stream; otherwise H.264 `rusty_h264`, VP9 `filmcraft-vp9`, AV1 `rav1d` on the CPU (`lucina_video_play::decode`). H.265 only on Venus. VP8 not yet |
 | Audio | AAC (LC, HE, HE v2 through syom), MP3, Vorbis, FLAC, ALAC, PCM. **No Opus yet** (see "Open") |
-| Drawing | I420 planes into WebRender as external images (`surfaces.rs`, patch C; swgl converts and scales them while compositing), BGRA frames through Servo's `media_frame_renderer` instead with `LUCINANET_MEDIA_YUV=0` or without a Lucinet painter |
+| Drawing | I420 planes into WebRender as external images (`surfaces.rs`, patch C; swgl converts and scales them while compositing), BGRA frames through Servo's `media_frame_renderer` instead with `LUCINANET_MEDIA_YUV=0` or without a LucinaNet painter |
 | Sound out | one mixer for the whole browser into `/dev/lucina-audio` (Juno's device takes one program and one stream) |
 | Clock | audio is master: each player's position at the speaker, from the mixer's block marks and the device's played count |
 | WebAudio | servo-media's own Rust graph renders; its output goes into the mixer; `decodeAudioData` through symphonia |
@@ -35,7 +35,7 @@ player::Presenter ◀── pace (Video app) ◀── Clock (audio master, Veru
 
 ## The original, and what was kept
 
-Porting guidelines (SecretaryIOS `docs/porting-guidelines.md`): the GStreamer backend is the behavioural original for the player's
+Porting guidelines (our porting guidelines): the GStreamer backend is the behavioural original for the player's
 contract with Servo; the Video app (`lucina-app-video`) is the original for playing on Juno.
 
 | Piece | Decision | Notes |
@@ -50,14 +50,14 @@ contract with Servo; the Video app (`lucina-app-video`) is the original for play
 | Decoders: rav1d (BSD-2-Clause), rusty_h264-decoder 0.17.0 (BSD-2-Clause), filmcraft-vp9 0.9.0 (MIT OR Apache-2.0) | **adopt** | As the Video app, each checked frame by frame against FFmpeg in LucinaOS (`docs/research/juno-media.md`) |
 | mp4parse (Mozilla) | **reject** for now | `lucina_video::mp4` already reads plain and fragmented MP4 with Juno's limits; a second MP4 parser would be two to keep right |
 | GStreamer itself | **reject** | C, does not fit the static musl build |
-| `opus1` 0.3.0 (BSD-3-Clause, pure Rust, libopus 1.6 port) | **adopt** | Measured against libopus (FFmpeg) on nezopt: CELT music 103-110 dB SNR, 530-2280x real time; its README says bit-exact with libopus on 64-bit ARM, which the laptop test checks. Being wired into `lucina_audio_decode` for files and MSE packets |
+| `opus1` 0.3.0 (BSD-3-Clause, pure Rust, libopus 1.6 port) | **adopt** | Measured against libopus (FFmpeg) on the build host: CELT music 103-110 dB SNR, 530-2280x real time; its README says bit-exact with libopus on 64-bit ARM, which the laptop test checks. Being wired into `lucina_audio_decode` for files and MSE packets |
 | `opus-pure` 0.2.2 (BSD-3) | reference | As accurate (110-113 dB), 25% slower; has an Ogg reader |
-| `opus-decoder` 0.1.1 (MIT/Apache, no `unsafe`) | **reject** | Right, but 1.7x real time on nezopt's desktop CPU: too slow for the laptop |
+| `opus-decoder` 0.1.1 (MIT/Apache, no `unsafe`) | **reject** | Right, but 1.7x real time on the build host's desktop CPU: too slow for the laptop |
 | `rusty-opus` 1.0.2 (BSD-3) | **reject** | 69-83 dB on CELT, worse than the others |
 | GStreamer's `servosrc`/`qtdemux` for MSE | reference | MSE is not in upstream Servo at all; the spec is the original (below) |
 
 Licences: everything linked is MPL-2.0, MIT, Apache-2.0 or BSD-2-Clause; LucinaOS code is the owner's. New code here is MPL-2.0,
-as Lucinet.
+as LucinaNet.
 
 ## Proved, tested
 
@@ -103,8 +103,8 @@ line at all. Every script under `tests/media` and `tests/web` that renders a pag
 purpose; the Juno laptop scripts stay on the real device, which is what they measure.
 
 **`LUCINA_AUDIO_TEST_DB` does not silence macOS.** Nothing in this tree reads it: it is the level Juno's own
-`/dev/lucina-audio` device is opened at, and it survives only in the laptop scripts. The Mac's level is the mixer's own
-`DEVICE_DB` (-24 dB, `mixer.rs`), so a run that relied on that variable played its clip out of the speaker.
+`/dev/lucina-audio` device is opened at, and it survives only in the laptop scripts. The Mac's level is the system volume (the mixer opens
+CoreAudio at 0 dB, `device_db` in `mixer.rs`; Juno's device keeps -24 dB), so a run that relied on that variable played its clip out of the speaker.
 
 ## Media Source Extensions
 
@@ -126,7 +126,7 @@ playback position).
 
 ## Servo patches (with lucinanet, through the patch series)
 
-- **A, small:** a `media-embedder` feature in `components/servo` so Lucinet installs this backend itself.
+- **A, small:** a `media-embedder` feature in `components/servo` so LucinaNet installs this backend itself.
 - **B, large:** Media Source Extensions (MediaSource, SourceBuffer, SourceBufferList, `URL.createObjectURL(MediaSource)`), which
   YouTube and most streaming sites need. Upstream Servo has none.
 - **C:** YUV frames into WebRender (`YuvImage`, composited by swgl) in place of BGRA: 0055-0056, below.
@@ -140,45 +140,45 @@ playback position).
 - **Frame path (0055-0056, `surfaces.rs`, `lucinanet-servo/src/media_images.rs`).** A shown picture is copied once as packed
   I420 (3 MB at 1080p, against 8 MB of BGRA written by a per-pixel conversion) and published under the player's three
   external image ids. WebRender gets a `YuvImage` with PREFER/SUPPORTS_EXTERNAL_COMPOSITOR_SURFACE and makes the video a
-  compositor surface; its software compositor asks Lucinet for the planes (`lock_composite_surface`), which come back as
+  compositor surface; its software compositor asks LucinaNet for the planes (`lock_composite_surface`), which come back as
   swgl textures over the picture's own bytes (`set_texture_buffer`, no copy), and converts and scales them into the window's
   frame across its composite threads. Where WebRender draws the video into picture tiles instead (a transform, a rounded
   clip), the `Media` external image handler gives the same textures one plane at a time. Pictures stay pinned while
   WebRender reads them. Without the handler (tests, other embedders) the BGRA path is unchanged; `LUCINANET_MEDIA_TRACE`
   says once which way the planes went; and `LUCINANET_MEDIA_YUV=0` keeps a page off this path, on BGRA.
   Adopt: Gecko's software WebRender does video this way (`RenderCompositorSWGL::LockCompositeSurface`).
-- **Planar frames were off by default for a while (flaw `fl-ca10a8e8`, now fixed).** A video that WebRender scales came out
+- **Planar frames were off by default for a while (flaw `a tracked flaw`, now fixed).** A video that WebRender scales came out
   as vertical colour bars: one source row repeated over every output row. Measured on the owner's Mac (YouTube's player) and
-  here on nezopt x86_64 (a 640x360 frame in a 960x270 box, paused at 1.0 s: 480 of the picture's 480 columns constant down
+  here on the build host x86_64 (a 640x360 frame in a 960x270 box, paused at 1.0 s: 480 of the picture's 480 columns constant down
   their height, with the Rust rasterizer and with C++ swgl alike, `~/scratch/lucinanet/copy-planes`, 2026-11-13); the same
   page with BGRA frames, `frames.rs`, was correct (0 of 480), and so was the 1:1 compositor-surface picture. `surfaces.rs`
   therefore started BGRA on every platform in the meantime. The cause was not swgl's sampling but the uv rect of the media
   planes, handed to it unflipped; the engine pinned here (LucinaNet-servo `engine-next` `40c0ff93c`) hands it flipped, and
-  `tests/media/scaled-planes.sh` passes with the planes on nezopt x86_64 and on the owner's Mac. Planes are the default
+  `tests/media/scaled-planes.sh` passes with the planes on the build host x86_64 and on the owner's Mac. Planes are the default
   again; `LUCINANET_MEDIA_YUV=0` stays as the way to force BGRA frames when debugging.
   `LUCINANET_MEDIA_COPY_PLANES=1` (with the planes) was the experiment that ruled the handover out: `wrap` copies each plane
   into our own buffer, rows exactly `w` apart, kept alive past `unlock`/`unpin` by a registry keyed `(id, plane)`. Measured on
   x86 2026-11-13: byte-identical with and without it, and the same bars either way — the pointer, its pitch and its lifetime
   were out, which the uv fix later confirmed.
-- **Caps (`mime::Caps`, written by Mistral Vibe).** YouTube asks `isTypeSupported` for every format it is offered and takes
+- **Caps (`mime::Caps`).** YouTube asks `isTypeSupported` for every format it is offered and takes
   the best that says yes, so formats above Juno's smooth limits are refused: by codec level (RFC 6381 `avc1.PPCCLL`,
   `vp09.PP.LL`, `av01.P.LLT`) and by `width`/`height`/`framerate` parameters. Defaults with Venus: H.264 to level 4.1, VP9 to
   4.0, 1920x1088, 30 fps, no AV1 (Venus has none; rav1d on the CPU); without Venus: 3.1, 720p. `LUCINANET_MEDIA_CAPS`
   (`avc1=42,fps=60,av01=8`) overrides them for measuring. To be set from the laptop A/B.
 - **`getVideoPlaybackQuality()` (0057)**: frames shown and dropped from the presenter, so YouTube's player sees drops and
   steps down by itself.
-- **On x86 (nezopt, lucinanet's run, watch page with consent):** YouTube took VP9 + Opus (AV1 before the caps), played
+- **On x86 (the build host, lucinanet's run, watch page with consent):** YouTube took VP9 + Opus (AV1 before the caps), played
   1.64 to 28.8 s with 60 s buffered, 866 frames, 0 dropped at 854x480. Its SABR session (80 appends) replays in
   `real_session`: 1800 frames, 0 dropped, no append errors.
 - **Opus through MSE:** `vp9_and_opus_webm_as_youtube_play_frame_exact` (WebM split at clusters as YouTube appends) and
-  `opus_only_webm_plays_to_the_end` (test by Mistral Vibe; fixtures and a dump-file collision fix mine).
+  `opus_only_webm_plays_to_the_end`.
 - Each paint also copies the whole window for the UI (`engine.rs` `copy_frame`) and the UI draws it: the laptop A/B
   (`tests/media/laptop/ab-laptop.sh`) logs paint and copy times with the dropped frames to see whether that is the next limit.
 
 ## Found on the way
 
 - rusty_h264 installs a `#[global_allocator]` by default; it does not link next to Servo's jemalloc, so `lucina-video-play` has it
-  behind a default feature that Lucinet turns off.
+  behind a default feature that LucinaNet turns off.
 - The first picture must go up whatever its time (GStreamer's preroll): a WebM whose first frame is at 3 ms waited forever for a
   clock that only starts with that picture.
 - A stand-in sound device that counts wall time from its first write runs ahead after a gap; a device stops counting when it
@@ -199,7 +199,7 @@ playback position).
   pointing straight at HLS gives, and neither `lucina_video::demux::open` (LucinaOS) nor symphonia 0.6.1 reads them. That is by
   design here — `canPlayType` answers `No` for both, so a page uses MSE/hls.js instead, which this backend does play.
 
-## On the laptop (2026-11-05, Lucinet main 37a8f4de5d + `--features media`, Juno probe build)
+## On the laptop (2026-11-05, LucinaNet main 37a8f4de5d + `--features media`, Juno probe build)
 
 Pages from `tests/media/laptop` with `run-laptop.sh` (sound to the real device at -90 dB, `LUCINA_AUDIO_TEST_DB`), synthetic
 1080p 24 fps 30 s clips (testsrc2 with grain; H.264 4.2 Mbit/s high profile + AAC, VP9 2.7 Mbit/s + Vorbis):

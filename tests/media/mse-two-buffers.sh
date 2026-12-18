@@ -1,5 +1,5 @@
 #!/bin/sh
-# NAV-05 two-SourceBuffer MSE test, in the real engine, with no Python and no committed blobs:
+# frozen-play two-SourceBuffer MSE test, in the real engine, with no Python and no committed blobs:
 #   tests/media/mse-two-buffers.sh [lucinanet binary] [variant ...]
 # Generates a 30 s VP9 + Opus fragmented WebM pair into a scratch tree with ffmpeg, serves it with a small Rust static server
 # (tests/media/serve.rs), and runs the page for each variant. The plain run must print "MSE-TEST ok"; every variant must reach

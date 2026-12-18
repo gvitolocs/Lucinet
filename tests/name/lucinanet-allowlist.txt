@@ -37,8 +37,8 @@
 # Until it exists, the folder names below are on the owner's disk and are what the code must open.
 ^crates/lucinanet-servo/src/engine\.rs[|]Library/Application Support/LucinaNet$ :: the macOS profile folder, joined onto $HOME
 ^crates/lucinanet-ui/src/lib\.rs[|]/Users/nez/Library/Application Support/LucinaNet$ :: the same folder, spelled out in the profile-directory test
-^crates/lucinanet-ui/src/lib\.rs[|]/home/nez/\.local/share/lucinanet$ :: the Linux profile folder ($XDG_DATA_HOME/lucinanet) in the same test
-^crates/lucinanet-errlog/src/tests\.rs[|]/home/nez/\.local/share/lucinanet(/errors\.jsonl)?$ :: the Linux profile folder, and its error log, in the errlog page tests' paths
+^crates/lucinanet-ui/src/lib\.rs[|]/home/user/\.local/share/lucinanet$ :: the Linux profile folder ($XDG_DATA_HOME/lucinanet) in the same test
+^crates/lucinanet-errlog/src/tests\.rs[|]/home/user/\.local/share/lucinanet(/errors\.jsonl)?$ :: the Linux profile folder, and its error log, in the errlog page tests' paths
 ^crates/lucinanet-ui/src/session\.rs[|]Library/Logs/LucinaNet$ :: LOGS_SUBPATH: the session-log folder, named by the same decision as the profile folder
 ^crates/lucinanet-ui/src/session\.rs[|]/Users/nez/Library/Logs/LucinaNet$ :: the same folder, spelled out in its test
 
@@ -52,8 +52,8 @@
 ^crates/lucinanet-ui/src/fonts\.rs[|]/Apps/LucinaNet\.app/Contents/(Resources/fonts|MacOS/lucinanet-servo)$ :: the LucinaOS install tree's font directory and engine binary, as the tests hand them in: not the Mac bundle, which package-macos.sh now names Lucinet.app
 ^crates/lucinanet-ui/src/fonts\.rs[|]/opt/lucinanet(/bin/lucinanet-servo|/share/lucinanet/fonts)?$ :: the Linux install prefix and its font directory
 ^crates/lucinanet-ui/src/fonts\.rs[|]share/lucinanet/fonts$ :: that prefix's font directory, relative to the prefix
-^crates/lucinanet-errlog/src/tests\.rs[|]/home/nez/Projects/LucinaNet/[^|]*$ :: a checkout path in a file-name fixture
-^crates/lucinanet-servo/src/errlog_glue\.rs[|][^|]*/home/nez/Projects/LucinaNet/[^|]*$ :: a checkout path inside a panic string, in the test of shorten_paths
+^crates/lucinanet-errlog/src/tests\.rs[|]/home/user/Projects/LucinaNet/[^|]*$ :: a checkout path in a file-name fixture
+^crates/lucinanet-servo/src/errlog_glue\.rs[|][^|]*/home/user/Projects/LucinaNet/[^|]*$ :: a checkout path inside a panic string, in the test of shorten_paths
 ^manifest\.app[|]/usr/bin/lucinanet$ :: the exec path of the home-screen entry: the binary's file name (the entry's title, which Juno draws, says Lucinet)
 
 # --- one machine field per line, named where it lives ---
@@ -72,6 +72,8 @@
 ^crates/lucinanet-servo/src/visits\.rs[|]LucinaNet$ :: the start page's title as the visits test invents it: data the test hands in, and the assertion only checks it is not a visit
 ^crates/lucinanet-ui/src/browser\.rs[|]LucinaNet$ :: the page title a tab-label test invents, and the assertion that reads it back
 
-# --- lucinet-ctl runtime socket lookup paths ---
+# Preserved from public allowlist
 ^crates/lucinanet-ax/src/bin/lucinet_ctl\.rs[|]LucinaNet$ :: macOS Application Support subdirectory name where the ax.sock socket lives
 ^crates/lucinanet-ax/src/bin/lucinet_ctl\.rs[|]/run/lucina/ax/lucinanet\.sock$ :: fallback Linux runtime socket path for lucinet-ctl
+^crates/lucinanet-ax/src/bin/lucinet_ctl\.rs[|]usage: lucinet-ctl.*LucinaNet/ax\.sock.*$ :: usage text documenting macOS Application Support/LucinaNet/ax.sock path
+^crates/lucinanet-ios/src/tests\.rs[|]https://duckduckgo\.com/\?q=ddg\+lucinanet&kae=d$ :: unit test search query fixture

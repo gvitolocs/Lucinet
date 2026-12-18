@@ -15,7 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 bin="$here/@BIN_NAME@"
 [ -x "$bin" ] || { echo "lucinanet: $bin is missing or not executable" >&2; exit 127; }
 
-# The caller's environment is not the engine's (LN-C116): every LUCINA* and LUCINANET_* variable is removed here, first, so a
+# The caller's environment is not the engine's: every LUCINA* and LUCINANET_* variable is removed here, first, so a
 # profile, an rc file or `launchctl setenv` cannot hand the engine a user script, preferences, a start script or any other
 # experiment (docs/harness-doors.md). What this launcher sets itself comes after the loop: it is the whole allow-list.
 for v in $(env | sed -n 's/^\(LUCINA[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

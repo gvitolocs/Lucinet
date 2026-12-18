@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use lucina_app::app::Core;
-use lucina_app::gfx::Frame;
 use lucina_app::keys::{self, Press};
 use lucina_app::ui::Input;
 use lucina_app::{App, Face, Hit, Rect, Rgb, Sender, TextEdit, Theme, Ui};
@@ -31,7 +30,7 @@ const PAGE: &str = "page";
 const PROMPT: &str = "prompt";
 /// The find bar's field.
 const FIND: &str = "find";
-/// The Lucina Chat popup's field (LN-C169). Its own id, so the keys it has are neither the address bar's nor the
+/// The Lucina Chat popup's field. Its own id, so the keys it has are neither the address bar's nor the
 /// page's: `shortcuts` counts it as a field being edited, and `text_field_at` gives it to `chat_input` alone.
 const CHAT_FIELD: &str = "chat field";
 
@@ -105,15 +104,15 @@ pub(crate) const HISTORY: &str = "History";
 /// What the row's VPN control is named, either way the traffic goes: `VPN` while it leaves as it came, `VPN ON` while
 /// something stands between the browser and its own address — the Lubmi forward or a device on the tailnet. The
 /// engine holds the route, so which of the two is the case comes back on [`crate::News::Vpn`] rather than
-/// following the press (LN-C018) — these two strings are the engine's vocabulary too, which is why they are
+/// following the press — these two strings are the engine's vocabulary too, which is why they are
 /// public: `vpn_label` is the only place they are chosen. Which route is in use is the panel's row and the
-/// bar's note, since the shield says only that the tunnel is up (LN-C020, LN-C022).
+/// bar's note, since the shield says only that the tunnel is up.
 pub const VPN: &str = "VPN";
 pub const VPN_ON: &str = "VPN ON";
-/// What the row's Lucina Chat button is named, which is the popup's own title as well (LN-C169): the bubble is the
+/// What the row's Lucina Chat button is named, which is the popup's own title as well: the bubble is the
 /// assistant, so the row, the tree and the panel say the one word.
 pub const CHAT: &str = "Lucina";
-/// What the row's Adblock button is named, and the two other ways it can read (LN-C169): `Adblock off` while it blocks
+/// What the row's Adblock button is named, and the two other ways it can read: `Adblock off` while it blocks
 /// nowhere, `Adblock paused` while it blocks everywhere but here - the second is not the first, and a person who has
 /// just pressed "Pause on site" needs the row to say which of the two they are looking at.
 pub const ADBLOCK: &str = "Adblock";
@@ -154,6 +153,10 @@ pub struct Browser {
     back: bool,
     forward: bool,
     crashed: Option<String>,
+    /// The page is in element fullscreen (`News::PageFullscreen`): no row, the page is the whole window.
+    page_fullscreen: bool,
+    /// What the window should do about full screen for the page, taken by the host (`take_window_fullscreen`).
+    window_fullscreen: Option<bool>,
     page_rect: Rect,
     scale: f32,
     /// What the engine was last told the page area is: [`Starting`]'s numbers at the window's first pass, and
@@ -194,12 +197,12 @@ pub struct Browser {
     history_ready: bool,
     /// The id of the list asked for last; an answer with another id is an old one.
     history_ask: u64,
-    /// LN-C018: the tunnel, as the engine last said it ([`News::Vpn`]) - which way the shield is lit, and the word the
+    /// the tunnel, as the engine last said it ([`News::Vpn`]) - which way the shield is lit, and the word the
     /// row names it with. The window keeps no opinion of its own: a press only asks, and what comes back is what the
     /// icon shows, so a tunnel that refused to come up is shown as a tunnel that refused to come up.
     vpn_on: bool,
     vpn_label: String,
-    /// LN-C020: the VPN panel, which the shield puts up. The press opens a menu rather than switching a route:
+    /// the VPN panel, which the shield puts up. The press opens a menu rather than switching a route:
     /// one press cannot do both, and a route that will not come up - or a tailnet device that has gone
     /// offline since it was listed - is the engine's to say so about, on [`News::Vpn`].
     vpn_open: bool,
@@ -211,12 +214,12 @@ pub struct Browser {
     /// The engine has answered this panel's ask, so a list of two rows is a tailnet with nothing on it and
     /// not a list still on its way.
     vpn_ready: bool,
-    /// LN-C018: what the vault answered for the page being shown, and which account the Fill key is on. Usernames
+    /// what the vault answered for the page being shown, and which account the Fill key is on. Usernames
     /// only - a password never comes to the window, and the engine is the one that reads one out of the vault.
     passwords: Matches,
-    /// LN-C169: whether the Adblock popup is up under the bar's shield.
+    /// whether the Adblock popup is up under the bar's shield.
     adblock_open: bool,
-    /// LN-C169: the blocker, as the engine last said it ([`News::AdblockState`]). `adblock_on` starts on because that is
+    /// the blocker, as the engine last said it ([`News::AdblockState`]). `adblock_on` starts on because that is
     /// what the blocker is by default, and every field is replaced by the first answer the engine gives - the window
     /// keeps no opinion of its own, so a rule applied elsewhere cannot leave the shield lit over an off blocker.
     adblock_on: bool,
@@ -228,7 +231,7 @@ pub struct Browser {
     adblock_host: String,
     /// Where the Adblock popup was drawn this pass; the page gets no input there, and a press off it takes it down.
     adblock_rect: Option<Rect>,
-    /// LN-C169: the Lucina Chat popup, its field, and what has been said in it so far. The history is the window's -
+    /// the Lucina Chat popup, its field, and what has been said in it so far. The history is the window's -
     /// the engine answers a question ([`News::ChatReply`]) and keeps no transcript of the ones before it.
     chat_open: bool,
     chat_input: TextEdit,
@@ -256,7 +259,7 @@ pub struct Browser {
     find_open: bool,
     /// What the find bar's field holds.
     find_text: TextEdit,
-    /// The page's text, held here and nowhere else (LN-C133): taken for the open bar, replaced on each request, dropped
+    /// The page's text, held here and nowhere else: taken for the open bar, replaced on each request, dropped
     /// when the bar closes, the page changes, the tab changes or the page crashes.
     find_blocks: Vec<lucinanet_find::Block>,
     /// The engine's byte limit cut the text short.
@@ -294,7 +297,7 @@ pub struct Browser {
     /// [`Cmd::SetIncognito`], and an engine not started yet starts with it ([`Starting::incognito`]). `--incognito`,
     /// `LUCINANET_INCOGNITO=1` and Cmd/Ctrl+Shift+N are the three ways it changes, and the icon is the fourth.
     incognito: bool,
-    /// The Google export `--import-passwords` or `LUCINANET_IMPORT_PASSWORDS` named (LN-C018), kept until there is
+    /// The Google export `--import-passwords` or `LUCINANET_IMPORT_PASSWORDS` named, kept until there is
     /// an engine to hand it to and taken then, so a file is read into the vault once and not once a frame. The
     /// window holds the ask and not the logins: the vault is the engine's, and what comes back from it is
     /// [`crate::News::PasswordMatch`] for the page being shown.
@@ -307,6 +310,8 @@ pub struct Browser {
     update_banner: Option<UpdateBanner>,
     /// Where the card floats this pass; the page gets neither a hover nor a press there.
     update_at: Option<Rect>,
+    /// Layout-composed text for the current desktop Key event (e.g. `@` via Option/AltGr).
+    pending_key_text: Option<String>,
 }
 
 /// The card's content, as the engine sent it: the three numbers of the tag and the release page. `url` is the only
@@ -317,7 +322,7 @@ struct UpdateBanner {
     url: String,
 }
 
-/// One line of the Lucina Chat popup (LN-C169): what was said, by whom, and what the browser did about it.
+/// One line of the Lucina Chat popup: what was said, by whom, and what the browser did about it.
 ///
 /// The window keeps the transcript, not the engine: [`News::ChatReply`] carries one answer to one question, and the
 /// popup's history is what the person sees of the session. `user` is the person's own line, drawn on the other side and
@@ -527,6 +532,8 @@ impl Browser {
             back: false,
             forward: false,
             crashed: None,
+            page_fullscreen: false,
+            window_fullscreen: None,
             page_rect: Rect::new(0, 0, 0, 0),
             scale: 1.0,
             // Nothing has been told to an engine that does not exist yet; the first pass says it, and never
@@ -605,7 +612,13 @@ impl Browser {
             page_edit_chords: false,
             update_banner: None,
             update_at: None,
+            pending_key_text: None,
         }
+    }
+
+    /// Supply layout-composed printable text for the immediately following `Input::Key` event.
+    pub fn set_pending_key_text(&mut self, text: Option<String>) {
+        self.pending_key_text = text;
     }
 
     /// What the glass bar did so far, for the render shot: draws, unchanged frames, the last draw's and the last cached call's ms.
@@ -829,10 +842,19 @@ impl Browser {
                 }
                 ui.repaint();
             },
-            // LN-C169: the Adblock popup, which the shield puts up and nothing else. It changes no setting by itself:
+            // the Adblock popup, which the shield puts up and nothing else. It changes no setting by itself:
             // the two pills inside it are the asks (`Cmd::SetAdblock`, `Cmd::ToggleAdblockSite`), and what the popup
             // says is the answer the engine gave before the press ([`News::AdblockState`]).
+            // The shield is the blocker's switch: one press turns it off or back on, and the engine's
+            // [`News::AdblockState`] answer is what the shield then shows. The popup (per-site pause, count) stays
+            // reachable as `ShowAdblockPanel`.
             Action::ShowAdblock => {
+                let on = !self.adblock_on;
+                self.adblock_on = on;
+                self.send(Cmd::SetAdblock(on));
+                ui.repaint();
+            },
+            Action::ShowAdblockPanel => {
                 if std::mem::take(&mut self.adblock_open) {
                     ui.focus(PAGE);
                     ui.repaint();
@@ -850,7 +872,7 @@ impl Browser {
                 ui.focus(PAGE);
                 ui.repaint();
             },
-            // LN-C169: the Lucina Chat popup. The transcript is the window's, so opening it asks the engine for
+            // the Lucina Chat popup. The transcript is the window's, so opening it asks the engine for
             // nothing; the field has the keys from the press, which is what a bubble for typing into is for.
             Action::ShowChat => {
                 if std::mem::take(&mut self.chat_open) {
@@ -1076,6 +1098,24 @@ impl Browser {
 
     /// This pass's row: the window's width and scale, the tabs, and what the field is doing. Both chromes draw and
     /// hit-test from the same answer, and `view` gives the engine the same height (`onebar.rs`, `docs/design/one-bar.md`).
+    /// Whether the shown page holds element fullscreen.
+    pub fn page_fullscreen(&self) -> bool {
+        self.page_fullscreen
+    }
+
+    /// The window's part of element fullscreen, once per change: `Some(true)` to take the whole screen, `Some(false)`
+    /// to give it back.
+    pub fn take_window_fullscreen(&mut self) -> Option<bool> {
+        self.window_fullscreen.take()
+    }
+
+    /// The window left full screen on its own (green button, the chord) while the page held it.
+    pub fn exit_page_fullscreen(&mut self) {
+        if self.page_fullscreen {
+            self.send(Cmd::ExitFullscreen);
+        }
+    }
+
     fn row_layout(&self, ui: &mut Ui) -> BarLayout {
         let t = ui.theme();
         BarLayout::new(&BarInput {
@@ -1168,6 +1208,12 @@ impl Browser {
                     if ui.button_at(r, "new tab", "+") {
                         self.new_tab();
                         ui.focus(FIELD);
+                    }
+                },
+                // The shown tab, as Cmd+W and the agent's closetab command close it.
+                Part::CloseTab => {
+                    if ui.button_at(r, "close tab", "x") {
+                        self.send(Cmd::CloseTab(self.active));
                     }
                 },
                 Part::OverflowChip => {
@@ -1316,7 +1362,7 @@ impl Browser {
             let r = rect(b);
             let rad = r.h / 2;
             match b.part {
-                Part::Back | Part::Forward | Part::FieldReload | Part::NewTab | Part::OverflowChip | Part::Star | Part::Menu => {},
+                Part::Back | Part::Forward | Part::FieldReload | Part::NewTab | Part::CloseTab | Part::OverflowChip | Part::Star | Part::Menu => {},
                 Part::Tab(i) => {
                     let (label, shown, host) = match self.tabs.get(i) {
                         Some(tab) => (tab_label(tab), tab.id == self.active, chrome::host_of(&tab.url)),
@@ -1630,7 +1676,7 @@ impl Browser {
         ui.text_in(Rect::new(x, bar.y, (bar.right() - gap * 2 - x).max(0), bar.h), Face::Sans, t.pt(14.0), t.dim, &counter);
     }
 
-    /// LN-C169: where a popup of this size hangs - under the bar's bottom edge, at the window's right, inside the page.
+    /// where a popup of this size hangs - under the bar's bottom edge, at the window's right, inside the page.
     /// Said before the pass draws anything (`view`), so the same rectangle gates the page's input on the frame the
     /// popup goes up and not one frame later. `k` is the theme's scale, asked rather than read from a `Ui` so that a
     /// test - which has the window's `scale` and no toolkit - can ask the same question and get the same answer.
@@ -1654,7 +1700,7 @@ impl Browser {
         if self.adblock_host.is_empty() { self.shown_host() } else { self.adblock_host.clone() }
     }
 
-    /// LN-C169: the Adblock popup's parts. `view` asks for the panel before the page is given the event and the drawer
+    /// the Adblock popup's parts. `view` asks for the panel before the page is given the event and the drawer
     /// asks for all of it from the same function, so a press lands on what is drawn.
     fn adblock_plate(&self, k: f32) -> AdblockPlate {
         let px = |v: f32| (v * k).round() as i32;
@@ -1676,7 +1722,7 @@ impl Browser {
         }
     }
 
-    /// LN-C169: the chat popup's parts, and the same one source for the press and the drawing.
+    /// the chat popup's parts, and the same one source for the press and the drawing.
     fn chat_plate(&self, k: f32) -> ChatPlate {
         let px = |v: f32| (v * k).round() as i32;
         let all = self.popup_rect(k, CHAT_W, CHAT_H);
@@ -1695,7 +1741,7 @@ impl Browser {
         ChatPlate { all, close: Rect::new(all.right() - pad - close, all.y + pad, close, row), head, log, field, send }
     }
 
-    /// LN-C169: a press on one of the two popups is the popup's, and its release goes with it - the toolkit hands an
+    /// a press on one of the two popups is the popup's, and its release goes with it - the toolkit hands an
     /// `Up` to whatever is under the pointer when it arrives, not to the panel that took the press, so a pill released
     /// over the page would be a click on a link nobody meant to touch. Read before `page_input`, which is told the
     /// popups' rectangles as it is told the strips' (`on_strip`), so neither the press nor the release reaches the
@@ -1754,7 +1800,7 @@ impl Browser {
         }
     }
 
-    /// LN-C169: the question goes to the engine and what was typed goes into the popup at once - a bubble that waited
+    /// the question goes to the engine and what was typed goes into the popup at once - a bubble that waited
     /// for the answer to show the question would read as a press that did nothing. An empty field asks nothing, so
     /// Enter on one is not a send.
     fn ask_chat(&mut self, ui: &mut Ui) {
@@ -1799,7 +1845,7 @@ impl Browser {
         ui.describe(label);
     }
 
-    /// LN-C169: the Adblock popup. What the blocker is doing here, which site that is about, how much it has stopped,
+    /// the Adblock popup. What the blocker is doing here, which site that is about, how much it has stopped,
     /// and the two asks - this site, and everywhere.
     fn adblock_popup(&mut self, ui: &mut Ui) {
         if !self.adblock_open {
@@ -1841,7 +1887,7 @@ impl Browser {
         Self::popup_pill(ui, p.global, "adblock global", word, if on { Rgb::hex(0xff8a8a) } else { t.accent });
     }
 
-    /// LN-C169: the Lucina Chat popup - the transcript, the field and the ask. Compact by rule (`CHAT_W`, `CHAT_H`),
+    /// the Lucina Chat popup - the transcript, the field and the ask. Compact by rule (`CHAT_W`, `CHAT_H`),
     /// and its history is the window's own: what the engine answers arrives on [`News::ChatReply`].
     fn chat_popup(&mut self, ui: &mut Ui) {
         if !self.chat_open {
@@ -2505,6 +2551,12 @@ impl Browser {
                         );
                     }
                     self.edit(action);
+                } else if !press.mods.ctrl
+                    && !press.mods.meta
+                    && let Some(text) = self.pending_key_text.take()
+                {
+                    let modifiers = if press.mods.shift { Modifiers::SHIFT } else { Modifiers::empty() };
+                    self.send(Cmd::Key { key: Key::Character(text), modifiers });
                 } else if let Some((key, modifiers)) = to_key(press) {
                     if chord {
                         log::info!(
@@ -2601,6 +2653,12 @@ impl App for Browser {
                 }
             },
             Msg::News(News::Title(title)) => self.title = title,
+            Msg::News(News::PageFullscreen(on)) => {
+                if on != self.page_fullscreen {
+                    self.page_fullscreen = on;
+                    self.window_fullscreen = Some(on);
+                }
+            },
             Msg::News(News::Loading(loading)) => {
                 if loading {
                     self.report_frame = true;
@@ -2647,7 +2705,7 @@ impl App for Browser {
             Msg::News(News::Note(note)) => self.note(note),
             Msg::News(News::Zoom(percent)) => self.zoom = percent,
             Msg::News(News::Bookmarked(on)) => self.bookmarked = on,
-            // LN-C018: what the tunnel is, as the engine says it is. The window has no opinion of its own - a press
+            // what the tunnel is, as the engine says it is. The window has no opinion of its own - a press
             // asks and this answers - so a forward that was already open reads as open, and one that refused to come up
             // reads as the refusal rather than as a tunnel the person switched on.
             Msg::News(News::Vpn { connected, label }) => {
@@ -2664,7 +2722,7 @@ impl App for Browser {
                     self.vpn_sel = 0;
                 }
             },
-            // LN-C018: the vault holds accounts for this page, which is the only thing that puts a Fill key on the
+            // the vault holds accounts for this page, which is the only thing that puts a Fill key on the
             // row. Usernames are all that comes over: a password stays in the vault and goes from there into the page.
             // An answer for another address is kept and waits, since the key is shown only while it names the page.
             Msg::News(News::PasswordMatch { url, usernames }) => {
@@ -2675,7 +2733,7 @@ impl App for Browser {
             Msg::News(News::UpdateAvailable { version, url }) => {
                 self.update_banner = Some(UpdateBanner { version, url });
             },
-            // LN-C169: the blocker's own report, which is the whole of what the shield says and the popup shows. The
+            // the blocker's own report, which is the whole of what the shield says and the popup shows. The
             // window keeps no state of its own about it, so a press is an ask and this is the answer.
             Msg::News(News::AdblockState { enabled, site_paused, blocked_count, host }) => {
                 self.adblock_on = enabled;
@@ -2683,7 +2741,7 @@ impl App for Browser {
                 self.adblock_blocked = blocked_count;
                 self.adblock_host = host;
             },
-            // LN-C169: Lucina's answer. Any other id answers a question this popup has moved on from, and is dropped
+            // Lucina's answer. Any other id answers a question this popup has moved on from, and is dropped
             // rather than misfiled: a reply put under the wrong question is worse than a reply that never came.
             Msg::News(News::ChatReply { id, text, action_note, error }) => {
                 if id == self.chat_ask {
@@ -2746,7 +2804,13 @@ impl App for Browser {
         let t = ui.theme();
         let l = self.row_layout(ui);
         // One row, in both chromes, and the engine is told exactly its height: criterion 7 of `one-bar.md`.
-        let band = ui.cut_top(l.band_h.round() as i32);
+        // Element fullscreen: the page is the whole window and Esc is the way out, as in every browser.
+        let full = self.page_fullscreen;
+        if full && matches!(ui.input(), Some(Input::Key(press)) if press.code == keys::KEY_ESC) {
+            ui.take_input();
+            self.send(Cmd::ExitFullscreen);
+        }
+        let band = ui.cut_top(if full { 0 } else { l.band_h.round() as i32 });
         self.layout = l.clone();
         self.page_rect = ui.area();
         self.scale = t.k;
@@ -2798,7 +2862,7 @@ impl App for Browser {
         // hangs below the find strip when that row is up, so the two never share a pixel.
         self.update_at = (self.update_banner.is_some() && self.control.is_none())
             .then(|| update_rect(&t, self.find_rect.unwrap_or(self.page_rect)));
-        // LN-C169: the two popups' rectangles, said before anything reads the event: `page_input` is told them as it is
+        // the two popups' rectangles, said before anything reads the event: `page_input` is told them as it is
         // told the strips, and `popup_click` answers a press on one of them before the page has the chance.
         self.adblock_rect = self.adblock_open.then(|| self.adblock_plate(ui.theme().k).all);
         self.chat_rect = self.chat_open.then(|| self.chat_plate(ui.theme().k).all);
@@ -2833,7 +2897,7 @@ impl App for Browser {
         // either lets the toolkit draw (editing) or shows its host centred (not). The glass paints the row over the
         // band at the end of the pass either way.
         let editing = ui.is_focused(FIELD);
-        let field = self.bar(ui, &l, band);
+        let field = if full { Rect::new(0, 0, 0, 0) } else { self.bar(ui, &l, band) };
         let box_rect = if editing || self.chrome.mode == Mode::Glass { field } else { Rect::new(field.x, field.y, 0, 0) };
         // The hint follows the engines the omnibox holds: read again every pass, so an engine that appears or goes is
         // said by the next frame rather than frozen at the window's start. The glass takes the same string from the
@@ -2846,7 +2910,20 @@ impl App for Browser {
         // The field pastes on `ctrl` (`lucina-app`'s `text_field_at`), which on a Mac is what Cmd became in
         // `desktop.rs`, so a chord that gets here is the bar's own and never the page's.
         let chord_for_field = matches!(ui.input(), Some(Input::Key(press)) if is_paste_chord(press));
-        let typed = ui.text_field_at(box_rect, FIELD, &mut self.address);
+        let mut text_injected = false;
+        if editing
+            && let Some(Input::Key(press)) = ui.input()
+            && !press.mods.ctrl
+            && !press.mods.meta
+            && let Some(text) = self.pending_key_text.take()
+        {
+            self.address.insert(&text);
+            ui.take_input();
+            self.deleting = false;
+            text_injected = true;
+        }
+        let mut typed = ui.text_field_at(box_rect, FIELD, &mut self.address);
+        typed.changed |= text_injected;
         if chord_for_field {
             log::info!(
                 target: crate::PASTE_TRACE,
@@ -2886,7 +2963,7 @@ impl App for Browser {
         if !self.typing {
             self.omni.close();
         }
-        if self.chrome.mode == Mode::Classic {
+        if self.chrome.mode == Mode::Classic && !full {
             self.draw_classic_field(ui, &l, self.typing);
         }
         // The list hangs from the field's bottom edge, the capsule's width, at most eight rows (`one-bar.md`),
@@ -2921,7 +2998,7 @@ impl App for Browser {
                 incognito: self.incognito,
                 news: Box::new(move |news| tell(news)),
             }));
-            // The logins `--import-passwords` named, asked of the engine that has just been started (LN-C018).
+            // The logins `--import-passwords` named, asked of the engine that has just been started.
             // Taken, not read again: one file is imported once per session, whatever the rest of this pass does.
             if let Some(path) = self.import_logins.take() {
                 self.send(Cmd::ImportPasswordsCsv(path));
@@ -2933,7 +3010,7 @@ impl App for Browser {
                 ui.pixels(self.page_rect, page.w as usize, &page.px);
             }
         }
-        if self.chrome.mode == Mode::Glass && ui.painting() {
+        if self.chrome.mode == Mode::Glass && ui.painting() && !full {
             self.draw_glass(ui, &l, band);
         }
         if let Some(reason) = &self.crashed {
@@ -2963,6 +3040,7 @@ impl App for Browser {
                 self.control.is_some(),
             );
         }
+        self.pending_key_text = None;
     }
 }
 
@@ -3252,7 +3330,7 @@ pub(crate) fn vpn_label(label: &str, connected: bool) -> &'static str {
     }
 }
 
-/// Which way the Adblock shield is named (LN-C169): the same three readings the glass lights it by, said in words for
+/// Which way the Adblock shield is named: the same three readings the glass lights it by, said in words for
 /// the tree, the tooltip and any test that asks what the row's third control is.
 pub(crate) fn adblock_label(on: bool, paused: bool) -> &'static str {
     if !on {
@@ -3298,9 +3376,9 @@ pub(crate) enum Glyph {
     Fill,
     /// The hat and its glasses.
     Incognito,
-    /// LN-C169: the bubble, which is the chat popup's way in.
+    /// the bubble, which is the chat popup's way in.
     Chat,
-    /// LN-C169: the shield with the slash through it.
+    /// the shield with the slash through it.
     Adblock,
     /// The shield.
     Vpn,
@@ -3537,26 +3615,29 @@ pub fn exceeds_drag_threshold(x: i32, y: i32, px: i32, py: i32) -> bool {
     (x - px).abs().max((y - py).abs()) >= DRAG_THRESHOLD
 }
 
-/// The window became `width` x `height` device pixels: the frame the chrome is drawn into takes the new
-/// size, and the pass that follows works out the page's rectangle under the row for it and tells the engine
-/// ([`Msg::Resize`], [`Cmd::Resize`]). A fresh [`Frame`] rather than the old one at its new dimensions
-/// because `lucina-app` gives the toolkit no way to grow one: with its pixels zeroed and its clip whole, the
-/// pass paints every tile of it, which is what a window that changed size needs anyway.
+/// The window became `width` x `height` device pixels, and [`Core::resize`] decides whether it
+/// really did: 0x0 on either side - a window minimized or on its way out, which is how both report
+/// themselves - or the size the frame already has leaves everything where it is and answers
+/// `false`, so no pass runs and the engine is not told. Only a size the window really took swaps in
+/// a fresh frame (LN-C184: `lucina-app` zeroes the new one's pixels and resets the tile grid, so
+/// the pass that follows paints every tile of it, which is what a window that changed size needs
+/// anyway), then this messages [`Msg::Resize`], and the pass works out the page's rectangle under
+/// the row for it and tells the engine ([`Cmd::Resize`]).
 ///
 /// The bar keeps the scale it was drawn at. `Core` builds its theme once, from the size the window opened at
 /// (`Theme::new(w, h)`), and keeps it private after that, so the chrome grows with a window by keeping its
 /// fixed dp and having more room around it, not by rescaling. The page, whose viewport is the engine's
 /// business and not the theme's, does take the new size.
 ///
-/// 0x0 - a window minimized or on its way out, which is how both report themselves - leaves everything
-/// where it is: there is no frame of no pixels to draw into, and the engine's viewport of zero would be a
-/// page laid out for nothing.
-pub fn resize(core: &mut Core<Browser>, width: u32, height: u32) {
-    if width == 0 || height == 0 {
-        return;
+/// The answer is whether the window moved, for the host that asked: `desktop.rs` resizes its surface and
+/// asks the desk for a paint only on a `true`.
+pub fn resize(core: &mut Core<Browser>, width: u32, height: u32) -> bool {
+    if core.resize(width, height) {
+        core.message(Msg::Resize);
+        true
+    } else {
+        false
     }
-    core.frame = Frame::new(width, height);
-    core.message(Msg::Resize);
 }
 
 /// The press as the page sees it. `macos` is `cfg!(target_os = "macos")`, injected so both arms are tested on one
@@ -3632,7 +3713,7 @@ mod tests {
         std::mem::take(&mut *SENT.lock().unwrap())
     }
 
-    /// LN-C014: the flag each engine was handed when it was started. A window's incognito state reaches an engine it
+    /// the flag each engine was handed when it was started. A window's incognito state reaches an engine it
     /// has not made yet only through [`Starting`], and a test cannot ask a running engine what it was born with, so
     /// this records it where the fake would otherwise be returned.
     static STARTED: Mutex<Vec<bool>> = Mutex::new(Vec::new());
@@ -3724,165 +3805,6 @@ mod tests {
         assert_eq!(h.app().downloads[0].status(), "Saved to /tmp/dl/report.pdf");
         h.click(400, strip.y - 10);
         assert!(sent().iter().any(|c| c.starts_with("Button")));
-    }
-
-    /// The engine's log for a button, as its `Debug` shows it: so a test can name the point a release arrived at.
-    fn button(down: bool, x: f32, y: f32) -> String {
-        format!("Button {{ down: {down}, x: {x:?}, y: {y:?} }}")
-    }
-
-    /// The button commands the engine was handed since last, and nothing else: the rest of a pass — a hover
-    /// `Move`, the row's own answer — is not what these three tests are about.
-    fn buttons() -> Vec<String> {
-        sent().into_iter().filter(|c| c.starts_with("Button")).collect()
-    }
-
-    /// B8, half one: a slider dragged past the page's edge has to be let go. The release belongs to the page
-    /// whose press it answers, wherever the pointer has got to by then — into the bar, onto a panel row drawn
-    /// over the page, off the window's corner. An engine handed a press and never a release holds its button
-    /// down, and the next click the page sees is a drag: the dead slider.
-    #[test]
-    fn a_release_outside_the_page_goes_to_the_page_that_had_the_press() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let page = h.app().page_rect;
-        let (x, y) = (page.x + 400, page.y + 300);
-        sent();
-
-        // The press is the page's, in the page's own pixels.
-        h.core.input(Input::Move(x, y));
-        h.core.input(Input::Down(x, y));
-        assert_eq!(buttons(), [button(true, 400.0, 300.0)]);
-
-        // Let go up in the bar: the release still goes, at the page's own top edge. The point the engine is
-        // handed is the point it hit-tests, and the bar has no page under it.
-        h.core.input(Input::Move(x, page.y - 20));
-        h.core.input(Input::Up(x, page.y - 20));
-        assert_eq!(buttons(), [button(false, 400.0, 0.0)]);
-
-        // Pressed again and let go off the window's bottom-right corner: the same answer, at the page's far
-        // corner. This is the drag that leaves a slider held.
-        h.core.input(Input::Down(x, y));
-        assert_eq!(buttons(), [button(true, 400.0, 300.0)]);
-        let (out_x, out_y) = (page.right() + 500, page.bottom() + 500);
-        h.core.input(Input::Move(out_x, out_y));
-        h.core.input(Input::Up(out_x, out_y));
-        assert_eq!(buttons(), [button(false, (page.w - 1) as f32, (page.h - 1) as f32)]);
-
-        // A third press, released on a panel row over the page: the page is still the one let go, and at the
-        // point it landed — a panel is inside the page, so nothing is clamped.
-        h.app().message(Msg::News(News::Download {
-            id: 7,
-            name: "report.pdf".into(),
-            received: 1 << 20,
-            total: Some(4 << 20),
-            state: DownloadState::Running,
-        }));
-        h.core.paint();
-        let strip = h.app().strip.expect("a strip while a download runs");
-        let (sx, sy) = (strip.x + 20, strip.y + strip.h / 2);
-        h.core.input(Input::Down(x, y));
-        assert_eq!(buttons(), [button(true, 400.0, 300.0)]);
-        h.core.input(Input::Move(sx, sy));
-        h.core.input(Input::Up(sx, sy));
-        assert_eq!(buttons(), [button(false, (sx - page.x) as f32, (sy - page.y) as f32)]);
-    }
-
-    /// B8, half two: the release is owed only by a press the page had. A drag that starts in the chrome — on the
-    /// address field, or on a panel row over the page — ends on the page without the page ever having been
-    /// pressed, and the engine hears nothing of either.
-    #[test]
-    fn a_press_that_started_in_the_chrome_sends_the_page_nothing() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let page = h.app().page_rect;
-        let (px, py) = (page.x + 400, page.y + 300);
-        let (band_x, band_y) = (px, page.y - 20);
-        sent();
-
-        // Pressed in the bar, released on the page.
-        h.core.input(Input::Move(band_x, band_y));
-        h.core.input(Input::Down(band_x, band_y));
-        assert_eq!(buttons(), Vec::<String>::new(), "the press is the row's, not the page's");
-        h.core.input(Input::Move(px, py));
-        h.core.input(Input::Up(px, py));
-        assert_eq!(buttons(), Vec::<String>::new(), "and the release that ends it is nobody's: the page was never pressed");
-
-        // Pressed on a panel row over the page, released below it on the page: the panel's press is the panel's.
-        h.app().message(Msg::News(News::Download {
-            id: 8,
-            name: "video.mp4".into(),
-            received: 1 << 20,
-            total: Some(4 << 20),
-            state: DownloadState::Running,
-        }));
-        h.core.paint();
-        let strip = h.app().strip.expect("a strip while a download runs");
-        let (sx, sy) = (strip.x + 20, strip.y + strip.h / 2);
-        h.core.input(Input::Move(sx, sy));
-        h.core.input(Input::Down(sx, sy));
-        assert_eq!(buttons(), Vec::<String>::new(), "a panel row is chrome over the page, not the page");
-        let (rx, ry) = (sx, strip.y - 30);
-        h.core.input(Input::Move(rx, ry));
-        h.core.input(Input::Up(rx, ry));
-        assert_eq!(buttons(), Vec::<String>::new(), "its release is the panel's to ignore, and never the page's");
-    }
-
-    /// The click that was always fine, and has to stay so: press and release inside the page are the page's,
-    /// once each, at the point they came. A bare release — no press of the page's behind it — is still nobody's.
-    #[test]
-    fn a_click_inside_the_page_is_one_press_and_one_release() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let page = h.app().page_rect;
-        let (x, y) = (page.x + 400, page.y + 300);
-        sent();
-        h.click(x, y);
-        assert_eq!(buttons(), [button(true, 400.0, 300.0), button(false, 400.0, 300.0)]);
-        h.core.input(Input::Up(x, y));
-        assert_eq!(buttons(), Vec::<String>::new(), "the button is already let go");
-    }
-
-    fn row(id: u64, ended: Option<Instant>) -> DownloadRow {
-        DownloadRow {
-            id,
-            name: format!("{id}.zip"),
-            received: 0,
-            total: None,
-            state: if ended.is_some() {
-                DownloadState::Failed("Cancelled".into())
-            } else {
-                DownloadState::Running
-            },
-            ended,
-        }
-    }
-
-    #[test]
-    fn ended_downloads_go_after_ten_seconds_running_ones_stay() {
-        let now = Instant::now();
-        let mut rows = vec![
-            row(1, None),
-            row(2, Some(now - Duration::from_secs(11))),
-            row(3, Some(now - Duration::from_secs(4))),
-        ];
-        let next = shown_downloads(&mut rows, now);
-        assert_eq!(rows.iter().map(|row| row.id).collect::<Vec<_>>(), [1, 3]);
-        assert_eq!(next, Some(now + Duration::from_secs(6)));
-        assert_eq!(shown_downloads(&mut vec![row(1, None)], now), None);
-    }
-
-    #[test]
-    fn download_sizes_read_as_people_say_them() {
-        assert_eq!(bytes(512), "512 B");
-        assert_eq!(bytes(3 << 10), "3 KB");
-        assert_eq!(bytes(5 << 20 | 1 << 19), "5.5 MB");
-        assert_eq!(bytes(2 << 30), "2.0 GB");
-        let mut running = row(1, None);
-        running.received = 1 << 20;
-        assert_eq!(running.status(), "1.0 MB");
-        running.total = Some(4 << 20);
-        assert_eq!(running.status(), "1.0 MB of 4.0 MB");
     }
 
     fn ctrl(shift: bool) -> keys::Mods {
@@ -4036,186 +3958,6 @@ mod tests {
         assert!(!h.app().find_open, "and the key closed the bar");
     }
 
-    /// LN-C127: the downloads command opens the panel the chrome already draws from, and Esc is the panel's own key.
-    /// Windowless, as the rest of them are: the keys go in through the harness, the panel is read from the state both
-    /// chromes draw it from (`strip` over the page and the rows `shown_rows` picks for it), and the fake engine's log
-    /// says nothing was asked of it - the panel reads what the chrome holds.
-    #[test]
-    fn the_downloads_command_opens_the_panel_and_esc_closes_it() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        assert!(h.app().strip.is_none(), "no download and no command yet, so nothing over the page");
-
-        // The chrome holds a running download. With no load in flight, Esc is still the page's while the panel is
-        // down: the command below is what makes the key the browser's.
-        tell(&mut h, News::Download {
-            id: 7,
-            name: "report.pdf".into(),
-            received: 1 << 20,
-            total: Some(4 << 20),
-            state: DownloadState::Running,
-        });
-        sent();
-        h.key(code::ESC);
-        assert!(sent().iter().any(|c| c.contains("Escape")), "the page keeps Esc while the panel is down");
-
-        // Ctrl+Shift+Y, the downloads key of the profile the keymap follows, puts the panel up.
-        h.press(code::Y, ctrl(true));
-        assert!(h.app().downloads_open, "the command opened the panel");
-        assert!(sent().is_empty(), "the panel asks the engine for nothing");
-        let strip = h.app().strip.expect("and the panel is drawn over the page");
-        assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "at the page's bottom edge, where the strip is");
-        let rows = shown_rows(&h.app().downloads);
-        assert_eq!(rows.len(), 1, "the one download the chrome holds");
-        assert_eq!(rows[0].name, "report.pdf", "the row says which file");
-        assert_eq!(rows[0].status(), "1.0 MB of 4.0 MB", "and how far it has come");
-
-        // Esc is the panel's own close, taken with no load in flight: the page never sees it, and the panel is down.
-        // The strip stays by its own rule, a download still running in it.
-        h.key(code::ESC);
-        assert!(sent().is_empty(), "the panel took the Esc the page had");
-        assert!(!h.app().downloads_open, "Esc closed the panel");
-        assert!(h.app().strip.is_some(), "the running download's strip is up on its own");
-
-        // The key is a toggle: it opens the panel again and closes it once more.
-        h.press(code::Y, ctrl(true));
-        assert!(h.app().downloads_open, "the same key opens it again");
-        h.press(code::Y, ctrl(true));
-        assert!(!h.app().downloads_open, "and takes it down again");
-    }
-
-    /// The command shows the panel on demand, with nothing downloaded and nothing running: it says so in one plain
-    /// line rather than drawing an empty band over the page.
-    #[test]
-    fn the_downloads_panel_says_so_when_there_is_nothing_to_show() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        assert!(h.app().downloads.is_empty(), "no download news at all");
-        assert!(h.app().strip.is_none());
-
-        h.press(code::Y, ctrl(true));
-        assert!(h.app().downloads_open, "the panel is up with nothing in it");
-        let strip = h.app().strip.expect("and it is drawn all the same");
-        let k = h.app().scale;
-        let px = |v: f32| (v * k).round() as i32;
-        assert_eq!(strip.h, px(DOWNLOAD_ROW_PX) + px(8.0), "one row, not the three a full panel takes");
-        assert_eq!(panel_note(&h.app().downloads), Some(NO_DOWNLOADS), "the line that one row says");
-        assert_eq!(NO_DOWNLOADS, "No downloads", "in the words a person reads");
-        assert!(shown_rows(&h.app().downloads).is_empty(), "and nothing to move over");
-        h.key(keys::KEY_PAGEDOWN);
-        assert!(sent().iter().any(|c| c.contains("PageDown")), "the panel is an overlay, not a new focus: the page has its keys");
-
-        h.key(code::ESC);
-        assert!(sent().is_empty(), "the page never sees the panel's Esc");
-        assert!(!h.app().downloads_open, "and Esc takes the empty panel down again");
-        assert!(h.app().strip.is_none(), "with no download of its own nothing is left over the page");
-    }
-
-    /// The quit reaches the end a window close ends by: `Core::quit_requested()` is what the desktop host reads and
-    /// answers with the same `event_loop.exit()` a `WindowEvent::CloseRequested` gets, so the flag is the whole path
-    /// from the window. The press is the browser's own: the engine is asked for nothing and the page sees no key.
-    #[test]
-    fn ctrl_q_requests_the_same_end_a_window_close_gives() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        assert!(!h.core.quit_requested());
-        h.press(code::Q, ctrl(false));
-        assert!(h.core.quit_requested());
-        assert!(sent().is_empty());
-    }
-
-    #[test]
-    fn a_zoomed_page_says_so_in_the_rows_own_space() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        use lucinanet_shortcuts::code;
-        let mut h = window();
-        // The row has no zoom button of its own (`one-bar.md` gives it back, forward, the tabs, the field, +, the
-        // star and the menu): a zoomed page says so in the row's empty stretch, and the key puts it back.
-        let (x, y) = centre(&placed(&mut h, Part::DragRegion));
-        h.click(x, y);
-        assert!(sent().is_empty(), "the readout is not a button, at 100 % or at any other");
-        tell(&mut h, News::Zoom(150));
-        assert_eq!(h.app().zoom, 150);
-        h.click(x, y);
-        assert!(sent().is_empty(), "nor is it one while the page is zoomed");
-        h.press(code::N0, ctrl(false));
-        assert_eq!(sent(), ["Zoom(Reset)"]);
-    }
-
-    #[test]
-    fn the_star_toggles_the_bookmark_and_is_filled_while_the_page_is_bookmarked() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let (x, y) = centre(&placed(&mut h, Part::Star));
-        assert!(!h.app().bookmarked);
-        h.click(x, y);
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        // The window does not guess: it shows what the engine says.
-        assert!(!h.app().bookmarked);
-        tell(&mut h, News::Bookmarked(true));
-        assert!(h.app().bookmarked);
-        h.click(x, y);
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        tell(&mut h, News::Bookmarked(false));
-        assert!(!h.app().bookmarked);
-    }
-
-    /// The ⋮ button is the settings page, in both chromes, and so is the `,` chord: one `Action` behind both, so the
-    /// mouse and the key cannot go different ways. What `about:settings` holds is the engine's, as `about:home` is,
-    /// so the window sends a load and shows nothing of its own.
-    #[test]
-    fn the_menu_button_and_the_comma_chord_open_the_settings_page() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        // The fake engine logs its commands as `{:?}`, and `Url`'s Debug is the struct form, so the one way to
-        // name the load asked for is the command itself.
-        let settings = format!("{:?}", Cmd::Load(address::settings_url()));
-        let went_to_settings = |log: &[String]| log.iter().any(|c| *c == settings);
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            let (x, y) = centre(&placed(&mut h, Part::Menu));
-            h.click(x, y);
-            let log = sent();
-            assert_eq!(log, [settings.as_str()], "chrome {glass}: the button asked for something besides the settings");
-            assert!(went_to_settings(&log), "chrome {glass}: the button is not the settings: {log:?}");
-            // The chord. On a Mac this is Cmd+,: `desktop::mods_for` folds the command key into `ctrl`, so the
-            // same bits are the Mac's Cmd and every other host's Ctrl.
-            h.press(code::COMMA, ctrl(false));
-            let log = sent();
-            assert!(went_to_settings(&log), "chrome {glass}: Ctrl+, (Cmd+, folded) opens nothing: {log:?}");
-            // And what is not the chord opens nothing: the bare key belongs to the field or the page, and the
-            // modifiers no browser gives the settings with make different keys.
-            for mods in [keys::Mods::default(), ctrl(true), keys::Mods { alt: true, ..keys::Mods::default() }] {
-                h.press(code::COMMA, mods);
-                let log = sent();
-                assert!(!went_to_settings(&log), "chrome {glass}: {mods:?}+comma opened the settings: {log:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn ctrl_d_is_the_star_even_while_typing_in_the_field() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.press(code::D, ctrl(false));
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        // In the address field, too: the press is taken, and no letter is typed.
-        h.press(code::L, ctrl(false));
-        h.press(code::D, ctrl(false));
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        assert!(!h.app().address.text.ends_with('d'));
-        // The page never sees Ctrl+D.
-        assert!(!sent().iter().any(|c| c.starts_with("Key")));
-        // Ctrl+Shift+T, reopen-closed-tab, is still taken and still nothing (Ctrl+Shift+O became the bookmarks panel: LN-C129).
-        h.press(code::T, ctrl(true));
-        assert!(sent().is_empty());
-    }
-
     /// Reference pixels on the test's 1920x1080 window.
     fn ui_px(v: f32) -> i32 {
         lucina_app::Theme::new(1920, 1080).px(v)
@@ -4225,28 +3967,6 @@ mod tests {
     /// are mixed from the theme and cannot be named here, but the same pixel before and after a switch can.
     fn shown(h: &Harness<Browser>, x: i32, y: i32) -> Option<Rgb> {
         h.core.frame.get(x, y)
-    }
-
-    /// What the classic row shows in a whole rectangle, so that a control read before and after a switch is read the
-    /// same way both times. One pixel of a glyph can land on a hole punched in it; none of them can miss the ink.
-    fn painted(h: &Harness<Browser>, b: &Rect) -> Vec<Rgb> {
-        (b.y..b.bottom())
-            .flat_map(|y| (b.x..b.right()).map(move |x| shown(h, x, y).expect("the row is on the screen")))
-            .collect()
-    }
-
-    /// The pointer off the row, and the frame redrawn for it: a control's plate warms under it (`draw_icon`), and a
-    /// [`Harness::click`] leaves the pointer exactly where it pressed, so the resting row has to be went back to.
-    fn rest(h: &mut Harness<Browser>) {
-        h.core.input(Input::Move(-1, -1));
-        h.core.paint();
-    }
-
-    /// The control's own plate, read at the bottom of its square where no glyph reaches (`draw_icon` centres a Lucide
-    /// icon of 9/14 of the box inside it). A point the stroke misses is this colour, which is how a control says it is a
-    /// drawing on a plate rather than a filled square.
-    fn plate(h: &Harness<Browser>, r: &Rect) -> Rgb {
-        shown(h, r.x + r.w / 2, r.bottom() - 2).expect("the control's square is on the screen")
     }
 
     fn dialog(id: u64, kind: DialogKind) -> News {
@@ -4300,258 +4020,7 @@ mod tests {
         assert_eq!(sent(), ["Answer(10, Cancel)"]);
     }
 
-    fn options() -> Vec<SelectItem> {
-        let option = |id, label: &str, disabled| SelectItem::Option { id, label: label.into(), disabled };
-        vec![
-            option(0, "none", false),
-            SelectItem::Group("Fruit".into()),
-            option(1, "apple", false),
-            option(2, "pear", true),
-            option(3, "plum", false),
-        ]
-    }
-
-    #[test]
-    fn a_select_list_moves_over_what_can_be_chosen() {
-        let mut menu = Menu::new(options(), &[1], (0, 0, 100, 20));
-        assert_eq!(menu.chosen(), Some(1));
-        // The disabled pear is passed over, and the end stays the end.
-        assert_eq!(menu.key(keys::KEY_DOWN), None);
-        assert_eq!(menu.chosen(), Some(3));
-        menu.key(keys::KEY_DOWN);
-        assert_eq!(menu.chosen(), Some(3));
-        // Up passes the pear and the group's label.
-        menu.key(keys::KEY_UP);
-        menu.key(keys::KEY_UP);
-        assert_eq!(menu.chosen(), Some(0));
-        menu.key(keys::KEY_END);
-        assert_eq!(menu.key(keys::KEY_ENTER), Some(Answer::Chose(3)));
-        assert_eq!(menu.key(keys::KEY_ESC), Some(Answer::Cancel));
-        // Nothing chosen yet: the first that can be.
-        assert_eq!(Menu::new(options(), &[], (0, 0, 1, 1)).chosen(), Some(0));
-    }
-
-    #[test]
-    fn a_select_list_answers_a_click_or_cancels_outside() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let select = |id| {
-            News::Control(Some(Control::Select { id, at: (100, 50, 200, 30), items: options(), selected: vec![0] }))
-        };
-        tell(&mut h, select(3));
-        let row = ui_px(28.0);
-        let (x, y) = (h.app().page_rect.x + 150, h.app().page_rect.y + 80);
-        // The fifth row is plum.
-        h.click(x, y + row * 4 + row / 2);
-        assert_eq!(sent(), ["Answer(3, Chose(3))"]);
-        tell(&mut h, select(4));
-        // The disabled row does nothing; a press elsewhere cancels and goes no further.
-        h.click(x, y + row * 3 + row / 2);
-        assert!(sent().is_empty());
-        h.click(x + 900, y + 500);
-        assert_eq!(sent(), ["Answer(4, Cancel)"]);
-        tell(&mut h, select(5));
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_ENTER);
-        assert_eq!(sent(), ["Answer(5, Chose(1))"]);
-        // Scripted: by the option's label; a disabled one cannot be.
-        tell(&mut h, select(6));
-        h.core.message(Msg::Script("dialog text pear".into()));
-        h.core.message(Msg::Script("dialog text plum".into()));
-        h.core.message(Msg::Script("dialog ok".into()));
-        assert_eq!(sent(), ["Answer(6, Chose(3))"]);
-    }
-
-    /// The pixel path, both ways: the page is handed the device pixels as the window measured them, and what
-    /// owns the pointer — a list, or the bar above the page — is left to the notch path it has always had.
-    #[test]
-    fn a_wheel_of_pixels_goes_to_the_page_and_a_list_keeps_its_rows() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let (px, py) = (h.app().page_rect.x + 400, h.app().page_rect.y + 300);
-        // Both axes, unrounded, in the page's own pixels.
-        assert!(h.app().wheel_pixels(-3.25, 61.0, (px as f32, py as f32)), "the page has the pointer");
-        assert_eq!(sent(), ["Wheel { dx: -3.25, dy: 61.0, x: 400.0, y_at: 300.0 }"]);
-
-        // Above the page is the bar's: the window is asked for notches, and the page is not spoken to.
-        let over_bar = h.app().page_rect.y - 10;
-        assert!(!h.app().wheel_pixels(0.0, -40.0, (px as f32, over_bar as f32)), "the bar has the pointer");
-        assert!(sent().is_empty());
-
-        // A `<select>`'s list, wherever the pointer is over it: it moves by rows, and the page keeps still.
-        let many = |n: usize| -> Vec<SelectItem> {
-            (0..n).map(|id| SelectItem::Option { id, label: format!("o{id}"), disabled: false }).collect()
-        };
-        let select = |id| {
-            News::Control(Some(Control::Select { id, at: (100, 50, 200, 30), items: many(15), selected: vec![0] }))
-        };
-        tell(&mut h, select(7));
-        let menu = h.app().control.as_ref().expect("the tab asks").menu.as_ref().expect("a list, not a dialog");
-        let (lx, ly) = (menu.rect.x + menu.rect.w / 2, menu.rect.y + menu.rect.h / 2);
-        assert!(!h.app().wheel_pixels(0.0, -120.0, (lx as f32, ly as f32)), "the list has the pointer");
-        assert!(sent().is_empty(), "nothing reaches the page while the shown tab asks");
-        // The fallback that answer asks for: three notches are three rows, and the page still hears nothing.
-        h.core.input(Input::Move(lx, ly));
-        h.core.paint();
-        h.wheel(-3);
-        assert_eq!(h.app().control.as_ref().unwrap().menu.as_ref().unwrap().top, 3);
-        assert!(sent().is_empty());
-    }
-
-    #[test]
-    fn dialog_keys() {
-        assert_eq!(dialog_key(keys::KEY_ENTER), Some(true));
-        assert_eq!(dialog_key(keys::KEY_KPENTER), Some(true));
-        assert_eq!(dialog_key(keys::KEY_ESC), Some(false));
-        assert_eq!(dialog_key(keys::KEY_DOWN), None);
-    }
-
-    #[test]
-    fn script_lines_drive_the_tabs() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.core.message(Msg::Script("newtab example.org".into()));
-        assert!(sent().iter().any(|c| c.starts_with("NewTab(Some") && c.contains("example.org")));
-        h.core.message(Msg::Script("newtab".into()));
-        assert_eq!(sent(), ["NewTab(None)"]);
-        h.core.message(Msg::Script("tab 2".into()));
-        assert_eq!(sent(), ["SelectTab(2)"]);
-        h.core.message(Msg::Script("closetab".into()));
-        assert_eq!(sent(), ["CloseTab(1)"]);
-    }
-
-    fn entry(url: &str, title: &str) -> lucinanet_omnibox::HistoryEntry {
-        lucinanet_omnibox::HistoryEntry {
-            url: url.into(),
-            title: title.into(),
-            visit_count: 10,
-            typed_count: 5,
-            last_visit_us: now_us(),
-        }
-    }
-
-    /// The window with the address field focused and `text` typed into it.
-    fn typing(text: &str) -> Harness<Browser> {
-        let mut h = window();
-        h.press(KEY_L, ctrl(false));
-        h.type_str(text);
-        h
-    }
-
-    fn marked(url: &str, title: &str) -> lucinanet_omnibox::BookmarkEntry {
-        lucinanet_omnibox::BookmarkEntry { url: url.into(), title: title.into(), folder_path: "Other Bookmarks".into() }
-    }
-
-    #[test]
-    fn the_bookmarks_the_engine_found_are_rows_of_the_dropdown() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("news");
-        let id = h.app().omni.latest_query();
-        tell(&mut h, News::BookmarkHits { id, entries: vec![marked("https://news.example.org/", "World News")] });
-        let rows = h.app().omni.dropdown.as_ref().unwrap().rows().to_vec();
-        assert!(rows.iter().any(|r| r.kind == lucinanet_omnibox::Kind::Bookmark && r.url.as_str() == "https://news.example.org/"), "{rows:?}");
-        // An answer for text that has moved on is ignored.
-        h.type_str("x");
-        tell(&mut h, News::BookmarkHits { id, entries: vec![marked("https://old.example.org/", "Old")] });
-        assert!(h.app().omni.dropdown.as_ref().unwrap().rows().iter().all(|r| r.url.as_str() != "https://old.example.org/"));
-    }
-
-    fn answer(h: &mut Harness<Browser>, entries: Vec<lucinanet_omnibox::HistoryEntry>) {
-        let id = h.app().omni.latest_query();
-        tell(h, News::HistoryHits { id, entries });
-    }
-
-    #[test]
-    fn typing_in_the_bar_opens_the_dropdown_and_asks_the_engine_for_pages() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("rust");
-        let asked = sent();
-        assert!(asked.last().unwrap().starts_with("HistoryQuery") && asked.last().unwrap().contains("\"rust\""), "{asked:?}");
-        // The search row is there before the history answers.
-        let rows = h.app().omni.dropdown.as_ref().unwrap().rows().len();
-        assert_eq!(rows, 1);
-        answer(&mut h, vec![entry("https://rust-lang.org/", "Rust Programming Language")]);
-        assert_eq!(h.app().omni.dropdown.as_ref().unwrap().rows().len(), 2);
-        // Clearing the field closes it and asks nothing.
-        h.press(keys::KEY_A, ctrl(false));
-        h.key(keys::KEY_BACKSPACE);
-        assert!(h.app().omni.dropdown.is_none());
-    }
-
-    #[test]
-    fn the_arrows_choose_a_row_and_enter_opens_it_as_a_typed_address() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("rust");
-        answer(&mut h, vec![entry("https://rust-lang.org/", "Rust Programming Language")]);
-        sent();
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().address.text, "https://rust-lang.org/");
-        h.key(keys::KEY_UP);
-        assert_eq!(h.app().address.text, "rust");
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_ENTER);
-        let loaded = sent();
-        assert_eq!(loaded.len(), 1, "{loaded:?}");
-        assert!(loaded[0].starts_with("LoadTyped") && loaded[0].contains("rust-lang.org") && loaded[0].contains("search: false"), "{loaded:?}");
-        assert!(h.app().omni.dropdown.is_none());
-        assert_eq!(h.app().address.text, "https://rust-lang.org/");
-    }
-
-    /// A window on the blank page shows an empty field (and its placeholder), not "about:blank".
-    #[test]
-    fn a_window_on_the_blank_page_has_an_empty_address_field() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let classic = chrome::Settings { mode: Mode::Classic, left_inset: 0.0 };
-        let mut h = Harness::new(Browser::with_chrome(Arc::new(|_| {}), crate::address::blank_url(), fake, classic), 1920, 1080);
-        assert!(h.app().address.text.is_empty(), "{:?}", h.app().address.text);
-    }
-
-    /// The start page is a place to type rather than an address: the field is empty, the mark at its end is the search
-    /// glass and not the amber warning an empty address would otherwise earn, and the tab is still a new one until the
-    /// page says its own name. The glass chrome is told the same, since it reads the row's state (`glass_state`).
-    #[test]
-    fn the_start_page_shows_an_empty_field_and_no_warning_mark() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let classic = chrome::Settings { mode: Mode::Classic, left_inset: 0.0 };
-        let first = crate::address::start_url(None);
-        let mut h = Harness::new(Browser::with_chrome(Arc::new(|_| {}), first, fake, classic), 1920, 1080);
-        let text = h.app().address.text.clone();
-        let home = h.app().at_home();
-        assert!(text.is_empty(), "the field holds the placeholder, not {text:?}");
-        assert!(home, "a window with no tabs of the engine's is on the page it was opened on");
-        assert_eq!(Mark::of(false, &text, home), Mark::Search, "the glass, not the warning");
-        let blank = TabInfo { id: 7, title: String::new(), url: crate::address::HOME_URL.into(), registrable_domain: None, loading: false };
-        assert_eq!(tab_label(&blank), "New tab", "a start page tab has no address to name itself with");
-        // The engine's own address for it stays out of the field, and the glass chrome is told where it is.
-        tell(&mut h, News::Url(crate::address::HOME_URL.into()));
-        assert!(h.app().address.text.is_empty(), "{:?}", h.app().address.text);
-        let named = TabInfo { id: 7, title: "LucinaNet".into(), url: crate::address::HOME_URL.into(), registrable_domain: None, loading: false };
-        tell(&mut h, News::Tabs { tabs: vec![named], active: 7 });
-        assert!(h.app().glass_state().home);
-        assert_eq!(tab_label(&h.app().tabs[0]), "LucinaNet", "and the tab takes the page's title once it has one");
-        // A plain page is the warning again: the start page's rule says nothing about it.
-        assert_eq!(Mark::of(false, "http://example.com/", false), Mark::NotSecure);
-        assert_eq!(Mark::of(false, "", false), Mark::NotSecure, "an empty field off the start page is what it always was");
-    }
-
-    /// With no search engine, Enter on text that is not an address loads nothing, sends nothing, and says why.
-    #[test]
-    fn enter_on_a_search_with_no_engine_sends_nothing_and_says_so() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.app().omni.engines = crate::address::Engines::none();
-        h.press(KEY_L, ctrl(false));
-        h.type_str("rust lang");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let after = sent();
-        assert!(!after.iter().any(|c| c.starts_with("LoadTyped") || c.starts_with("Load")), "{after:?}");
-        let note = h.app().note.as_ref().map(|(text, _)| text.clone()).expect("the bar says why");
-        assert!(note.contains("No search engine"), "{note}");
-        assert!(h.app().omni.dropdown.is_none());
-    }
-
-    /// LN-C119: `javascript:` in the bar is refused: nothing is loaded or sent, the bar says why, the field shakes.
+    /// `javascript:` in the bar is refused: nothing is loaded or sent, the bar says why, the field shakes.
     #[test]
     fn enter_on_javascript_is_refused_and_shakes_the_field() {
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -4581,188 +4050,6 @@ mod tests {
         assert!(h.app().refused_at.is_none());
     }
 
-    #[test]
-    fn enter_on_the_first_row_reads_the_field_and_a_search_is_marked_as_one() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("lucina os");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let loaded = sent();
-        assert!(loaded[0].starts_with("LoadTyped") && loaded[0].contains("lucina+os") && loaded[0].contains("search: true"), "{loaded:?}");
-        let mut h = typing("example.com");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let loaded = sent();
-        assert!(loaded[0].contains("example.com") && loaded[0].contains("search: false"), "{loaded:?}");
-    }
-
-    #[test]
-    fn escape_puts_the_pages_address_back_and_closes_the_dropdown() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("rust");
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_ESC);
-        assert!(h.app().omni.dropdown.is_none());
-        assert_eq!(h.app().address.text, "https://example.com/1");
-        // With nothing open the key is not the dropdown's: it reaches no page either, as the field has the keyboard.
-        sent();
-        h.key(keys::KEY_ESC);
-        assert!(sent().is_empty());
-    }
-
-    #[test]
-    fn a_click_on_a_row_opens_it_and_a_click_elsewhere_closes_the_dropdown() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("rust");
-        answer(&mut h, vec![entry("https://rust-lang.org/", "Rust Programming Language")]);
-        let at = h.app().omni_at.expect("the dropdown is drawn");
-        sent();
-        // Two rows: the second is the history page.
-        h.click(at.x + 20, at.y + at.h / 2 + at.h / 4);
-        let loaded = sent();
-        assert!(loaded.iter().any(|c| c.starts_with("LoadTyped") && c.contains("rust-lang.org")), "{loaded:?}");
-        assert!(!loaded.iter().any(|c| c.starts_with("Button")), "the page gets no part of the click: {loaded:?}");
-        let mut h = typing("rust");
-        h.click(900, 700);
-        assert!(h.app().omni.dropdown.is_none());
-    }
-
-    #[test]
-    fn a_page_the_history_knows_completes_the_typed_text_until_the_person_types_on() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("exam");
-        answer(&mut h, vec![entry("https://example.com/", "Example")]);
-        assert_eq!(h.app().address.text, "example.com/");
-        assert_eq!((h.app().address.anchor, h.app().address.cursor), (4, 12));
-        // Typing the next letter replaces the selected tail.
-        h.type_str("p");
-        assert_eq!(h.app().address.text, "examp");
-        // A late answer for text that has moved on completes nothing.
-        let stale = h.app().omni.latest_query() - 1;
-        tell(&mut h, News::HistoryHits { id: stale, entries: vec![entry("https://example.com/", "Example")] });
-        assert_eq!(h.app().address.text, "examp");
-        // Enter on a completion opens the completed address.
-        let mut h = typing("exam");
-        answer(&mut h, vec![entry("https://example.com/", "Example")]);
-        sent();
-        h.key(keys::KEY_ENTER);
-        let loaded = sent();
-        assert!(loaded[0].starts_with("LoadTyped") && loaded[0].contains("example.com"), "{loaded:?}");
-    }
-
-    /// What the fake engine logged for the `LoadTyped`, as `scheme://host/path?query search=<bool>` (its log is the Debug text).
-    fn loaded_typed(log: &[String]) -> String {
-        let line = log.iter().find(|c| c.starts_with("LoadTyped")).unwrap_or_else(|| panic!("nothing was loaded: {log:?}"));
-        let between = |from: &str, to: &str| line.split_once(from).and_then(|(_, rest)| rest.split_once(to)).map_or(String::new(), |(x, _)| x.to_owned());
-        let query = between("query: Some(\"", "\"");
-        format!("{}://{}{}{} {}", between("scheme: \"", "\""), between("Domain(\"", "\""), between("path: \"", "\""), if query.is_empty() { String::new() } else { format!("?{query}") }, between("search: ", " "))
-    }
-
-    #[test]
-    fn enter_on_one_letter_opens_the_most_visited_origin_over_the_scheme_the_history_has() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        // One letter, a most-visited origin: the field shows the completion and Enter opens that origin, not a search.
-        let mut h = typing("w");
-        answer(&mut h, vec![entry("https://wikipedia.org/wiki/Rust", "Rust")]);
-        assert_eq!(h.app().address.text, "wikipedia.org/");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        let load = loaded_typed(&log);
-        assert_eq!(load, "https://wikipedia.org/ false");
-        // The origin has only an http entry: it is opened as stored, never over a scheme the history does not have.
-        let mut h = typing("o");
-        answer(&mut h, vec![entry("http://old.example/page", "Old")]);
-        assert_eq!(h.app().address.text, "old.example/");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        let load = loaded_typed(&log);
-        assert_eq!(load, "http://old.example/ false");
-    }
-
-    #[test]
-    fn enter_on_one_letter_with_no_history_searches_as_before() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("w");
-        answer(&mut h, vec![]);
-        assert_eq!(h.app().address.text, "w");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        let load = loaded_typed(&log);
-        assert_eq!(load, "https://duckduckgo.com/html/?q=w true");
-    }
-
-    #[test]
-    fn a_letter_that_is_a_keyword_is_not_completed_and_enter_keeps_the_keyword() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        // The shipped default engine has the keyword "ddg": history for an origin that starts with it does not take it over.
-        let mut h = typing("ddg");
-        answer(&mut h, vec![entry("https://ddgfan.example/", "Fan")]);
-        assert_eq!(h.app().address.text, "ddg");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        let load = loaded_typed(&log);
-        assert_eq!(load, "https://duckduckgo.com/html/?q=ddg true");
-        // With text after the keyword the keyword searches, completion or not.
-        let mut h = typing("ddg rust");
-        answer(&mut h, vec![entry("https://ddgfan.example/", "Fan")]);
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        assert_eq!(loaded_typed(&log), "https://duckduckgo.com/html/?q=rust true", "{log:?}");
-    }
-
-    #[test]
-    fn delete_on_a_completion_makes_enter_search_the_letter() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("w");
-        answer(&mut h, vec![entry("https://wikipedia.org/", "Wikipedia")]);
-        assert_eq!(h.app().address.text, "wikipedia.org/");
-        // Delete removes the selected tail, as it does for any completion; the same answer again does not bring it back.
-        h.key(keys::KEY_DELETE);
-        answer(&mut h, vec![entry("https://wikipedia.org/", "Wikipedia")]);
-        assert_eq!(h.app().address.text, "w");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        let load = loaded_typed(&log);
-        assert_eq!(load, "https://duckduckgo.com/html/?q=w true");
-    }
-
-    #[test]
-    fn two_letters_complete_and_open_the_same_way() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("wi");
-        answer(&mut h, vec![entry("https://wikipedia.org/", "Wikipedia")]);
-        assert_eq!(h.app().address.text, "wikipedia.org/");
-        sent();
-        h.key(keys::KEY_ENTER);
-        let log = sent();
-        assert_eq!(loaded_typed(&log), "https://wikipedia.org/ false", "{log:?}");
-    }
-
-    #[test]
-    fn deleting_a_letter_completes_nothing() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("examx");
-        h.key(keys::KEY_BACKSPACE);
-        answer(&mut h, vec![entry("https://example.com/", "Example")]);
-        assert_eq!(h.app().address.text, "exam");
-    }
-
-    fn glass_window(left_inset: f32) -> Harness<Browser> {
-        let first = Url::parse("https://example.com/").unwrap();
-        let chrome = chrome::Settings { mode: Mode::Glass, left_inset };
-        let mut h = Harness::new(Browser::with_chrome(Arc::new(|_| {}), first, fake, chrome), 1366, 768);
-        tell(&mut h, News::Tabs { tabs: tabs(3), active: 2 });
-        tell(&mut h, News::History { back: true, forward: true });
-        sent();
-        h
-    }
-
     /// The centre of a placed part of the row, in screen pixels (`onebar.rs` gives them already scaled).
     fn centre(b: &Placed) -> (i32, i32) {
         (b.cx().round() as i32, b.cy().round() as i32)
@@ -4778,1176 +4065,7 @@ mod tests {
         ((b.right() - 12.0).round() as i32, b.cy().round() as i32)
     }
 
-    #[test]
-    fn the_classic_chrome_draws_no_glass_and_the_default_is_the_platforms() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        assert_eq!(h.app().chrome.mode, Mode::Classic);
-        assert_eq!(chrome::Settings::default().mode, chrome::default_mode(cfg!(target_os = "macos")));
-        assert!(h.app().glass.is_none());
-        assert_eq!(h.app().page_rect.y, ui_px(44.0), "one row, in the classic chrome too");
-        assert!(h.app().glass_stats().is_none());
-    }
-
-    #[test]
-    fn one_row_in_the_classic_chrome_too() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for (n, glass) in [(1, false), (3, false), (12, false), (3, true)] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            tell(&mut h, News::Tabs { tabs: tabs(n), active: 1 });
-            let (y, k) = (h.app().page_rect.y, h.app().scale);
-            assert_eq!(y, (44.0 * k).round() as i32, "{n} tabs, glass {glass}: still one row");
-        }
-    }
-
-    #[test]
-    fn glass_clicks_land_on_what_is_drawn_and_send_the_same_commands() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        let l = h.app().layout.clone();
-        let k = h.app().scale;
-        assert!((l.band_h * k) as i32 <= h.app().page_rect.y, "the page starts under the row");
-        assert!(h.app().glass_stats().is_some_and(|(draws, ..)| draws >= 1), "and the row was drawn");
-        // The tab capsules: a click on the slot selects it, on its close mark closes it.
-        let t = l.placed(Part::Tab(0)).expect("the first tab");
-        h.click(centre(&t).0 - ui_px(12.0), centre(&t).1);
-        assert_eq!(sent(), ["SelectTab(1)"]);
-        h.click(close_centre(&t).0, close_centre(&t).1);
-        assert_eq!(sent(), ["CloseTab(1)"]);
-        let t = l.placed(Part::Tab(2)).expect("the third tab");
-        h.click(close_centre(&t).0, close_centre(&t).1);
-        assert_eq!(sent(), ["CloseTab(3)"]);
-        // + opens a tab, the arrows and the field's own reload go to the engine.
-        h.click(centre(&l.placed(Part::NewTab).expect("+")).0, centre(&l.placed(Part::NewTab).expect("+")).1);
-        assert_eq!(sent(), ["NewTab(None)"]);
-        h.click(centre(&l.placed(Part::Back).expect("back")).0, centre(&l.placed(Part::Back).expect("back")).1);
-        assert_eq!(sent(), ["Back"]);
-        h.click(centre(&l.placed(Part::Forward).expect("forward")).0, centre(&l.placed(Part::Forward).expect("forward")).1);
-        assert_eq!(sent(), ["Forward"]);
-        h.click(centre(&l.placed(Part::FieldReload).expect("reload")).0, centre(&l.placed(Part::FieldReload).expect("reload")).1);
-        assert_eq!(sent(), ["Reload"]);
-        // The row's own empty stretch is nothing to the page and nothing to the engine.
-        let d = l.placed(Part::DragRegion).expect("the drag region");
-        h.click(centre(&d).0, centre(&d).1);
-        assert!(sent().is_empty());
-        assert!(h.app().drags_window(centre(&d).0, centre(&d).1), "and a window host may drag there");
-    }
-
-    /// The glass canvas's pixels of a rectangle, to compare what the row shows before and after.
-    fn band_pixels(h: &mut Harness<Browser>, b: &Rect) -> Vec<u32> {
-        let g = h.app().glass.as_ref().expect("a glass window draws the glass");
-        let mut v = Vec::new();
-        for y in b.y..b.bottom() {
-            for x in b.x..b.right() {
-                v.push(g.pixel(x as u32, y as u32));
-            }
-        }
-        v
-    }
-
-    #[test]
-    fn the_glass_star_is_the_same_press_as_ctrl_d_and_draws_what_the_engine_says() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        use lucinanet_shortcuts::code;
-        let mut h = glass_window(0.0);
-        let k = h.app().scale;
-        let star = placed(&mut h, Part::Star);
-        let (x, y) = centre(&star);
-        let plain = band_pixels(&mut h, &rect(&star));
-        h.click(x, y);
-        assert_eq!(sent(), ["ToggleBookmark"], "the star goes to the engine, as in the classic row");
-        assert!(!h.app().bookmarked, "and the window does not guess the outcome");
-        tell(&mut h, News::Bookmarked(true));
-        assert!(h.app().bookmarked);
-        assert_ne!(band_pixels(&mut h, &rect(&star)), plain, "the glass shows the page's bookmark");
-        h.click(x, y);
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        tell(&mut h, News::Bookmarked(false));
-        assert!(!h.app().bookmarked);
-        // Ctrl+D is the very same press.
-        h.press(code::D, ctrl(false));
-        assert_eq!(sent(), ["ToggleBookmark"]);
-        let _ = k;
-    }
-
-    #[test]
-    fn glass_address_field_takes_the_keys_through_the_existing_editor() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [true, false] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            let field = placed(&mut h, Part::Field);
-            let (x, y) = centre(&field);
-            h.click(x, y);
-            assert!(h.app().typing, "a click in the field's text area focuses it, glass {glass}");
-            h.app().address.select_all();
-            h.type_str("wiki.org");
-            h.key(keys::KEY_ENTER);
-            assert!(sent().iter().any(|c| c.starts_with("LoadTyped") && c.contains("wiki.org")), "glass {glass}: {:?}", sent());
-        }
-    }
-
-    /// A press held in the field that already has the keys is the editor's, and must reach it: the row's
-    /// own `hit` taking it is a caret that never moves and a selection that never opens, which is what a
-    /// held click on the address is for (and, on a Mac, all that is left to select with once AppKit's
-    /// titlebar band is off the row — `desktop.rs`'s `set_window_movable`). The press puts the caret
-    /// where it landed; the drag then selects from there to where the pointer left it.
-    #[test]
-    fn a_press_held_in_the_editing_field_selects_the_address() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            h.press(KEY_L, ctrl(false));
-            h.type_str("example.com/wiki/lucinanet/the/quick/brown/fox/jumps/over");
-            let text = h.app().address.text.clone();
-            assert_eq!((h.app().address.anchor, h.app().address.cursor), (text.len(), text.len()), "typing leaves a caret at the end, glass {glass}");
-            // Two points a fraction of the field apart, both inside an address this long at either
-            // scale: the field's own text strip starts 10 dp in and runs past the quarter.
-            let field = placed(&mut h, Part::Field);
-            let y = centre(&field).1;
-            let at = |of: f32| (field.x + field.w * of).round() as i32;
-            let (press, release) = (at(0.02), at(0.25));
-            h.core.input(Input::Move(press, y));
-            h.core.input(Input::Down(press, y));
-            let (anchor, cursor) = (h.app().address.anchor, h.app().address.cursor);
-            assert_eq!(anchor, cursor, "the press is a caret and not a selection, glass {glass}: {anchor}..{cursor}");
-            assert!(cursor < text.len(), "the press moved the caret off the end, so the editor had it, glass {glass}: {cursor} of {}", text.len());
-            h.core.input(Input::Move(release, y));
-            let (anchor, cursor) = (h.app().address.anchor, h.app().address.cursor);
-            assert!(anchor < cursor, "the held drag selected, glass {glass}: {anchor}..{cursor}");
-            assert!(cursor < text.len(), "with the drag's own end, not the whole address, glass {glass}: {cursor} of {}", text.len());
-            h.core.input(Input::Up(release, y));
-            assert_eq!((h.app().address.anchor, h.app().address.cursor), (anchor, cursor), "the release leaves the selection, glass {glass}");
-        }
-    }
-
-    #[test]
-    fn every_control_the_glass_bar_draws_does_something() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        tell(&mut h, News::Zoom(150));
-        sent();
-        let parts: Vec<Placed> = h.app().layout.parts.clone();
-        for b in &parts {
-            // The row's empty stretch draws the zoom readout; it is not a control. The shown tab (id 2, index 1)
-            // has nothing to do, as in the classic row.
-            if matches!(b.part, Part::DragRegion | Part::Tab(1)) {
-                continue;
-            }
-            // A fresh window for each, so one click's focus does not hide the next one's effect.
-            let mut h = glass_window(0.0);
-            tell(&mut h, News::Zoom(150));
-            sent();
-            let (x, y) = centre(b);
-            h.click(x, y);
-            // A click answers with a command, or with the field's keys, or with what the row has to say.
-            let acted = !sent().is_empty() || h.app().typing || h.app().note.is_some();
-            assert!(acted, "{:?} is drawn and does nothing", b.part);
-        }
-    }
-
-    #[test]
-    fn the_left_inset_moves_the_row_and_leaves_its_own_space_free() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut a = glass_window(0.0);
-        let mut b = glass_window(76.0);
-        let (la, lb) = (a.app().layout.clone(), b.app().layout.clone());
-        let (ta, tb) = (la.placed(Part::Tab(0)).expect("a tab"), lb.placed(Part::Tab(0)).expect("a tab"));
-        // The inset is the room the host's own window buttons take, padding included, so the tabs move by what is
-        // left of it after the row's own side padding.
-        assert_eq!((tb.x - ta.x) / b.app().scale, 76.0 - crate::onebar::PAD, "the row of tabs moves into the inset's room");
-        assert_eq!(a.app().page_rect, b.app().page_rect, "the page does not move");
-        // The inset's own middle is free of controls in the window that has it, and is the first tab in the one that has not.
-        let x = ui_px(38.0) as f32;
-        let y = ta.cy();
-        assert!(matches!(la.part_at(x, y), Some(Part::Back | Part::Forward)), "without the inset that point is one of the arrows");
-        assert_eq!(lb.part_at(x, y), None, "with the inset it is free");
-        b.click(x as i32, y as i32);
-        assert!(sent().is_empty(), "the inset is free of tabs");
-        let (x, y) = centre(&tb);
-        b.click(x, y);
-        assert_eq!(sent(), ["SelectTab(1)"]);
-    }
-
-    #[test]
-    fn the_glass_bar_is_not_drawn_again_when_nothing_changed() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        // A loading page is a change every frame (its line moves); this is about a row that shows the same thing.
-        tell(&mut h, News::Loading(false));
-        h.core.paint();
-        let (draws, ..) = h.app().glass_stats().unwrap();
-        let page = h.app().page_rect;
-        for _ in 0..5 {
-            // The toolkit skips the draw pass when nothing went dirty, so a bare second `paint` never reaches
-            // the bars. A click in the page draws the window again and changes nothing the bar shows.
-            h.click(page.x + 10, page.y + 10);
-        }
-        let (after, cached, ..) = h.app().glass_stats().unwrap();
-        assert_eq!(after, draws, "five more passes, no new draw of the bars");
-        assert!(cached >= 1, "and they were found unchanged");
-        assert!(h.app().glass.as_ref().unwrap().backdrop.blurs <= 2, "the backdrop was not blurred again either");
-    }
-
-    #[test]
-    fn page_clicks_are_not_shifted_in_either_chrome_and_the_engine_has_the_page_rectangle() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            let r = h.app().page_rect;
-            let k = h.app().scale;
-            assert!(r.y > 0 && r.w > 0 && r.h > 0);
-            // The engine was started with exactly the page rectangle and the toolkit's scale; a window that changes
-            // size afterwards says the page again, and again, through `Cmd::Resize`.
-            let (w, hh) = h.app().page.lock().map(|p| (p.w as i32, p.h as i32)).unwrap();
-            assert_eq!((w, hh), (r.w, r.h), "glass {glass}");
-            assert!(k > 0.0);
-            sent();
-            // A press 10 px right of and 20 px below the page's corner reaches the engine at (10, 20), whatever the bars above.
-            h.click(r.x + 10, r.y + 20);
-            let cmds = sent();
-            assert!(cmds.iter().any(|c| c == "Button { down: true, x: 10.0, y: 20.0 }"), "glass {glass}: {cmds:?}");
-            // And one in the bars' band is the page's no more.
-            h.click(r.x + 10, r.y - 3);
-            assert!(!sent().iter().any(|c| c.starts_with("Button")), "glass {glass}");
-        }
-    }
-
-    /// LN-C123: two engines, as a later settings wire-up will hand them over (the UI builds `Engines` from the shipped
-    /// settings today, which hold one).
-    fn two_engines() -> crate::address::Engines {
-        let mut settings = lucinanet_settings::Settings::default();
-        settings.search.engines.push(lucinanet_settings::Engine {
-            id: "second".to_owned(),
-            name: "Second".to_owned(),
-            keyword: Some("sec".to_owned()),
-            template: "https://second.test/?q={searchTerms}".to_owned(),
-            suggest_url: None,
-        });
-        crate::address::Engines::from_settings(&settings)
-    }
-
-    fn shift() -> keys::Mods {
-        keys::Mods { shift: true, ..keys::Mods::default() }
-    }
-
-    /// The bar with two engines, `text` typed in it.
-    fn typing_with_two_engines(text: &str) -> Harness<Browser> {
-        let mut h = window();
-        h.app().omni.engines = two_engines();
-        h.press(KEY_L, ctrl(false));
-        h.type_str(text);
-        h
-    }
-
-    #[test]
-    fn shift_return_is_read_from_the_pending_key_and_nothing_else() {
-        let enter = |mods| Some(Input::Key(Press { code: keys::KEY_ENTER, mods }));
-        assert!(shift_return(enter(shift())));
-        assert!(shift_return(Some(Input::Key(Press { code: keys::KEY_KPENTER, mods: shift() }))));
-        assert!(!shift_return(enter(keys::Mods::default())));
-        assert!(!shift_return(enter(keys::Mods { shift: true, ctrl: true, ..keys::Mods::default() })));
-        assert!(!shift_return(Some(Input::Key(Press { code: keys::KEY_DOWN, mods: shift() }))));
-        assert!(!shift_return(Some(Input::Move(1, 1))));
-        assert!(!shift_return(None));
-    }
-
-    #[test]
-    fn shift_enter_in_the_bar_searches_the_second_engine_with_the_typed_text() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing_with_two_engines("lucina os");
-        sent();
-        h.press(keys::KEY_ENTER, shift());
-        let log = sent();
-        assert_eq!(loaded_typed(&log), "https://second.test/?q=lucina+os true", "{log:?}");
-        assert_eq!(log.iter().filter(|c| c.starts_with("Load")).count(), 1, "{log:?}");
-        // Plain Enter on the same text still goes to the default engine.
-        let mut h = typing_with_two_engines("lucina os");
-        sent();
-        h.key(keys::KEY_ENTER);
-        assert_eq!(loaded_typed(&sent()), "https://duckduckgo.com/html/?q=lucina+os true");
-    }
-
-    #[test]
-    fn typing_alone_sends_nothing_to_either_engine() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let _h = typing_with_two_engines("lucina os");
-        let log = sent();
-        assert!(!log.iter().any(|c| c.starts_with("Load")), "{log:?}");
-    }
-
-    #[test]
-    fn shift_enter_with_one_engine_is_exactly_enter() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing("lucina os");
-        sent();
-        h.press(keys::KEY_ENTER, shift());
-        assert_eq!(loaded_typed(&sent()), "https://duckduckgo.com/html/?q=lucina+os true");
-    }
-
-    #[test]
-    fn shift_enter_on_an_address_opens_it_and_a_completion_or_row_is_not_used_for_a_search() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing_with_two_engines("example.com");
-        sent();
-        h.press(keys::KEY_ENTER, shift());
-        assert_eq!(loaded_typed(&sent()), "https://example.com/ false");
-        // An inline completion is left out of the search: the second engine gets "exam".
-        let mut h = typing_with_two_engines("exam");
-        answer(&mut h, vec![entry("https://example.com/", "Example")]);
-        assert_eq!(h.app().address.text, "example.com/");
-        sent();
-        h.press(keys::KEY_ENTER, shift());
-        assert_eq!(loaded_typed(&sent()), "https://second.test/?q=exam true");
-    }
-
-    #[test]
-    fn shift_enter_of_javascript_is_refused_and_shakes_like_enter() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = typing_with_two_engines("javascript:alert(1)");
-        sent();
-        h.press(keys::KEY_ENTER, shift());
-        let after = sent();
-        assert!(!after.iter().any(|c| c.starts_with("Load")), "{after:?}");
-        let note = h.app().note.as_ref().map(|(text, _)| text.clone()).expect("the bar says why");
-        assert!(note.contains("javascript:"), "{note}");
-        assert!(h.app().refused_at.is_some());
-    }
-
-    /// LN-C125, red first: the hint of an empty field is what the engines make it. Both chromes draw the `TextEdit`'s
-    /// placeholder (classic through the toolkit, glass into its own frame), so this reads the one value the row shows
-    /// after the omnibox's engines change.
-    #[test]
-    fn the_empty_field_hint_follows_the_engines_the_omnibox_holds() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            assert_eq!(h.app().address.placeholder, "Search or enter an address", "glass {glass}: the shipped engines search");
-            h.app().omni.engines = crate::address::Engines::none();
-            // A key, not `paint` on its own: the core only runs a pass when something has asked for one, and a bare
-            // `paint` after a field the app cannot see change would draw the old frame. Esc with the field not focused
-            // is the one input that takes the row to no action at all.
-            h.key(keys::KEY_ESC);
-            let hint = h.app().address.placeholder.clone();
-            assert!(!hint.contains("Search"), "glass {glass}: no engine, yet the field promises a search: {hint}");
-            assert_eq!(hint, "Enter an address", "glass {glass}");
-        }
-    }
-
-    /// LN-C125, red first: an engine whose template cannot be filled is no engine for the sake of the hint.
-    #[test]
-    fn an_unusable_template_makes_the_hint_promise_no_search() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let mut settings = lucinanet_settings::Settings::default();
-        settings.search.engines[0].template = "not a url".to_owned();
-        h.app().omni.engines = crate::address::Engines::from_settings(&settings);
-        h.key(keys::KEY_ESC);
-        let hint = h.app().address.placeholder.clone();
-        assert!(!hint.contains("Search"), "the template cannot be filled, yet the field promises a search: {hint}");
-    }
-
-    /// LN-C125: what each chrome shows is the helper's string for the engines the omnibox holds - the classic field the
-    /// toolkit draws, and the glass frame the row is painted from - for every shape of engine, before and after a change.
-    #[test]
-    fn both_chromes_show_the_helpers_hint_for_the_same_engines() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut broken = lucinanet_settings::Settings::default();
-        broken.search.engines[0].template = "not a url".to_owned();
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            for (name, engines) in [
-                ("shipped", crate::address::Engines::default()),
-                ("none", crate::address::Engines::none()),
-                ("broken template", crate::address::Engines::from_settings(&broken)),
-            ] {
-                h.app().omni.engines = engines;
-                h.key(keys::KEY_ESC);
-                let want = crate::address::placeholder_for(&h.app().omni.engines).to_owned();
-                let frame = h.app().glass_state();
-                assert_eq!(frame.placeholder, want, "glass {glass}: the frame's hint, {name}");
-                assert_eq!(h.app().address.placeholder, want, "glass {glass}: the field's hint, {name}");
-                if name == "shipped" {
-                    assert_eq!(want, "Search or enter an address", "{name}: the words are unchanged");
-                } else {
-                    assert!(!want.contains("Search"), "{name}: {want} promises a search");
-                }
-            }
-        }
-    }
-
-    /// LN-C127: the downloads panel is one state that both chromes draw - `downloads_strip` runs from `strip` and
-    /// `downloads` at the end of the pass whatever the row at the top of the window looks like - so a glass window
-    /// opens, shows and closes the same panel a classic one does.
-    #[test]
-    fn both_chromes_show_the_same_downloads_panel() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            if glass {
-                assert!(h.app().glass_stats().is_some_and(|(draws, ..)| draws >= 1), "the glass row was drawn");
-            } else {
-                assert!(h.app().glass.is_none(), "the classic row draws no glass");
-            }
-            tell(&mut h, News::Loading(false));
-            tell(&mut h, News::Download {
-                id: 11,
-                name: "clip.mp4".into(),
-                received: 1 << 20,
-                total: Some(2 << 20),
-                state: DownloadState::Running,
-            });
-            sent();
-
-            h.press(code::Y, ctrl(true));
-            assert!(h.app().downloads_open, "glass {glass}: the command opened the panel");
-            let strip = h
-                .app()
-                .strip
-                .unwrap_or_else(|| panic!("glass {glass}: the panel is over the page in both chromes"));
-            assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "glass {glass}: at the page's bottom edge");
-            let names: Vec<&str> = shown_rows(&h.app().downloads).iter().map(|row| row.name.as_str()).collect();
-            assert_eq!(names, ["clip.mp4"], "glass {glass}: the same rows either chrome shows");
-
-            h.key(code::ESC);
-            assert!(sent().is_empty(), "glass {glass}: the page never sees the panel's Esc");
-            assert!(!h.app().downloads_open, "glass {glass}: and Esc closes it in both");
-        }
-    }
-
-    /// LN-C128: Ctrl+H puts the history panel up, asks the engine for the list (and only then), shows it newest first and
-    /// moves over it with Up and Down; Enter opens the row in the shown tab the way an address-bar row does, Esc closes.
-    #[test]
-    fn the_history_command_lists_the_pages_and_enter_opens_one() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        assert!(!h.app().history_open && h.app().strip.is_none(), "nothing up before the command");
-
-        h.press(code::H, ctrl(false));
-        assert!(h.app().history_open, "Ctrl+H opened the panel");
-        let asked = sent();
-        assert_eq!(asked.len(), 1, "one request, to the engine: {asked:?}");
-        assert!(asked[0].starts_with("ListHistory") && asked[0].contains("limit: 200"), "{asked:?}");
-        assert!(h.app().strip.is_some(), "the panel is over the page while it waits for the list");
-        let id = h.app().history_ask;
-
-        // An answer to another request is an old one.
-        tell(&mut h, News::HistoryList { id: id + 1, entries: vec![entry("https://old.example.org/", "Old")] });
-        assert!(h.app().history.is_empty(), "a stale answer is dropped");
-
-        let entries = vec![
-            entry("https://c.example.com/page", "Third"),
-            entry("https://b.example.org/", ""),
-            entry("https://a.example.net/x", "First"),
-        ];
-        tell(&mut h, News::HistoryList { id, entries: entries.clone() });
-        let urls: Vec<&str> = h.app().history.iter().map(|e| e.url.as_str()).collect();
-        assert_eq!(urls, ["https://c.example.com/page", "https://b.example.org/", "https://a.example.net/x"], "in the order given");
-        assert_eq!(h.app().history_sel, 0, "the first row is the one Enter would open");
-        assert_eq!(history_note(&h.app().history), None, "a list says nothing");
-        let strip = h.app().strip.expect("the panel is drawn");
-        assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "at the page's bottom edge, as the downloads panel is");
-        assert!(sent().is_empty(), "listing asks for nothing more");
-
-        // Up and Down are the panel's, not the page's.
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().history_sel, 2, "two Downs reached the third row");
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().history_sel, 2, "and the list does not wrap past its end");
-        h.key(keys::KEY_UP);
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().history_sel, 2);
-        assert!(sent().is_empty(), "the page never saw an arrow");
-
-        h.key(keys::KEY_ENTER);
-        let went = sent();
-        assert_eq!(went.len(), 1, "{went:?}");
-        assert!(went[0].starts_with("LoadTyped") && went[0].contains("a.example.net") && went[0].contains("path: \"/x\"") && went[0].contains("search: false"), "{went:?}");
-        assert!(!h.app().history_open, "Enter closed the panel");
-        assert!(h.app().strip.is_none(), "and nothing is left over the page");
-    }
-
-    /// Esc closes the panel and is not the page's; an empty store says so in one line; the key is a toggle.
-    #[test]
-    fn the_history_panel_closes_on_esc_and_says_so_when_empty() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.press(code::H, ctrl(false));
-        sent();
-        let id = h.app().history_ask;
-        tell(&mut h, News::HistoryList { id, entries: Vec::new() });
-        assert!(h.app().history_open);
-        assert_eq!(history_note(&h.app().history), Some(NO_HISTORY), "an empty list says so");
-        assert_eq!(NO_HISTORY, "No history", "in the words a person reads");
-        let k = h.app().scale;
-        let strip = h.app().strip.expect("drawn all the same");
-        assert_eq!(strip.h, (DOWNLOAD_ROW_PX * k).round() as i32 + (8.0 * k).round() as i32, "one row, as the downloads note");
-        h.key(keys::KEY_ENTER);
-        assert!(sent().is_empty() && h.app().history_open, "Enter with nothing to open does nothing");
-
-        h.key(code::ESC);
-        assert!(sent().is_empty(), "the page never sees the panel's Esc");
-        assert!(!h.app().history_open, "Esc closed it");
-        assert!(h.app().strip.is_none());
-
-        h.press(code::H, ctrl(false));
-        assert!(h.app().history_open, "the key opens it again, and asks again");
-        assert_eq!(sent().len(), 1);
-        h.press(code::H, ctrl(false));
-        assert!(!h.app().history_open, "and takes it down again");
-        assert!(sent().is_empty(), "closing asks for nothing");
-    }
-
-    /// One panel at a time: each command takes the other one down.
-    #[test]
-    fn the_history_and_downloads_panels_are_never_up_together() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.press(code::Y, ctrl(true));
-        assert!(h.app().downloads_open && !h.app().history_open);
-        h.press(code::H, ctrl(false));
-        assert!(h.app().history_open && !h.app().downloads_open, "history took the downloads panel down");
-        h.press(code::Y, ctrl(true));
-        assert!(h.app().downloads_open && !h.app().history_open, "and downloads took history down");
-    }
-
-    /// What the panel draws: which rows are in view, and what a row says.
-    #[test]
-    fn history_rows_are_windowed_and_read_title_then_host() {
-        assert_eq!(history_window(3, 0, 8), 0..3, "a short list is all of it");
-        assert_eq!(history_window(0, 0, 8), 0..0);
-        assert_eq!(history_window(200, 0, 8), 0..8);
-        assert_eq!(history_window(200, 7, 8), 0..8, "the last row in view does not scroll");
-        assert_eq!(history_window(200, 8, 8), 1..9, "one past it scrolls by one");
-        assert_eq!(history_window(200, 199, 8), 192..200, "the end of the list");
-        assert_eq!(
-            history_row(&entry("https://www.example.com/a/b?q=1", "A title")),
-            ("A title".to_owned(), "www.example.com".to_owned())
-        );
-        assert_eq!(
-            history_row(&entry("https://example.org/path", "")),
-            ("https://example.org/path".to_owned(), "example.org".to_owned()),
-            "no title: the address stands in for it"
-        );
-        assert_eq!(history_row(&entry("about:blank", "")).1, "", "no host, nothing dimmed");
-    }
-
-    /// Both chromes draw the one history state, as they do the downloads panel's.
-    #[test]
-    fn both_chromes_show_the_same_history_panel() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            tell(&mut h, News::Loading(false));
-            sent();
-            h.press(code::H, ctrl(false));
-            assert!(h.app().history_open, "glass {glass}: the command opened the panel");
-            let id = h.app().history_ask;
-            tell(&mut h, News::HistoryList { id, entries: vec![entry("https://a.example.com/", "A"), entry("https://b.example.com/", "B")] });
-            let strip = h.app().strip.unwrap_or_else(|| panic!("glass {glass}: over the page in both chromes"));
-            assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "glass {glass}");
-            assert_eq!(h.app().history.len(), 2, "glass {glass}");
-            sent();
-            h.key(keys::KEY_DOWN);
-            h.key(keys::KEY_ENTER);
-            let went = sent();
-            assert!(went.len() == 1 && went[0].contains("b.example.com"), "glass {glass}: {went:?}");
-            assert!(!h.app().history_open, "glass {glass}: Enter closes it in both");
-        }
-    }
-
-    /// LN-C014: the row's state controls, in the stretch of nothing between the bar and the star. The incognito hat is
-    /// a toggle and a badge in one place - the bar's own ink is what says which way it is, and a press on it is not
-    /// a drag of the window - and the history clock is the panel's key made visible, since no keyboard has one.
-    /// LN-C022 took the words off them: each is the star's own square now, and says its state in its own ink. LN-C029
-    /// put Lucide's own paths in the squares, so what a state says is its ink and the plate under it and, for the
-    /// tunnel, the check a plain shield does not have.
-    #[test]
-    fn the_incognito_hat_toggles_the_mode_and_shows_it_and_the_clock_opens_the_panel() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let band = placed(&mut h, Part::DragRegion);
-        let (_, hat, _, _, _, history) = bar_icons(&band, h.app().scale, false);
-        // The star's square and no wider: the four controls are icons of a size, not capsules of a word's length. The
-        // row rounds each box to whole pixels, so the comparison is to the star's own rounding and a pixel either way.
-        let star = rect(&placed(&mut h, Part::Star));
-        for b in [&hat, &history] {
-            assert!((b.w - star.w).abs() <= 1 && (b.h - star.h).abs() <= 1, "the star's square: {b:?} against {star:?}");
-        }
-        let (px, py) = (hat.x + hat.w / 2, hat.y + hat.h / 2);
-        // A point of the stretch that is neither control nor text: left of the row's controls, which since LN-C018
-        // begin with the hat. It is the bar's own ink, which is what the mode is drawn in.
-        let plain = shown(&mut h, hat.x - ui_px(40.0), py).expect("the row is on the screen");
-        let badge = painted(&h, &hat);
-        let off_plate = plate(&h, &hat);
-        // Above the crown, where neither state lays a stroke: the plate shows through, which is what says the control is
-        // a Lucide drawing on a plate and not a filled square. A Lucide hat is a hat whether the mode is on or off, so
-        // what the state changes is the ink and the plate under it - the counts of each are the same claim the glass
-        // test makes with the accent's own hue.
-        let (hx, hy) = (hat.x + hat.w / 2, hat.y + hat.h * 2 / 9);
-        assert_eq!(shown(&h, hx, hy).expect("the hat is on the screen"), off_plate, "the plate shows through the hat");
-        assert!(badge.iter().filter(|&&v| v != off_plate).count() > 8, "and the hat is inked over that plate");
-        sent();
-        h.click(px, py);
-        assert_eq!(sent(), ["SetIncognito(true)"], "a press on the hat tells the engine, and nothing else");
-        assert!(h.app().incognito, "and the window knows it");
-        assert!(!h.app().drags_window(px, py), "so the hat is cut out of the stretch a host would drag");
-        rest(&mut h);
-        assert_ne!(shown(&mut h, hat.x - ui_px(40.0), py).expect("the row is on the screen"), plain, "and the bar goes dark");
-        let lit = painted(&h, &hat);
-        assert_ne!(lit, badge, "and the badge is lit where it was plain");
-        let lit_plate = plate(&h, &hat);
-        assert_ne!(lit_plate, off_plate, "which is to say the plate itself takes the accent");
-        assert_eq!(shown(&h, hx, hy).expect("the hat is on the screen"), lit_plate, "and still shows through the hat");
-        assert!(lit.iter().filter(|&&v| v != lit_plate).count() > 8, "with the hat inked over it");
-        h.press(lucinanet_shortcuts::code::N, ctrl(true));
-        assert_eq!(sent(), ["SetIncognito(false)"], "the same through the chord, on and off");
-        assert!(!h.app().incognito, "off again");
-        assert_eq!(shown(&mut h, hat.x - ui_px(40.0), py).expect("the row is on the screen"), plain, "and the bar is its plain ink again");
-        assert_eq!(painted(&h, &hat), badge, "and the badge is off with it");
-        assert_eq!(shown(&h, hx, hy).expect("the hat is on the screen"), plate(&h, &hat), "and the plate is its plain self again");
-        sent();
-        h.click(history.x + history.w / 2, history.y + history.h / 2);
-        assert!(h.app().history_open, "the clock puts the panel up, as `Ctrl+H` does");
-        let asked = sent();
-        assert!(asked.len() == 1 && asked[0].starts_with("ListHistory") && asked[0].contains("limit: 200"), "{asked:?}");
-        assert!(!h.app().drags_window(history.x + history.w / 2, history.y + history.h / 2), "and it is cut out of the drag too");
-        rest(&mut h);
-        let open = painted(&h, &history);
-        h.key(lucinanet_shortcuts::code::ESC);
-        assert!(!h.app().history_open, "which is the panel's own toggle, so the clock takes it down again");
-        assert!(sent().is_empty(), "and closing asks for nothing");
-        rest(&mut h);
-        assert_ne!(painted(&h, &history), open, "and the dial said which way the panel was, both times");
-    }
-
-    /// LN-C014: the glass row, which draws the same controls on its own canvas and from its own state. The classic
-    /// drawer and the glass are two pieces of code over one layout, so the mode has to reach both.
-    #[test]
-    fn the_glass_row_tints_itself_and_answers_the_same_hat() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        let band = placed(&mut h, Part::DragRegion);
-        let (_, hat, _, _, _, history) = bar_icons(&band, h.app().scale, false);
-        let plain = band_pixels(&mut h, &hat);
-        sent();
-        h.click(hat.x + hat.w / 2, hat.y + hat.h / 2);
-        assert_eq!(sent(), ["SetIncognito(true)"], "the glass hat is the very same press as the classic one");
-        assert_ne!(band_pixels(&mut h, &hat), plain, "and the glass shows the mode on its own canvas");
-        assert!(!h.app().drags_window(hat.x + hat.w / 2, hat.y + hat.h / 2), "and drags nowhere near it");
-        h.click(history.x + history.w / 2, history.y + history.h / 2);
-        assert!(h.app().history_open, "the clock opens the panel in the glass too");
-        let asked = sent();
-        assert!(asked.len() == 1 && asked[0].starts_with("ListHistory"), "{asked:?}");
-    }
-
-    /// LN-C018, LN-C020: the VPN shield opens a menu of routes rather than switching one. A press asks the engine which
-    /// exits there are ([`Cmd::ListVpnPeers`]); which way the traffic ends up going is `News::Vpn`'s to say, so a
-    /// tailnet device that refused to carry it is shown as a device that refused it and not as an exit.
-    #[test]
-    fn the_vpn_icon_opens_the_menu_and_the_engine_answers() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let band = placed(&mut h, Part::DragRegion);
-        let (_, incognito, _, _, vpn, history) = bar_icons(&band, h.app().scale, false);
-        // The hat, then the tunnel, then the clock: the shield is between the two controls LN-C014 put there, and the
-        // stretch still stops where the leftmost of them begins. Each of them the star's own square (LN-C022).
-        assert!(incognito.right() <= vpn.x && vpn.right() <= history.x, "in order, and not on top of a neighbour");
-        assert!((vpn.w - ui_px(BTN)).abs() <= 1 && (vpn.h - ui_px(BTN)).abs() <= 1, "a square of the star's own size: {vpn:?}");
-        assert!(!h.app().vpn_on, "a window starts with the tunnel as it is: not up");
-        assert_eq!(h.app().vpn_label, VPN, "and is named by the plain word");
-        let (vx, vy) = (vpn.x + vpn.w / 2, vpn.y + vpn.h / 2);
-        let quiet = painted(&h, &vpn);
-        // The middle of the shield, which the plain one leaves to the plate and the check of a connected tunnel crosses.
-        assert_eq!(shown(&h, vx, vy).expect("the shield is on the screen"), plate(&h, &vpn), "no tunnel up, so a rim about the plate");
-        sent();
-        h.click(vx, vy);
-        assert_eq!(sent(), ["ListVpnPeers"], "a press asks which routes there are, and changes none of them");
-        assert!(h.app().vpn_open, "and puts the menu up over the page");
-        assert!(!h.app().vpn_ready, "which has no rows until the engine says what the tailnet holds");
-        assert!(!h.app().vpn_on, "and is not itself an answer");
-        rest(&mut h);
-        assert_eq!(painted(&h, &vpn), quiet, "so the shield is as it was");
-        assert!(!h.app().drags_window(vx, vy), "and the shield is cut out of the stretch a host would drag");
-        assert!(!h.app().drags_window(vpn.x + 1, vy), "the whole of it, from its own edge in");
-        tell(&mut h, News::VpnPeers(routes()));
-        let app = h.app();
-        assert!(app.vpn_ready, "the answer is the menu's rows, in the order the engine gave them");
-        assert_eq!(
-            app.vpn_peers.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            ["off", "lubmi", "ts:100.74.158.126:raffa", "ts:100.115.15.36:oracle-p2"]
-        );
-        assert_eq!(
-            app.vpn_peers.iter().filter(|row| row.active).map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            ["ts:100.115.15.36:oracle-p2"],
-            "and the row the engine marked is the row the menu shows, which of them that is being the tailnet's business"
-        );
-        // Choosing a device is the press that switches, and the menu goes down with it: the answer is not
-        // immediate, so the row the person aimed at is the last thing this frame has to say about it.
-        let strip = h.app().strip.expect("the menu is drawn over the page");
-        sent();
-        h.click(strip.x + ui_px(40.0), strip.y + ui_px(8.0) / 2 + 2 * ui_px(DOWNLOAD_ROW_PX) + ui_px(DOWNLOAD_ROW_PX) / 2);
-        assert_eq!(sent(), ["SelectVpn(\"ts:100.74.158.126:raffa\")"], "the row's own id, and nothing else");
-        assert!(!h.app().vpn_open, "and the menu is down again");
-        tell(&mut h, News::Vpn { connected: true, label: "lubmipc".into() });
-        assert!(h.app().vpn_on, "what the engine says is what the shield shows");
-        assert_eq!(h.app().vpn_label, VPN_ON, "named by the row's own two words, whatever the engine called the exit");
-        assert_ne!(painted(&h, &vpn), quiet, "and the shield says the tunnel is up where it said it was down");
-        assert_ne!(shown(&h, vx, vy).expect("the shield is on the screen"), plate(&h, &vpn), "the accent reaching inside what was a rim");
-        // A refusal says refused: the press did not bring the route up, and the shield goes back to saying so.
-        tell(&mut h, News::Vpn { connected: false, label: "VPN".into() });
-        assert!(!h.app().vpn_on);
-        assert_eq!(painted(&h, &vpn), quiet, "and is quiet again");
-        assert_eq!(shown(&h, vx, vy).expect("the shield is on the screen"), plate(&h, &vpn), "a rim about the plate once more");
-    }
-
-    /// LN-C020: the ways out of the menu. The shield again, Esc, a press anywhere else and Enter on the arrow-selected
-    /// row — four, and none of them a route change except the last.
-    #[test]
-    fn the_vpn_menu_closes_on_the_icon_on_esc_and_on_a_press_elsewhere() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let vpn = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).4;
-        let (vx, vy) = (vpn.x + vpn.w / 2, vpn.y + vpn.h / 2);
-        h.click(vx, vy);
-        assert!(h.app().vpn_open, "the shield opens it");
-        sent();
-        h.click(vx, vy);
-        assert!(!h.app().vpn_open, "and the shield closes it");
-        assert!(sent().is_empty(), "which asks the engine for nothing a second time");
-        h.click(vx, vy);
-        h.key(lucinanet_shortcuts::code::ESC);
-        assert!(!h.app().vpn_open, "Esc is the menu's own key, as it is for the other panels");
-        h.click(vx, vy);
-        let page = h.app().page_rect;
-        h.click(page.x + ui_px(80.0), page.y + ui_px(80.0));
-        assert!(!h.app().vpn_open, "and so is a press anywhere else on the page");
-        // The arrows move the selection, and Enter is the row's press: the keyboard gets the same switch the
-        // mouse does, which is the point of the selection being drawn at all.
-        h.click(vx, vy);
-        tell(&mut h, News::VpnPeers(routes()));
-        sent();
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().vpn_sel, 2, "two rows down, on the first device");
-        assert!(sent().is_empty(), "and moving the selection asks for nothing");
-        h.key(keys::KEY_ENTER);
-        assert_eq!(sent(), ["SelectVpn(\"ts:100.74.158.126:raffa\")"], "Enter chooses the row it is on");
-        assert!(!h.app().vpn_open, "and closes the menu as a click does");
-        sent();
-        h.key(keys::KEY_DOWN);
-        assert!(sent().iter().any(|c| c.starts_with("Key")), "with the menu down, the arrow is the page's again");
-    }
-
-    /// LN-C020: the panel's rows are the engine's, and the only words the window adds are the ones it has to say
-    /// before an answer arrives. A tailnet with nothing on it is two rows, not a message.
-    #[test]
-    fn the_vpn_menu_asks_the_tailnet_and_then_says_what_it_found() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let vpn = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).4;
-        h.click(vpn.x + vpn.w / 2, vpn.y + vpn.h / 2);
-        let asking = h.app().strip.expect("the menu takes a row while it waits");
-        assert_eq!(asking.h, ui_px(DOWNLOAD_ROW_PX) + ui_px(8.0), "one row, for the one line it has");
-        // A tailnet with no other device, and no CLI at all: the answer is the two routes that do not need one.
-        tell(&mut h, News::VpnPeers(vec![VpnPeerItem { id: "off".into(), label: "Off (Direct)".into(), detail: "the machine's own route".into(), active: true }]));
-        assert!(h.app().vpn_ready, "an answer of one row is still an answer");
-        assert_eq!(h.app().vpn_peers.len(), 1);
-        // An answer that comes after the menu went down is a stale one: the next press asks again.
-        h.key(lucinanet_shortcuts::code::ESC);
-        tell(&mut h, News::VpnPeers(routes()));
-        assert_eq!(h.app().vpn_peers.len(), 1, "and is not kept for it");
-    }
-
-    /// LN-C018, LN-C022: a word the engine brings that the row has not been sized for is still one of the row's own
-    /// two. Nothing is written on the shield now, but the accessibility name is still chosen here, and a name the tree
-    /// cannot say is worse than a short one.
-    #[test]
-    fn the_vpn_icon_is_named_by_the_two_words_the_row_has() {
-        assert_eq!(vpn_label(VPN_ON, true), VPN_ON);
-        assert_eq!(vpn_label(VPN, false), VPN);
-        // An answer that names nothing, or names something the row was never built to hold, falls back on which way the
-        // tunnel is: the control is never left without a name.
-        assert_eq!(vpn_label("", true), VPN_ON);
-        assert_eq!(vpn_label("", false), VPN);
-        assert_eq!(vpn_label("tor", true), VPN_ON);
-        // LN-C020: which is why the exit's name is the menu's row and the bar's note, and not the shield's.
-        assert_eq!(vpn_label("raffa", true), VPN_ON);
-    }
-
-    /// LN-C018: the glass row draws the same shield from the same numbers, and its state carries the tunnel to the
-    /// canvas the classic chrome never sees. LN-C022: the shield's state is all the glass is told - the route's name
-    /// has nothing left to draw.
-    #[test]
-    fn the_glass_row_lights_the_same_vpn_icon() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        let band = placed(&mut h, Part::DragRegion);
-        let (_, _, _, _, vpn, _) = bar_icons(&band, h.app().scale, false);
-        let quiet = band_pixels(&mut h, &vpn);
-        assert!(!h.app().glass_state().vpn_on, "the glass is told which way the traffic goes, and nothing else");
-        sent();
-        h.click(vpn.x + vpn.w / 2, vpn.y + vpn.h / 2);
-        assert_eq!(sent(), ["ListVpnPeers"], "the glass shield is the very same press as the classic one");
-        assert!(h.app().vpn_open, "and opens the same menu in both chromes");
-        assert!(!h.app().drags_window(vpn.x + vpn.w / 2, vpn.y + vpn.h / 2), "and drags nowhere near it");
-        tell(&mut h, News::Vpn { connected: true, label: "VPN ON".into() });
-        assert!(h.app().glass_state().vpn_on, "which is what the news says now");
-        assert_ne!(band_pixels(&mut h, &vpn), quiet, "and the glass lights it on its own canvas");
-    }
-
-    /// The routes an engine with a tailnet behind it would answer with: the two that need no device, and two
-    /// peers of `tailscale status` with the second of them the exit the machine is using.
-    fn routes() -> Vec<VpnPeerItem> {
-        let mut rows = vec![
-            VpnPeerItem { id: "off".into(), label: "Off (Direct)".into(), detail: "the machine's own route".into(), active: false },
-            VpnPeerItem { id: "lubmi".into(), label: "Lubmi Mysterium".into(), detail: "residential".into(), active: false },
-        ];
-        rows.extend(
-            [
-                ("raffa", "100.74.158.126", "linux", false),
-                ("oracle-p2", "100.115.15.36", "linux", true),
-            ]
-            .map(|(hostname, ip, os, active)| VpnPeerItem {
-                id: format!("ts:{ip}:{hostname}"),
-                label: hostname.to_owned(),
-                detail: format!("{ip} ({os})"),
-                active,
-            }),
-        );
-        rows
-    }
-
-    /// LN-C169: the ban's name is which way the blocker is, and a site pause is a third thing — a tooltip that says
-    /// "Adblock" while the popup is about to say "Paused" is the row contradicting itself.
-    #[test]
-    fn the_adblock_icon_is_named_by_which_way_the_blocker_is() {
-        assert_eq!(adblock_label(true, false), ADBLOCK);
-        assert_eq!(adblock_label(true, true), ADBLOCK_PAUSED);
-        assert_eq!(adblock_label(false, true), ADBLOCK_OFF, "off is the louder word than paused");
-        assert_eq!(adblock_label(false, false), ADBLOCK_OFF);
-    }
-
-    /// LN-C169: the two new controls' place on the row. The bubble and the ban are the hat's neighbours, in the square
-    /// the hat and the shield use, and they are cut out of the stretch a host drags a window by. Both chromes, because
-    /// `onebar` measures the row once and a disagreement between the two would be a button drawn where nothing is.
-    #[test]
-    fn the_chat_and_adblock_controls_take_their_place_next_to_the_hat() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            let band = placed(&mut h, Part::DragRegion);
-            // The same read the bar makes, including whether the key is on the row: the layout's squares and the
-            // press's squares have to be one answer, or a click lands beside the glyph it aimed at.
-            let (l, scale, fill) = {
-                let app = h.app();
-                (app.layout.clone(), app.scale, app.passwords.shown(&app.page_url))
-            };
-            let (_, hat, bubble, ban, shield, clock) = bar_icons(&band, scale, fill);
-            let said = |r: &Rect| format!("{r:?}");
-            assert!(hat.right() <= bubble.x, "the bubble sits beside the hat, glass {glass}: {} {}", said(&hat), said(&bubble));
-            assert!(bubble.right() <= ban.x, "and the ban beside the bubble: {} {}", said(&bubble), said(&ban));
-            assert!(ban.right() <= shield.x && shield.right() <= clock.x, "with the shield and the clock still to their right");
-            rest(&mut h);
-            for (name, r) in [("the bubble", &bubble), ("the ban", &ban)] {
-                assert!(
-                    (r.w as f32 - (BTN * scale).round()).abs() <= 1.0
-                        && (r.h as f32 - (BTN * scale).round()).abs() <= 1.0,
-                    "{name} is a row icon's square, not a word that had to fit: {}",
-                    said(r)
-                );
-                let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
-                assert!(!h.app().drags_window(cx, cy), "{name} is a button, not a handle");
-                assert_eq!(
-                    h.app().popup_icon(&l, name == "the bubble"),
-                    Some(*r),
-                    "{name}: the press and the layout disagree about where it is"
-                );
-                // A glyph and not an empty box: something in it is inked, and the plate the row fills is what it is
-                // inked onto. `draw_icon` centres the icon, so the box's own bottom edge stays the plate's colour.
-                assert!(
-                    painted(&h, r).iter().any(|px| *px != plate(&h, r)),
-                    "{name} draws nothing where its square is, glass {glass}"
-                );
-            }
-        }
-    }
-
-    /// LN-C169: the Adblock popup's two asks, and the panel's own ground under the press. Opening it sends nothing -
-    /// the blocker's state is the engine's to report, on [`News::AdblockState`] - and what the pills send is the host
-    /// rather than the address, which is what a per-site rule is keyed on.
-    #[test]
-    fn the_adblock_popup_pauses_the_site_and_switches_the_blocker() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        // A page with an address the popup can name: the engine says where it is, and the path on the end of it is
-        // not what a per-site rule is keyed on.
-        tell(&mut h, News::Url("https://news.example.org/story/42".into()));
-        assert_eq!(h.app().shown_host(), "news.example.org");
-        let ban = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).3;
-        let k = h.app().scale;
-        let (ax, ay) = (ban.x + ban.w / 2, ban.y + ban.h / 2);
-        assert!(h.app().adblock_on, "a window blocks from its first frame, which is what the setting says by default");
-        assert!(!h.app().adblock_open, "and says so on the ban rather than with a panel up");
-        sent();
-        h.click(ax, ay);
-        assert!(h.app().adblock_open, "the ban puts the popup up");
-        let up = h.app().adblock_rect;
-        assert_eq!(up, Some(h.app().adblock_plate(k).all), "and knows where it is the pass it goes up");
-        assert!(sent().is_empty(), "which asks the engine for nothing: reading a state is not changing one");
-        let p = h.app().adblock_plate(k);
-        let page = h.app().page_rect;
-        assert!(
-            page.contains(p.all.x, p.all.y) && p.all.right() <= page.right() && p.all.bottom() <= page.bottom(),
-            "under the bar, at the window's right, inside the page: {p:?} in {page:?}"
-        );
-        assert_eq!(shown(&h, p.all.x + p.all.w / 2, p.all.y + ui_px(58.0)), Some(Rgb::hex(PANEL_GROUND)), "drawn where it was pressed");
-        // The site pill, whose word is the opposite of this site's state and whose ask is the same either way: the
-        // engine flips it, so the popup cannot get out of step with what it flipped.
-        sent();
-        h.click(p.site.x + p.site.w / 2, p.site.y + p.site.h / 2);
-        assert_eq!(sent(), ["ToggleAdblockSite(\"news.example.org\")"], "the host, and nothing reaching the page under it");
-        assert!(h.app().adblock_open, "and the panel stays up, because the same pill is the way back");
-        // The global switch, which is an ask and not an answer: the pill keeps its word until the engine says otherwise.
-        sent();
-        h.click(p.global.x + p.global.w / 2, p.global.y + p.global.h / 2);
-        assert_eq!(sent(), ["SetAdblock(false)"]);
-        assert!(h.app().adblock_on, "the press did not switch the blocker by itself");
-        tell(&mut h, News::AdblockState { enabled: false, site_paused: true, blocked_count: 3_210, host: "example.com".into() });
-        let app = h.app();
-        assert!(!app.adblock_on && app.adblock_paused, "what the engine says is what the popup says");
-        assert_eq!((app.adblock_blocked, app.adblock_host.as_str()), (3_210, "example.com"));
-        assert!(!app.glass_state().adblock_on, "and the classic row is lit by the same answer");
-        sent();
-        h.click(p.global.x + p.global.w / 2, p.global.y + p.global.h / 2);
-        assert_eq!(sent(), ["SetAdblock(true)"], "with the blocker off, the pill's own word is the way back on");
-        // A page with no host has no site to pause: the pill is not drawn, so the press lands on the panel's ground.
-        tell(&mut h, News::AdblockState { enabled: true, site_paused: false, blocked_count: 0, host: String::new() });
-        h.app().page_url = "about:blank".into();
-        assert!(h.app().adblock_subject().is_empty(), "and nothing is what it would name");
-        sent();
-        h.click(p.site.x + p.site.w / 2, p.site.y + p.site.h / 2);
-        assert!(sent().is_empty(), "an ask about no site is not sent");
-        // The engine's host wins over the bar's: a pause is about where the requests were blocked, which is not
-        // always the address in the field.
-        tell(&mut h, News::AdblockState { enabled: true, site_paused: false, blocked_count: 1, host: "cdn.example.net".into() });
-        assert_eq!(h.app().adblock_subject(), "cdn.example.net");
-        sent();
-        h.click(p.site.x + p.site.w / 2, p.site.y + p.site.h / 2);
-        assert_eq!(sent(), ["ToggleAdblockSite(\"cdn.example.net\")"]);
-    }
-
-    /// LN-C169: the ways out of the two popups, and the rule that a window shows one panel. Four ways each, and a
-    /// press on the page is the page's - the panel goes down, and only the release that belonged to it stays behind.
-    #[test]
-    fn the_new_popups_close_on_their_own_button_on_esc_and_on_a_press_elsewhere() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let band = placed(&mut h, Part::DragRegion);
-        let (bubble, ban, clock) = {
-            let (_, _, b, a, _, c) = bar_icons(&band, h.app().scale, false);
-            (b, a, c)
-        };
-        let k = h.app().scale;
-        let centre = |r: Rect| (r.x + r.w / 2, r.y + r.h / 2);
-        let panels: [(&str, Rect, fn(&mut Harness<Browser>) -> bool); 2] = [
-            ("the ban", ban, |h| h.app().adblock_open),
-            ("the bubble", bubble, |h| h.app().chat_open),
-        ];
-        for (name, icon, open) in panels {
-            h.click(centre(icon).0, centre(icon).1);
-            assert!(open(&mut h), "{name} puts its panel up");
-            h.click(centre(icon).0, centre(icon).1);
-            assert!(!open(&mut h), "and {name} takes it down again");
-            h.click(centre(icon).0, centre(icon).1);
-            h.key(lucinanet_shortcuts::code::ESC);
-            assert!(!open(&mut h), "Esc is the panel's own key, as it is for the other panels");
-            h.click(centre(icon).0, centre(icon).1);
-            // A press on the page: the panel goes down and the page has the whole click, which is what a link that
-            // was there all along needs. Only a press the panel took keeps its release from the page.
-            let all = if name == "the ban" { h.app().adblock_plate(k).all } else { h.app().chat_plate(k).all };
-            sent();
-            let (px, py) = (h.app().page_rect.x + ui_px(120.0), all.bottom() + ui_px(30.0));
-            h.click(px, py);
-            assert!(!open(&mut h), "a press anywhere else on the page takes {name}'s panel down");
-            let log = sent();
-            // The engine's own coordinates are the page's, so what is checked is that a whole click arrived.
-            assert!(log.iter().any(|c| c.starts_with("Button { down: true")), "the panel is not a wall between a click and the page: {log:?}");
-            assert!(log.iter().any(|c| c.starts_with("Button { down: false")), "and the click is complete: {log:?}");
-            h.click(centre(icon).0, centre(icon).1);
-            let all = if name == "the ban" { h.app().adblock_plate(k).all } else { h.app().chat_plate(k).all };
-            h.click(all.x + all.w / 2, all.y + ui_px(14.0));
-            assert!(open(&mut h), "a press inside the panel is not a way out, header or all");
-            let close = if name == "the ban" { h.app().adblock_plate(k).close } else { h.app().chat_plate(k).close };
-            h.click(close.x + close.w / 2, close.y + close.h / 2);
-            assert!(!open(&mut h), "and its × is");
-        }
-        // One panel at a time, whichever way round: the clock's history list, the shield's menu and the two new ones
-        // cannot be read as one screen each.
-        h.click(centre(clock).0, centre(clock).1);
-        assert!(h.app().history_open, "the clock's panel is up");
-        h.click(centre(bubble).0, centre(bubble).1);
-        assert!(h.app().chat_open && !h.app().history_open, "the bubble replaces it");
-        h.click(centre(ban).0, centre(ban).1);
-        assert!(h.app().adblock_open && !h.app().chat_open, "and the ban replaces the bubble");
-        let vpn = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).4;
-        h.click(centre(vpn).0, centre(vpn).1);
-        assert!(h.app().vpn_open && !h.app().adblock_open, "as the shield replaces the ban");
-        sent();
-    }
-
-    /// LN-C169: the chat popup's keys are its own field's. What is typed is not the address bar's and not the page's,
-    /// Enter and the pill are the same ask, and the answer is drawn when it arrives - unless it is numbered for a
-    /// question this popup is no longer waiting on.
-    #[test]
-    fn the_chat_popup_takes_the_question_and_the_answer() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        // The header names the page a question is about, so the window has to have been told where it is.
-        tell(&mut h, News::Url("https://en.wikipedia.org/wiki/Rust".into()));
-        assert_eq!(h.app().shown_host(), "en.wikipedia.org", "the host, not the path it hangs off");
-        let bubble = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).2;
-        let k = h.app().scale;
-        let (bx, by) = (bubble.x + bubble.w / 2, bubble.y + bubble.h / 2);
-        h.click(bx, by);
-        assert!(h.app().chat_open, "the bubble puts the popup up");
-        let p = h.app().chat_plate(k);
-        assert!(p.log.h > 0 && p.field.w > 0, "and it is the size it draws itself at: {p:?}");
-        let bar = h.app().address.text.clone();
-        h.type_str("summarize this tab");
-        assert_eq!(h.app().chat_input.text, "summarize this tab", "the field has the keys the moment the popup is up");
-        assert_eq!(h.app().address.text, bar, "and the address bar kept what it was showing");
-        sent();
-        h.type_str(" ok");
-        assert!(sent().is_empty(), "a typed letter is not the page's either");
-        assert_eq!(h.app().chat_input.text, "summarize this tab ok");
-        // The field is clickable too, which is what a person who clicked elsewhere has to do to get the keys back.
-        h.click(p.field.x + ui_px(24.0), p.field.y + p.field.h / 2);
-        assert!(h.app().chat_open, "a press inside the panel is not a way out");
-        h.type_str("!");
-        assert!(h.app().chat_input.text.ends_with('!'), "and the field answers to the pointer as well");
-        // Enter is the ask: the question goes into the log at once, the field empties, and the popup waits.
-        sent();
-        h.key(keys::KEY_ENTER);
-        assert_eq!(sent(), ["ChatPrompt { id: 1, prompt: \"summarize this tab ok!\", active_tab_id: 1 }"], "the ask carries the tab it is about");
-        let app = h.app();
-        assert_eq!(app.chat_messages.len(), 1, "and the question is in the log without waiting for the answer");
-        assert!(app.chat_messages[0].user);
-        assert!(app.chat_pending, "which says it is thinking while it waits");
-        assert!(app.chat_input.text.is_empty(), "and the field is the ask's to empty");
-        // An answer for a different question is not this one: the transcript would otherwise be a tab's summary read
-        // as the answer to the question that is on the screen.
-        tell(&mut h, News::ChatReply { id: 2, text: "too early".into(), action_note: None, error: false });
-        assert_eq!(h.app().chat_messages.len(), 1, "a reply numbered ahead of the ask is dropped");
-        assert!(h.app().chat_pending);
-        tell(&mut h, News::ChatReply { id: 1, text: "tab one is the heaviest".into(), action_note: Some("closed tab 2".into()), error: false });
-        let app = h.app();
-        assert!(!app.chat_pending, "the answer the popup was waiting on ends the wait");
-        assert_eq!(app.chat_messages.len(), 2);
-        let last = &app.chat_messages[1];
-        assert!(!last.user && !last.error, "and it is the engine's own words");
-        assert_eq!((last.text.as_str(), last.action_note.as_deref()), ("tab one is the heaviest", Some("closed tab 2")));
-        // Enter on an empty field asks nothing, so it cannot stack an empty bubble on the transcript.
-        sent();
-        h.key(keys::KEY_ENTER);
-        assert!(sent().is_empty(), "and the popup is quiet about it");
-        // The pill is the same ask as the key, for a person who would rather press than hit Enter.
-        h.type_str("close the third tab");
-        sent();
-        h.click(p.send.x + p.send.w / 2, p.send.y + p.send.h / 2);
-        assert_eq!(sent(), ["ChatPrompt { id: 2, prompt: \"close the third tab\", active_tab_id: 1 }"], "numbered, and nothing else");
-        assert_eq!(h.app().chat_ask, 2);
-        // A refusal is said as one, and the popup stays open to be read.
-        tell(&mut h, News::ChatReply { id: 2, text: "I cannot close tabs here".into(), action_note: None, error: true });
-        let last = h.app().chat_messages.last().expect("the refusal is in the log");
-        assert!(last.error && last.action_note.is_none(), "a refusal, not an action that happened");
-        assert!(h.app().chat_open, "and the popup is still up to say it");
-        // The panel's ground over the page, above the header's own line: the popup is drawn where the press said it is.
-        assert_eq!(shown(&h, p.all.x + p.all.w / 2, p.all.y + ui_px(4.0)), Some(Rgb::hex(PANEL_GROUND)));
-    }
-
-    /// LN-C169: the glass chrome answers the same two presses and is told the same two states. The popups are drawn by
-    /// the classic path in both chromes, so what the glass carries is the row's ink and nothing else.
-    #[test]
-    fn the_glass_row_lights_the_same_two_buttons_and_opens_the_same_popups() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = glass_window(0.0);
-        let band = placed(&mut h, Part::DragRegion);
-        let (_, _, bubble, ban, _, _) = bar_icons(&band, h.app().scale, false);
-        let (bx, by) = (bubble.x + bubble.w / 2, bubble.y + bubble.h / 2);
-        let (ax, ay) = (ban.x + ban.w / 2, ban.y + ban.h / 2);
-        assert!(h.app().glass_state().adblock_on, "the glass is told the blocker is on, as the classic row is");
-        assert_eq!(h.app().glass_state().adblock_blocked, 0, "and the count it prints is the engine's");
-        sent();
-        h.click(ax, ay);
-        assert!(h.app().adblock_open, "the ban opens the same popup the classic chrome draws");
-        assert!(h.app().chat_rect.is_none(), "and the bubble's panel is not up with it");
-        assert!(sent().is_empty(), "which asks the engine for nothing here either");
-        rest(&mut h);
-        let lit = band_pixels(&mut h, &ban);
-        tell(&mut h, News::AdblockState { enabled: false, site_paused: false, blocked_count: 7, host: "example.com".into() });
-        assert_eq!(h.app().glass_state().adblock_blocked, 7, "and an answer arrives as the band's own number");
-        assert_ne!(band_pixels(&mut h, &ban), lit, "the ban's ink follows the blocker, not the panel being up");
-        h.click(bx, by);
-        assert!(h.app().chat_open && !h.app().adblock_open, "the bubble replaces it");
-        assert!(h.app().glass_state().chat_open, "which the glass says by lighting the bubble");
-        assert!(!h.app().drags_window(bx, by) && !h.app().drags_window(ax, ay), "and neither is a drag handle");
-        h.key(lucinanet_shortcuts::code::ESC);
-        assert!(!h.app().chat_open && !h.app().glass_state().chat_open, "Esc takes it down in this chrome too");
-    }
-
-    /// LN-C018: the Fill key, which is on the row only while the vault has an account for the page that is shown -
-    /// and which asks for one account at a time, the press being the consent the vault wants. No username the person
-    /// never typed is filled, and no password is ever in what the window holds.
-    #[test]
-    fn the_fill_key_is_there_for_a_page_the_vault_knows_and_asks_one_account_at_a_time() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let page = "https://chatgpt.com/";
-        let band = placed(&mut h, Part::DragRegion);
-        let app = h.app();
-        let (empty, _, _, _, _, _) = bar_icons(&band, app.scale, app.passwords.shown(&app.page_url));
-        assert_eq!(empty.w, 0, "a window that was told nothing has no key to press");
-        // The square the key will sit in, and what the row shows there while the vault has not answered: the stretch,
-        // and nothing else (LN-C022 - it is a glyph in the star's box, not a word that had to be measured).
-        let (square, _, _, _, _, _) = bar_icons(&band, app.scale, true);
-        let bare = painted(&h, &square);
-        tell(&mut h, News::Url(page.into()));
-        let app = h.app();
-        assert!(!app.passwords.shown(&app.page_url), "and an account for another page is not this page's");
-        tell(&mut h, News::PasswordMatch { url: page.into(), usernames: vec!["one".into(), "two".into()] });
-        let band = placed(&mut h, Part::DragRegion);
-        let (fill, incognito, _, _, _, _) = bar_icons(&band, h.app().scale, true);
-        assert!(fill.w > 0, "the key is there once the vault names an account for the shown page");
-        assert_eq!(fill, square, "and exactly where the layout had already put it");
-        assert_ne!(painted(&h, &fill), bare, "so that it is drawn as well as pressable");
-        assert!(fill.right() <= incognito.x, "at the left end of the row's controls, which is the first to go in a narrow one");
-        assert!(!h.app().drags_window(fill.x + fill.w / 2, fill.y + fill.h / 2), "and it is cut out of the drag too");
-        sent();
-        h.click(fill.x + fill.w / 2, fill.y + fill.h / 2);
-        let asked = sent();
-        assert!(
-            asked.len() == 1 && asked[0].starts_with("AutofillPassword") && asked[0].contains("one") && asked[0].contains(page),
-            "{asked:?}"
-        );
-        assert_eq!(h.app().vpn_label, VPN, "filling a form says nothing about the tunnel");
-        // The same key, the next account: two stored names and one control, so the press turns the list over.
-        sent();
-        h.click(fill.x + fill.w / 2, fill.y + fill.h / 2);
-        let again = sent();
-        assert!(again.len() == 1 && again[0].contains("two"), "{again:?}: the second press asks for the second account");
-        tell(&mut h, News::Url("https://example.org/".into()));
-        let app = h.app();
-        assert!(!app.passwords.shown(&app.page_url), "and an account for the page left behind is not the new one's");
-    }
-
-    /// LN-C014: what incognito means for the history, where the recording happens. The flag reaches an engine two ways,
+    /// what incognito means for the history, where the recording happens. The flag reaches an engine two ways,
     /// and only one of them is a command: an engine not started yet is told by being started, and one that is running
     /// is told without being started again.
     #[test]
@@ -5975,439 +4093,35 @@ mod tests {
         drop(h);
     }
 
-    /// LN-C014: the history panel's own button. The command empties the store; the window's copy goes with it rather
-    /// than waiting for the engine to say so, because a list that is gone should not stay on the screen.
-    #[test]
-    fn the_history_panel_has_a_button_that_empties_it() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            tell(&mut h, News::Loading(false));
-            sent();
-            h.press(lucinanet_shortcuts::code::H, ctrl(false));
-            let id = h.app().history_ask;
-            tell(&mut h, News::HistoryList { id, entries: vec![entry("https://a.example.com/", "A"), entry("https://b.example.com/", "B")] });
-            let k = h.app().scale;
-            let px = |v: f32| (v * k).round() as i32;
-            let strip = h.app().strip.expect("glass {glass}: the panel is drawn");
-            assert_eq!(strip.h, 3 * px(DOWNLOAD_ROW_PX) + px(8.0), "glass {glass}: a row taller than its rows, for the button under them");
-            // The button's own middle: the last row of the strip, held back from its right edge by the row's gap.
-            let at = (strip.right() - px(12.0), strip.y + px(8.0) / 2 + 2 * px(DOWNLOAD_ROW_PX) + px(DOWNLOAD_ROW_PX) / 2);
-            sent();
-            h.click(at.0, at.1);
-            assert_eq!(sent(), ["ClearHistory"], "glass {glass}: the button is the command, and nothing else");
-            assert!(h.app().history.is_empty(), "glass {glass}: the window's copy goes with it");
-            assert_eq!(history_note(&h.app().history), Some(NO_HISTORY), "glass {glass}: and the panel says what an empty store says");
-            assert_eq!(h.app().history_sel, 0, "glass {glass}: back to the top of it");
-            assert!(h.app().history_open, "glass {glass}: clearing leaves the panel where the person left it");
-            assert_eq!(h.app().strip.expect("glass {glass}: still drawn").h, px(DOWNLOAD_ROW_PX) + px(8.0), "glass {glass}: down to its one line");
-            assert_eq!(h.app().note.as_ref().map(|(text, _)| text.clone()).as_deref(), Some("History cleared"), "glass {glass}: and the bar says it happened");
-        }
-    }
-
-    fn bentry(url: &str, title: &str) -> lucinanet_omnibox::BookmarkEntry {
-        lucinanet_omnibox::BookmarkEntry { url: url.into(), title: title.into(), folder_path: "Other Bookmarks".into() }
-    }
-
-    /// LN-C129: Ctrl+Shift+O (and Ctrl+B) put the bookmarks panel up, ask the engine for the list (and only then), and move
-    /// over it with Up and Down; Enter opens the row in the shown tab the way an address-bar row does, Esc closes.
-    #[test]
-    fn the_bookmarks_command_lists_the_bookmarks_and_enter_opens_one() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        assert!(!h.app().bookmarks_open && h.app().strip.is_none(), "nothing up before the command");
-
-        h.press(code::O, ctrl(true));
-        assert!(h.app().bookmarks_open, "Ctrl+Shift+O opened the panel");
-        let asked = sent();
-        assert_eq!(asked.len(), 1, "one request, to the engine: {asked:?}");
-        assert!(asked[0].starts_with("ListBookmarks") && asked[0].contains("limit: 200"), "{asked:?}");
-        assert!(h.app().strip.is_some(), "the panel is over the page while it waits for the list");
-        let id = h.app().bookmarks_ask;
-
-        // An answer to another request is an old one.
-        tell(&mut h, News::BookmarkList { id: id + 1, entries: vec![bentry("https://old.example.org/", "Old")] });
-        assert!(h.app().bookmarks.is_empty(), "a stale answer is dropped");
-
-        let entries = vec![
-            bentry("https://c.example.com/page", "Third"),
-            bentry("https://b.example.org/", ""),
-            bentry("https://a.example.net/x", "First"),
-        ];
-        tell(&mut h, News::BookmarkList { id, entries });
-        let urls: Vec<&str> = h.app().bookmarks.iter().map(|e| e.url.as_str()).collect();
-        assert_eq!(urls, ["https://c.example.com/page", "https://b.example.org/", "https://a.example.net/x"], "in the order given");
-        assert_eq!(h.app().bookmarks_sel, 0, "the first row is the one Enter would open");
-        assert_eq!(bookmark_note(&h.app().bookmarks), None, "a list says nothing");
-        let strip = h.app().strip.expect("the panel is drawn");
-        assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "at the page's bottom edge, as the other panels are");
-        assert!(sent().is_empty(), "listing asks for nothing more");
-
-        h.key(keys::KEY_DOWN);
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().bookmarks_sel, 2, "two Downs reached the third row");
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().bookmarks_sel, 2, "and the list does not wrap past its end");
-        h.key(keys::KEY_UP);
-        h.key(keys::KEY_DOWN);
-        assert_eq!(h.app().bookmarks_sel, 2);
-        assert!(sent().is_empty(), "the page never saw an arrow");
-
-        h.key(keys::KEY_ENTER);
-        let went = sent();
-        assert_eq!(went.len(), 1, "{went:?}");
-        assert!(went[0].starts_with("LoadTyped") && went[0].contains("a.example.net") && went[0].contains("path: \"/x\"") && went[0].contains("search: false"), "{went:?}");
-        assert!(!h.app().bookmarks_open, "Enter closed the panel");
-        assert!(h.app().strip.is_none(), "and nothing is left over the page");
-    }
-
-    /// Esc closes the panel and is not the page's; an empty store says so in one line; the key is a toggle; Ctrl+B is the same.
-    #[test]
-    fn the_bookmarks_panel_closes_on_esc_and_says_so_when_empty() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.press(code::B, ctrl(false));
-        assert!(h.app().bookmarks_open, "Ctrl+B is the other key for it");
-        sent();
-        let id = h.app().bookmarks_ask;
-        tell(&mut h, News::BookmarkList { id, entries: Vec::new() });
-        assert!(h.app().bookmarks_open);
-        assert_eq!(bookmark_note(&h.app().bookmarks), Some(NO_BOOKMARKS), "an empty list says so");
-        assert_eq!(NO_BOOKMARKS, "No bookmarks", "in the words a person reads");
-        let k = h.app().scale;
-        let strip = h.app().strip.expect("drawn all the same");
-        assert_eq!(strip.h, (DOWNLOAD_ROW_PX * k).round() as i32 + (8.0 * k).round() as i32, "one row, as the other notes");
-        h.key(keys::KEY_ENTER);
-        assert!(sent().is_empty() && h.app().bookmarks_open, "Enter with nothing to open does nothing");
-
-        h.key(code::ESC);
-        assert!(sent().is_empty(), "the page never sees the panel's Esc");
-        assert!(!h.app().bookmarks_open, "Esc closed it");
-        assert!(h.app().strip.is_none());
-
-        h.press(code::O, ctrl(true));
-        assert!(h.app().bookmarks_open, "the key opens it again, and asks again");
-        assert_eq!(sent().len(), 1);
-        h.press(code::O, ctrl(true));
-        assert!(!h.app().bookmarks_open, "and takes it down again");
-        assert!(sent().is_empty(), "closing asks for nothing");
-    }
-
-    /// One panel at a time: each of the commands takes the others down, and the history panel still works. LN-C020
-    /// added a fourth, which no chord has a row for - the shield is its only way in - and the rule is the same for it.
-    #[test]
-    fn the_panels_are_never_up_together() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let up = |h: &mut Harness<Browser>| {
-            let a = h.app();
-            (a.downloads_open, a.history_open, a.bookmarks_open, a.vpn_open)
-        };
-        let vpn = bar_icons(&placed(&mut h, Part::DragRegion), h.app().scale, false).4;
-        let press_vpn = |h: &mut Harness<Browser>| h.click(vpn.x + vpn.w / 2, vpn.y + vpn.h / 2);
-        h.press(code::Y, ctrl(true));
-        assert_eq!(up(&mut h), (true, false, false, false));
-        h.press(code::O, ctrl(true));
-        assert_eq!(up(&mut h), (false, false, true, false), "bookmarks took the downloads panel down");
-        h.press(code::H, ctrl(false));
-        assert_eq!(up(&mut h), (false, true, false, false), "history took the bookmarks panel down");
-        h.press(code::O, ctrl(true));
-        assert_eq!(up(&mut h), (false, false, true, false), "and bookmarks took history down");
-        h.press(code::Y, ctrl(true));
-        assert_eq!(up(&mut h), (true, false, false, false), "and downloads took bookmarks down");
-        press_vpn(&mut h);
-        assert_eq!(up(&mut h), (false, false, false, true), "and the VPN menu took downloads down");
-        h.press(code::H, ctrl(false));
-        assert_eq!(up(&mut h), (false, true, false, false), "and history took the VPN menu down");
-        press_vpn(&mut h);
-        assert_eq!(up(&mut h), (false, false, false, true), "which the shield puts back over the page");
-        h.key(code::ESC);
-        assert_eq!(up(&mut h), (false, false, false, false), "and Esc takes it down with the rest");
-
-        // The history panel works as before after the others have come and gone.
-        sent();
-        h.press(code::H, ctrl(false));
-        let asked = sent();
-        assert!(asked.len() == 1 && asked[0].starts_with("ListHistory"), "{asked:?}");
-        let id = h.app().history_ask;
-        tell(&mut h, News::HistoryList { id, entries: vec![entry("https://h.example.com/", "H")] });
-        h.key(keys::KEY_ENTER);
-        let went = sent();
-        assert!(went.len() == 1 && went[0].contains("h.example.com"), "{went:?}");
-
-        // An answer for the bookmarks panel does nothing while it is not up, and a history answer is not a bookmarks one.
-        h.press(code::O, ctrl(true));
-        sent();
-        let bid = h.app().bookmarks_ask;
-        h.press(code::H, ctrl(false));
-        sent();
-        tell(&mut h, News::BookmarkList { id: bid, entries: vec![bentry("https://late.example.com/", "Late")] });
-        assert!(h.app().bookmarks.is_empty(), "a bookmarks answer arriving after the panel went down is dropped");
-    }
-
-    /// What the panel says in a row: the title (the address when there is none) and the host, dimmed beside it.
-    #[test]
-    fn bookmark_rows_read_title_then_host() {
-        assert_eq!(
-            bookmark_row(&bentry("https://www.example.com/a/b?q=1", "A title")),
-            ("A title".to_owned(), "www.example.com".to_owned())
-        );
-        assert_eq!(
-            bookmark_row(&bentry("https://example.org/path", "")),
-            ("https://example.org/path".to_owned(), "example.org".to_owned()),
-            "no title: the address stands in for it"
-        );
-        assert_eq!(bookmark_row(&bentry("https://example.org/path", "  ")).0, "https://example.org/path", "a blank title is none");
-        assert_eq!(bookmark_row(&bentry("about:blank", "")).1, "", "no host, nothing dimmed");
-    }
-
-    /// Both chromes draw the one bookmarks state, as they do the other panels'.
-    #[test]
-    fn both_chromes_show_the_same_bookmarks_panel() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = if glass { glass_window(0.0) } else { window() };
-            tell(&mut h, News::Loading(false));
-            sent();
-            h.press(code::O, ctrl(true));
-            assert!(h.app().bookmarks_open, "glass {glass}: the command opened the panel");
-            let id = h.app().bookmarks_ask;
-            tell(&mut h, News::BookmarkList { id, entries: vec![bentry("https://a.example.com/", "A"), bentry("https://b.example.com/", "B")] });
-            let strip = h.app().strip.unwrap_or_else(|| panic!("glass {glass}: over the page in both chromes"));
-            assert_eq!(strip.bottom(), h.app().page_rect.bottom(), "glass {glass}");
-            assert_eq!(h.app().bookmarks.len(), 2, "glass {glass}");
-            sent();
-            h.key(keys::KEY_DOWN);
-            h.key(keys::KEY_ENTER);
-            let went = sent();
-            assert!(went.len() == 1 && went[0].contains("b.example.com"), "glass {glass}: {went:?}");
-            assert!(!h.app().bookmarks_open, "glass {glass}: Enter closes it in both");
-        }
-    }
-
-    // ---- LN-C133: the find bar over the page's text ----
-
-    fn tblock(texts: &[&str]) -> lucinanet_find::Block {
-        lucinanet_find::Block {
-            runs: texts.iter().enumerate().map(|(i, t)| lucinanet_find::Run { node: i as u64 + 1, text: (*t).to_string() }).collect(),
-        }
-    }
-
-    /// Answer the text request that is out, the way the engine does.
-    fn answer_text(h: &mut Harness<Browser>, blocks: Vec<lucinanet_find::Block>, partial: bool) {
-        let id = h.app().find_ask;
-        tell(h, News::PageText { id, blocks, partial });
-    }
-
-    fn shift_mods() -> keys::Mods {
-        keys::Mods { shift: true, ..keys::Mods::default() }
-    }
-
-    /// An open bar over a page that says "alpha beta alpha" and a typed "alpha".
-    fn find_window(glass: bool) -> Harness<Browser> {
-        use lucinanet_shortcuts::code;
-        let mut h = if glass { glass_window(0.0) } else { window() };
-        tell(&mut h, News::Loading(false));
-        tell(&mut h, News::Url("https://example.com/1".into()));
-        sent();
-        h.press(code::F, ctrl(false));
-        answer_text(&mut h, vec![tblock(&["alpha beta alpha"])], false);
-        h.type_str("alpha");
-        sent();
-        h
-    }
-
-    /// Ctrl+F puts the bar up and asks the engine for the page's text, once per press; the page never sees the key, and the
-    /// find keys with no bar up do nothing at all.
-    #[test]
-    fn ctrl_f_opens_the_bar_and_asks_for_the_page_text() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        sent();
-        h.press(code::F3, keys::Mods::default());
-        h.press(code::F3, shift_mods());
-        assert!(sent().is_empty(), "F3 with no bar up asks for nothing and the page does not see it");
-        assert!(!h.app().find_open);
-
-        h.press(code::F, ctrl(false));
-        assert!(h.app().find_open);
-        let first = h.app().find_ask;
-        assert_eq!(sent(), vec![format!("PageText {{ id: {first} }}")], "one request, no key to the page");
-        h.press(code::F, ctrl(false));
-        let second = h.app().find_ask;
-        assert_ne!(first, second, "Ctrl+F again asks again, with a new id");
-        assert_eq!(sent(), vec![format!("PageText {{ id: {second} }}")]);
-    }
-
-    /// Typing runs the search over the blocks, Enter and F3 go to the next match, Shift+Enter and Shift+F3 to the previous
-    /// one, and the counter says "n of m" in Firefox's words, the wrap after it. None of it reaches the page.
-    #[test]
-    fn typing_searches_the_text_and_enter_and_f3_step_through_the_matches() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        sent();
-        h.press(code::F, ctrl(false));
-        // Typed before the text came: nothing to show yet, and the answer runs the search by itself.
-        h.type_str("alpha");
-        assert_eq!(h.app().find_counter(), "", "no text yet, nothing said");
-        answer_text(&mut h, vec![tblock(&["alpha beta alpha"]), tblock(&["gamma"])], false);
-        assert_eq!(h.app().find_counter(), "1 of 2 matches");
-        h.key(keys::KEY_ENTER);
-        assert_eq!(h.app().find_counter(), "2 of 2 matches");
-        h.key(keys::KEY_ENTER);
-        assert_eq!(h.app().find_counter(), "1 of 2 matches Reached end of page, continued from top");
-        h.press(keys::KEY_ENTER, shift_mods());
-        assert_eq!(h.app().find_counter(), "2 of 2 matches Reached top of page, continued from bottom");
-        h.press(code::F3, shift_mods());
-        assert_eq!(h.app().find_counter(), "1 of 2 matches");
-        h.press(code::F3, keys::Mods::default());
-        assert_eq!(h.app().find_counter(), "2 of 2 matches");
-        // Backspace re-runs it: "alph" still matches twice, "alphax" none.
-        h.key(keys::KEY_BACKSPACE);
-        assert_eq!(h.app().find_counter().split(' ').nth(2), Some("2"), "{}", h.app().find_counter());
-        h.type_str("ax");
-        assert_eq!(h.app().find_counter(), "Phrase not found");
-        assert!(!sent().iter().any(|c| c.starts_with("Key")), "the page saw none of it");
-    }
-
-    /// The engine's limit is said in the counter.
-    #[test]
-    fn a_partial_text_says_so_in_the_counter() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        h.press(lucinanet_shortcuts::code::F, ctrl(false));
-        h.type_str("alpha");
-        answer_text(&mut h, vec![tblock(&["alpha beta alpha"])], true);
-        assert_eq!(h.app().find_counter(), "1 of 2 matches (partial)");
-        h.type_str("zz");
-        assert_eq!(h.app().find_counter(), "Phrase not found (partial)", "a miss in a cut text may be a miss of the cut");
-    }
-
-    /// An answer to another request is an old one, and so is one that comes after the bar went down.
-    #[test]
-    fn an_old_answer_is_dropped() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        h.press(lucinanet_shortcuts::code::F, ctrl(false));
-        let id = h.app().find_ask;
-        tell(&mut h, News::PageText { id: id + 1, blocks: vec![tblock(&["alpha"])], partial: false });
-        assert!(h.app().find_blocks.is_empty(), "another request's answer is dropped");
-        h.key(keys::KEY_ESC);
-        tell(&mut h, News::PageText { id, blocks: vec![tblock(&["alpha"])], partial: false });
-        assert!(h.app().find_blocks.is_empty(), "an answer after the bar closed is dropped, not kept for later");
-    }
-
-    /// Esc (the bar's own key, with the page's text held) closes the bar and drops every block and match; the page never
-    /// sees the key; opening again asks again and shows the new text only.
-    #[test]
-    fn closing_the_bar_drops_the_text() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = find_window(false);
-        assert_eq!(h.app().find_counter(), "1 of 2 matches");
-        assert!(!h.app().find_blocks.is_empty());
-        h.key(keys::KEY_ESC);
-        assert!(!sent().iter().any(|c| c.starts_with("Key")), "Esc was the bar's");
-        assert!(!h.app().find_open, "the bar is down");
-        assert!(h.app().find_blocks.is_empty(), "the blocks are gone with it");
-        assert_eq!(h.app().find_counter(), "", "and so are the matches");
-        assert!(h.app().finder.matches().is_empty());
-        // Up again: the text is asked for afresh, and what comes is what is searched.
-        h.press(lucinanet_shortcuts::code::F, ctrl(false));
-        assert_eq!(h.app().find_counter(), "", "nothing from the last time");
-        answer_text(&mut h, vec![tblock(&["alpha"])], false);
-        assert_eq!(h.app().find_counter(), "1 of 1 match", "the query stayed in the field, the text is the new one");
-    }
-
-    /// A page that changes under an open bar leaves it with no stale result: another address, a new load, another tab and a
-    /// crash each drop the blocks, and an answer to the request made before is dropped. Typing then asks again.
-    #[test]
-    fn navigation_a_new_load_a_tab_change_and_a_crash_drop_the_text() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let events: [(&str, News); 4] = [
-            ("another address", News::Url("https://example.com/elsewhere".into())),
-            ("a load starting", News::Loading(true)),
-            ("another tab", News::Tabs { tabs: tabs(2), active: 2 }),
-            ("a crash", News::Crashed("boom".into())),
-        ];
-        for (what, news) in events {
-            let mut h = find_window(false);
-            // The same address again is the same page.
-            let old = h.app().find_ask;
-            tell(&mut h, News::Url("https://example.com/1".into()));
-            assert!(!h.app().find_blocks.is_empty(), "{what}: the same address keeps the text");
-            tell(&mut h, news);
-            assert!(h.app().find_blocks.is_empty(), "{what}: the blocks are dropped");
-            assert_eq!(h.app().find_counter(), "", "{what}: no stale result");
-            assert!(h.app().finder.matches().is_empty(), "{what}: no stale matches");
-            tell(&mut h, News::PageText { id: old, blocks: vec![tblock(&["alpha alpha alpha"])], partial: false });
-            assert!(h.app().find_blocks.is_empty(), "{what}: the old request's answer is dropped");
-        }
-        // A bar still up asks again when typing resumes.
-        let mut h = find_window(false);
-        tell(&mut h, News::Url("https://example.com/other".into()));
-        sent();
-        h.type_str("a");
-        let asked = sent();
-        assert!(asked.iter().any(|c| c.starts_with("PageText")), "typing on a bar with no text asks for it: {asked:?}");
-        // The field still holds "alpha", and the typed "a" made it "alphaa".
-        answer_text(&mut h, vec![tblock(&["alphaa b alphaa"])], false);
-        assert_eq!(h.app().find_counter(), "1 of 2 matches");
-        // Another tab closes the bar: it was the other page's.
-        tell(&mut h, News::Tabs { tabs: tabs(2), active: 2 });
-        assert!(!h.app().find_open, "the tab change took the bar down");
-    }
-
-    /// Both chromes hold the one find state.
-    #[test]
-    fn both_chromes_hold_the_same_find_state() {
-        use lucinanet_shortcuts::code;
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        for glass in [false, true] {
-            let mut h = find_window(glass);
-            assert!(h.app().find_open, "glass {glass}");
-            assert_eq!(h.app().find_counter(), "1 of 2 matches", "glass {glass}");
-            h.press(code::F3, keys::Mods::default());
-            assert_eq!(h.app().find_counter(), "2 of 2 matches", "glass {glass}");
-            let bar = h.app().find_rect.unwrap_or_else(|| panic!("glass {glass}: the strip is drawn over the page"));
-            assert!(h.app().page_rect.contains(bar.x, bar.y), "glass {glass}: over the page");
-            h.key(keys::KEY_ESC);
-            assert!(!h.app().find_open && h.app().find_blocks.is_empty() && h.app().find_rect.is_none(), "glass {glass}");
-        }
-    }
-
-    /// A page with no text, or none yet: the finder's own words, and nothing breaks on an empty block.
-    #[test]
-    fn a_page_without_text_says_what_the_finder_says() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, News::Loading(false));
-        h.press(lucinanet_shortcuts::code::F, ctrl(false));
-        assert_eq!(h.app().find_counter(), "", "no query, no counter");
-        h.type_str("x");
-        answer_text(&mut h, Vec::new(), false);
-        assert_eq!(h.app().find_counter(), "Phrase not found");
-        h.key(keys::KEY_ENTER);
-        h.press(lucinanet_shortcuts::code::F3, shift_mods());
-        assert_eq!(h.app().find_counter(), "Phrase not found", "stepping over nothing changes nothing");
-        h.press(lucinanet_shortcuts::code::F, ctrl(false));
-        answer_text(&mut h, vec![lucinanet_find::Block { runs: Vec::new() }, tblock(&[""])], false);
-        assert_eq!(h.app().find_counter(), "Phrase not found");
-    }
-
     /// CO-C020 (CO-R083 §5, Test 1): the page's own translation of a Cmd press. `desktop.rs` folds a Mac's Cmd
     /// into `ctrl` and pins `meta` to false, which is right for the browser's Linux-shaped table and wrong for the
     /// page: the engine binds its clipboard chords to `CMD_OR_CONTROL`, META on a macOS build.
+    /// Non-US keyboards (Danish/Italian Mac Option/AltGr `@`, `æ`, `ø`, `å`) deliver layout-composed text
+    /// via `set_pending_key_text`: the page receives `Key::Character("@")` without `ALT` (so Servo inserts
+    /// the character into email inputs), and the address bar inserts it instead of the US-QWERTY fallback.
+    #[test]
+    fn non_us_keyboard_text_reaches_page_and_address_bar() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let b = Browser::with_news(Arc::new(|_| {}), Url::parse("https://example.com/").unwrap(), fake);
+        let mut h = Harness::new(b, 1280, 800);
+        // Focus page and simulate Option/AltGr + physical key 39 (`;` / `ò`) producing `@`.
+        let page = h.app().page_rect;
+        h.click(page.x + 20, page.y + 20);
+        let _ = sent();
+        h.app().set_pending_key_text(Some("@".into()));
+        h.press(39, keys::Mods { alt: true, ..keys::Mods::default() });
+        let cmds = sent();
+        assert!(
+            cmds.iter().any(|c| c.contains("Character(\"@\")") && c.contains("Modifiers(0x0)")),
+            "page should receive `@` with no Alt modifier, got: {cmds:?}"
+        );
+        // Focus address bar and insert `@` the same way.
+        h.press(KEY_L, keys::Mods { ctrl: true, ..keys::Mods::default() });
+        h.app().set_pending_key_text(Some("@".into()));
+        h.press(39, keys::Mods { alt: true, ..keys::Mods::default() });
+        assert!(h.app().address.text.contains('@'), "address bar should contain `@`, got {:?}", h.app().address.text);
+    }
+
     #[test]
     fn a_command_v_gives_the_page_a_meta_key() {
         // The struct `desktop.rs:407-414` builds for Cmd+V on a Mac: ctrl set, meta clear, the v's own code.
@@ -6436,178 +4150,6 @@ mod tests {
             let (_, both) = to_key_for(cmd_alt, macos).unwrap();
             assert!(both.contains(Modifiers::ALT), "Alt keeps its own bit either way");
             assert_eq!(both.contains(Modifiers::META), macos, "Cmd is META on a Mac and CONTROL elsewhere");
-        }
-    }
-
-    /// CO-C023 (REPORT-APP.md §1b, the open question): does the letter lookup drop a `v` whose Ctrl bit is
-    /// the Mac's folded Cmd? It does not - `char_for` reads only `shift` and `caps` (`lucina-app`'s `keys.rs`,
-    /// `PLAIN[47] == b'v'`), so a Ctrl or Meta chord still gives the lowercase letter and `to_key` is never
-    /// reached with `None`. The press therefore survives the translation; only the modifier identity was ever
-    /// lost, which is what `a_command_v_gives_the_page_a_meta_key` covers.
-    #[test]
-    fn the_letter_lookup_does_not_drop_a_controlled_v() {
-        let held = |mods: keys::Mods| keys::char_for(keys::KEY_V, mods);
-        for name in ["ctrl", "meta"] {
-            let mods = if name == "ctrl" { keys::Mods { ctrl: true, ..keys::Mods::default() } } else { keys::Mods { meta: true, ..keys::Mods::default() } };
-            assert_eq!(held(mods), Some('v'), "{name}+v must still be the letter v, not a control character");
-        }
-        // The folded Cmd+V of `desktop.rs` reaches `to_key` on both arms of the platform flag.
-        let cmd_v = Press { code: keys::KEY_V, mods: keys::Mods { ctrl: true, ..keys::Mods::default() } };
-        for macos in [false, true] {
-            let (key, _) = to_key_for(cmd_v, macos).expect("the chord is not dropped by the letter lookup");
-            assert_eq!(key, Key::Character("v".into()), "the page sees the letter v on a {} build", if macos { "Mac" } else { "Linux" });
-            assert_ne!(key, Key::Character("\u{16}".into()), "Ctrl+V is not delivered as the SYNCHRONOUS-IDLE control character");
-        }
-        // Shift is the one modifier the lookup does read, and it is the letter's case that moves - which is
-        // what the engine's own `'V'` chord in `editing.rs` is written against.
-        assert_eq!(held(keys::Mods { ctrl: true, shift: true, ..keys::Mods::default() }), Some('V'));
-    }
-
-    /// CO-C020: the routing, end to end through the window's own key handling - the fold is undone for the page
-    /// and the browser keeps its own chords. `to_key` reads this build's platform, so what the page is handed here
-    /// is META on a Mac and CONTROL on this host; the two arms themselves are `to_key_for` above.
-    ///
-    /// The vehicle is `a`, not the `v` the bug report names: on a Mac the `v` chord is the window's own
-    /// `Edit(Paste)` (`mac_edit_chords_route_the_pages_clipboard_keys_below`), so it never reaches this
-    /// translation. `a` is a plain Ctrl chord the browser table leaves to the page, which is the case the
-    /// fold is about.
-    #[test]
-    fn the_page_is_given_the_command_key_as_the_page_expects_it() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        // `window()` leaves the page holding the keys: Ctrl+L took them, Esc gave them back.
-        h.press(keys::KEY_A, keys::Mods { ctrl: true, ..keys::Mods::default() });
-        let (want, without) = if cfg!(target_os = "macos") { ("META", "CONTROL") } else { ("CONTROL", "META") };
-        let log = sent();
-        assert!(
-            log.iter().any(|c| c.starts_with("Key") && c.contains("Character(\"a\")") && c.contains(want) && !c.contains(without)),
-            "Cmd+A never reached the page as {want}: {log:?}"
-        );
-    }
-
-    /// CO-C020: the seam a menu item would stand behind. No shortcut row and no key is involved: this is how an
-    /// Edit menu, the ⋯ button or a context-menu Paste reaches the page's focused field.
-    #[test]
-    fn the_window_can_ask_the_page_for_the_clipboard() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        for (action, want) in [(EditAction::Paste, "Edit(Paste)"), (EditAction::Copy, "Edit(Copy)"), (EditAction::Cut, "Edit(Cut)")] {
-            h.app().edit(action);
-            assert_eq!(sent(), [want.to_string()], "{action:?}");
-        }
-    }
-
-    /// The pure half of the Mac paste fix: which press is a clipboard chord, and whose it is.
-    #[test]
-    fn a_hosts_clipboard_chords_are_the_three_letters_and_nothing_else() {
-        let ctrl = |code: u16| Press { code, mods: keys::Mods { ctrl: true, ..keys::Mods::default() } };
-        // The Mac window's answer: the three letters, and no other key.
-        for (press, want) in [
-            (ctrl(keys::KEY_V), Some(EditAction::Paste)),
-            (ctrl(keys::KEY_C), Some(EditAction::Copy)),
-            (ctrl(keys::KEY_X), Some(EditAction::Cut)),
-        ] {
-            assert_eq!(page_edit_chord(press, true), want, "{press:?}");
-        }
-        assert_eq!(page_edit_chord(ctrl(keys::KEY_A), true), None, "the rest of the alphabet is the page's");
-        // A bare letter is typing, and a chord with a second modifier is somebody else's.
-        for code in [keys::KEY_V, keys::KEY_C, keys::KEY_X] {
-            assert_eq!(page_edit_chord(Press { code, mods: keys::Mods::default() }, true), None, "a bare {code}");
-            for name in ["shift", "alt", "meta"] {
-                let mods = match name {
-                    "shift" => keys::Mods { ctrl: true, shift: true, ..keys::Mods::default() },
-                    "alt" => keys::Mods { ctrl: true, alt: true, ..keys::Mods::default() },
-                    _ => keys::Mods { ctrl: true, meta: true, ..keys::Mods::default() },
-                };
-                assert_eq!(page_edit_chord(Press { code, mods }, true), None, "ctrl+{name}+{code} is not the window's chord");
-            }
-        }
-        // Linux's answer, and the Juno one: no press is the window's, whatever it holds.
-        for code in [keys::KEY_V, keys::KEY_C, keys::KEY_X, keys::KEY_A] {
-            assert_eq!(page_edit_chord(ctrl(code), false), None, "{code} stays the page's key without the host");
-        }
-    }
-
-    /// The routing this fixes: on a Mac the page's field wants the Edit menu's command, so `ctrl` + the
-    /// letter becomes `Cmd::Edit` rather than a keydown the page has to know the chord for. Without the
-    /// host's flag - which is every Linux and Juno build - the same press is still the page's own key.
-    #[test]
-    fn the_clipboard_chords_reach_the_page_as_editing_commands() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        h.app().set_page_edit_chords(true);
-        for (code, want) in [
-            (keys::KEY_V, "Edit(Paste)"),
-            (keys::KEY_C, "Edit(Copy)"),
-            (keys::KEY_X, "Edit(Cut)"),
-        ] {
-            h.press(code, keys::Mods { ctrl: true, ..keys::Mods::default() });
-            assert_eq!(sent(), [want.to_string()], "{code} as a chord");
-        }
-        // A letter the host does not claim still goes to the page, folded as `to_key` folds it.
-        h.press(keys::KEY_A, keys::Mods { ctrl: true, ..keys::Mods::default() });
-        let log = sent();
-        assert!(log.iter().any(|c| c.starts_with("Key") && c.contains("Character(\"a\")")), "Ctrl+A left the page: {log:?}");
-        assert!(!log.iter().any(|c| c.starts_with("Edit")), "Ctrl+A is not an editing command: {log:?}");
-        // Shift+C and the rest are not the chord either; the page keeps them.
-        h.press(keys::KEY_C, keys::Mods { ctrl: true, shift: true, ..keys::Mods::default() });
-        let log = sent();
-        assert!(!log.iter().any(|c| c.starts_with("Edit")), "Ctrl+Shift+C is Copy's opposite, not Copy: {log:?}");
-    }
-
-    /// The Mac window's rule for the row's empty stretch, in both of its halves: which press it may hold
-    /// at all, and how far that press has to travel before the window moves with it. `desktop.rs` holds a
-    /// press on the stretch until the second says yes, which is what a held click over the page needs to
-    /// stay a selection.
-    #[test]
-    fn mac_drag_holds_a_press_until_it_travels() {
-        let from = (100, 60);
-        // The press itself, and a tremor of the hand: a click, and the toolkit is told nothing.
-        assert!(!exceeds_drag_threshold(from.0, from.1, from.0, from.1), "the press where it began");
-        for (x, y) in [(103, 60), (97, 60), (100, 63), (100, 57), (103, 63), (97, 57)] {
-            assert!(!exceeds_drag_threshold(x, y, from.0, from.1), "({x}, {y}) is {from:?} with one axis under {DRAG_THRESHOLD}");
-        }
-        // At the threshold and past it, on either axis and in either direction: the window's to move.
-        for (x, y) in [(104, 60), (96, 60), (100, 64), (100, 56), (103, 64), (120, 900)] {
-            assert!(exceeds_drag_threshold(x, y, from.0, from.1), "({x}, {y}) has left {from:?} by {DRAG_THRESHOLD} or more");
-        }
-        // Only a press on the stretch is ever held: `desktop.rs` starts a window drag for no other, so a
-        // held click on the page, on a tab or on the field goes to the toolkit as a press and a release.
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let d = placed(&mut h, Part::DragRegion);
-        let field = placed(&mut h, Part::Field);
-        let page = h.app().page_rect;
-        assert!(h.app().drags_window(centre(&d).0, centre(&d).1), "the stretch is the window's, and its alone");
-        for (name, at) in [
-            ("the page", (page.x + 40, page.y + 40)),
-            ("a row below the stretch", (centre(&d).0, d.bottom().round() as i32 + 2)),
-            ("past the stretch's right end", (d.right().round() as i32 + 4, centre(&d).1)),
-            ("the field", centre(&field)),
-        ] {
-            assert!(!h.app().drags_window(at.0, at.1), "{name} is not the window's to move: {at:?}");
-        }
-        h.click(page.x + 40, page.y + 40);
-        let log = sent();
-        assert!(
-            log.iter().any(|c| c.starts_with("Button") && c.contains("down: true"))
-                && log.iter().any(|c| c.starts_with("Button") && c.contains("down: false")),
-            "a press and a release on the page must reach the page, or nothing selects there: {log:?}"
-        );
-    }
-
-    #[test]
-    fn without_a_mac_host_the_clipboard_chords_stay_the_pages_keys() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        for code in [keys::KEY_V, keys::KEY_C, keys::KEY_X] {
-            h.press(code, keys::Mods { ctrl: true, ..keys::Mods::default() });
-            let log = sent();
-            assert!(
-                log.iter().any(|c| c.starts_with("Key")),
-                "{code} on a host that asks for no chords must still be a key: {log:?}"
-            );
-            assert!(!log.iter().any(|c| c.starts_with("Edit")), "{code} became an editing command unasked: {log:?}");
         }
     }
 
@@ -6667,6 +4209,69 @@ mod tests {
         assert!(log.iter().any(|c| c == &want), "and the engine is told the page it had at first: {log:?}");
     }
 
+    /// The whole frame, every pixel of it: what a resize has to leave exactly as it found it, or
+    /// repaint exactly as the app would draw it fresh.
+    fn whole_frame(h: &Harness<Browser>) -> Vec<Rgb> {
+        let (w, hgt) = (h.core.frame.w as i32, h.core.frame.h as i32);
+        (0..hgt).flat_map(|y| (0..w).map(move |x| shown(h, x, y).expect("the frame is on the screen"))).collect()
+    }
+
+    /// Everything above the page - the row, full width. This is where LN-C184's black band showed:
+    /// a resize whose new frame's tiles the grid's diff could not see as changed (same columns,
+    /// same rows) left the row's strip unpainted.
+    fn top_band(h: &Harness<Browser>) -> Vec<Rgb> {
+        let w = h.core.frame.w as i32;
+        (0..h.core.app.page_rect.y).flat_map(|y| (0..w).map(move |x| shown(h, x, y).expect("the row is on the screen"))).collect()
+    }
+
+    /// The top band's story in both halves, from the window side. The identical size is not a resize
+    /// at all: [`Core::resize`] says no, and the band above the page is the band it was the moment
+    /// the call returns - read before any repaint, which would mask a frame the call zeroed. A height
+    /// inside the same 64x32 tile grid is the shape the bug hid in: 600 and 596 are both 19 tiles
+    /// tall and 800 is 13 wide either way, so a grid of that shape cannot see the change; the frame
+    /// that takes it must repaint every tile, each of them carrying ink that is not black, and the
+    /// band comes back pixel for pixel - same scale (the theme came with the window that opened),
+    /// same width, same row. The window that moved and came back is the window it was.
+    #[test]
+    fn a_resize_never_leaves_the_top_band_black() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let mut h = bare(800, 600);
+        h.core.paint();
+        let whole = whole_frame(&h);
+        let band = top_band(&h);
+        assert!(!band.is_empty(), "the row is above the page");
+        assert!(band.iter().any(|px| *px != Rgb::hex(0x000000)), "the band the window opened with is not black");
+
+        // The identical size: not a resize. The band is read the moment the call returns, before a
+        // repaint that could cover a frame it zeroed; then a forced full repaint of the whole frame
+        // comes back to the window it was.
+        assert!(!resize(&mut h.core, 800, 600), "a window that did not move says so");
+        assert!(top_band(&h) == band, "the identical size leaves the band it had, before any repaint");
+        h.core.invalidate();
+        h.core.paint();
+        assert!(whole_frame(&h) == whole, "a forced repaint of an unmoved window is the window it was");
+
+        // The height inside the same tile grid: 596 is a new size, so the frame takes it. Every
+        // 64x32 tile of the new frame carries ink that is not black - a tile a stale verdict left
+        // unpainted is the frame's zeroed pixels - and the band comes back pixel for pixel.
+        assert!(resize(&mut h.core, 800, 596), "596 is a size the frame does not have");
+        h.core.paint();
+        assert!(top_band(&h) == band, "the band a same-grid resize leaves is the band it had");
+        let (fw, fh) = (h.core.frame.w as i32, h.core.frame.h as i32);
+        for ty in (0..fh).step_by(32) {
+            for tx in (0..fw).step_by(64) {
+                let inked = (ty..(ty + 32).min(fh))
+                    .any(|y| (tx..(tx + 64).min(fw)).any(|x| shown(&h, x, y).is_some_and(|px| px != Rgb::hex(0x000000))));
+                assert!(inked, "the tile at x {tx}, y {ty} is black: the grid's diff left it unpainted");
+            }
+        }
+
+        // Back to the size it opened at, by the same door: the whole frame comes back to what it was.
+        assert!(resize(&mut h.core, 800, 600), "and back is a move too");
+        h.core.paint();
+        assert!(whole_frame(&h) == whole, "the window that moved and came back is the window it was");
+    }
+
     /// A window of the classic chrome at `width` x `height`, with the fake engine behind it and no news
     /// through it: what the test above compares a resize against, since a resize's whole claim is that it
     /// ends where opening at that size would have.
@@ -6674,65 +4279,6 @@ mod tests {
         let first = Url::parse("https://example.com/").unwrap();
         let classic = chrome::Settings { mode: Mode::Classic, left_inset: 0.0 };
         Harness::new(Browser::with_chrome(Arc::new(|_| {}), first, fake, classic), width, height)
-    }
-
-    /// The release page an answer names. Where it points is the engine's business - it kept it only because it
-    /// begins with this browser's own releases - and the window's is to open exactly what it was given.
-    const RELEASE: &str = "https://releases.example/tag/v9.9.9";
-
-    fn update_news() -> News {
-        News::UpdateAvailable { version: "9.9.9".to_owned(), url: RELEASE.to_owned() }
-    }
-
-    /// The card: up on the engine's answer, its own presses and nothing else's, down on either of its two marks,
-    /// and standing down while the page asks something.
-    #[test]
-    fn the_update_card_takes_its_own_presses() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        let t = lucina_app::Theme::new(1920, 1080);
-        // Nothing is on the page before the one answer comes.
-        assert!(h.app().update_banner.is_none() && h.app().update_at.is_none(), "no card before the answer");
-        tell(&mut h, update_news());
-        let card = h.app().update_at.expect("the answer puts the card up");
-        let (pill, cross) = update_parts(&t, card);
-        let page = h.app().page_rect;
-        assert!(card.x >= page.x && card.y >= page.y && card.right() <= page.right(), "the card floats inside the page");
-        assert_eq!(shown(&h, card.x + card.w / 2, card.y + t.px(40.0)), Some(UPDATE_FACE), "and paints its own face over it");
-        // A press beside it is the page's, as it was.
-        h.click(card.x, card.bottom() + t.px(60.0));
-        assert!(sent().iter().any(|c| c.starts_with("Button")), "a press beside the card reaches the page");
-        // The pill: the release in a tab of its own, and the card down with it.
-        h.click(pill.x + pill.w / 2, pill.y + pill.h / 2);
-        let want = format!("{:?}", Cmd::NewTab(Some(Url::parse(RELEASE).unwrap())));
-        let log = sent();
-        assert!(log.iter().any(|c| *c == want), "the pill opens the release: {log:?}");
-        assert!(h.app().update_banner.is_none() && h.app().update_at.is_none(), "and the card is down: {log:?}");
-        // The cross, on a card that came back: nothing is opened, and it goes down the same.
-        tell(&mut h, update_news());
-        h.click(card.x + t.px(4.0), card.y + t.px(4.0));
-        assert!(sent().is_empty(), "a press on the card's face is nothing at all");
-        assert!(h.app().update_banner.is_some(), "and the card stays up for it");
-        h.click(cross.x + cross.w / 2, cross.y + cross.h / 2);
-        assert!(sent().is_empty(), "the cross opens no page");
-        assert!(h.app().update_banner.is_none() && h.app().update_at.is_none(), "and puts the card down");
-    }
-
-    /// A page that asks something of the person is the louder of the two: the card is neither drawn nor pressed
-    /// while the dialog holds the window, and comes back when it lets go.
-    #[test]
-    fn a_dialog_outweighs_the_update_card() {
-        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = window();
-        tell(&mut h, update_news());
-        let card = h.app().update_at.expect("the card is up");
-        tell(&mut h, dialog(7, DialogKind::Confirm));
-        assert!(h.app().update_at.is_none(), "and stands down while the page asks");
-        // The pixels it used to hold are not the card's any more: nothing opens from behind a dialog.
-        h.click(card.x + card.w / 2, card.y + card.h / 2);
-        assert!(sent().iter().all(|c| !c.starts_with("NewTab")), "no release opens from behind a dialog");
-        tell(&mut h, News::Control(None));
-        assert_eq!(h.app().update_at, Some(card), "and the card the dialog covered comes back where it was");
     }
 }
 

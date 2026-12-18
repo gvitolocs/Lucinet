@@ -1,5 +1,5 @@
-diff -ru /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc src/gl.cc
---- /home/nez/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc	2006-07-24 01:21:28.000000000 +0000
+diff -ru /home/user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc src/gl.cc
+--- /home/user/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swgl-0.70.0/src/gl.cc	2006-07-24 01:21:28.000000000 +0000
 +++ src/gl.cc	2026-11-02 20:25:15.974003611 +0000
 @@ -1347,9 +1347,10 @@
      break;

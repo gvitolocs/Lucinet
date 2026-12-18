@@ -1050,7 +1050,7 @@ mod tests {
             crash_record("thread Script#3 (1) panicked at csp.rs:225:22:"),
             "thread=Script#3 location=csp.rs:225:22 reason=Panic"
         );
-        assert_eq!(crash_record("thread 'engine' (1053) panicked at /home/nez/.cargo/registry/src/vello_cpu-0.3.0/src/fine/mod.rs:1085:44:"), "thread=engine location=/home/nez/.cargo/registry/src/vello_cpu-0.3.0/src/fine/mod.rs:1085:44 reason=Panic");
+        assert_eq!(crash_record("thread 'engine' (1053) panicked at /home/user/.cargo/registry/src/vello_cpu-0.3.0/src/fine/mod.rs:1085:44:"), "thread=engine location=/home/user/.cargo/registry/src/vello_cpu-0.3.0/src/fine/mod.rs:1085:44 reason=Panic");
 
         // The message is the line after the location; one panic line is still one record.
         let two_lines = "thread 'Script#3' (1) panicked at csp.rs:225:22:\nMust always be able to parse document origin: RelativeUrlWithoutBase\n";

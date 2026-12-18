@@ -1,10 +1,10 @@
-# macOS .app packaging for Lucinet
+# macOS .app packaging for LucinaNet
 
 `tools/release/package-macos.sh` builds a macOS `.app` bundle from an already-built arm64 engine binary. It runs on a Mac: the Apple SDK licence means the engine is built there anyway, and the icon needs `sips`/`iconutil` while the signing needs `codesign`.
 
 ## What it does
 
-- Stages a `.app` bundle in the output's own parent directory (never at the output path until the final rename). The bundle folder is the name Finder draws, so a release passes `--output <staging>/Lucinet.app` (CO-R273); the `.icns` inside takes the same stem from the output path.
+- Stages a `.app` bundle in the output's own parent directory (never at the output path until the final rename). The bundle folder is the name Finder draws, so a release passes `--output <staging>/Lucinet.app`; the `.icns` inside takes the same stem from the output path.
 - Builds a multi-size `.icns` from the approved mark (`assets/logo/lucinanet-{16,32,64,128,256,512}.png`). The 1024 tile is interpolated from the 512 master; no native 1024 art exists and none is claimed.
 - Copies fonts (with their licence — there is no bypass) and the mark's licence notice into `Contents/Resources/`.
 - Ad-hoc signs the bundle (`codesign --force --deep --sign -`), verifies the signature, and checks that it is ad-hoc. There is deliberately no identity option: a Developer ID flow needs the owner's Apple account and its own review.
@@ -123,7 +123,7 @@ After the staging run, Root reviews the staged bundle and manifest. Only then is
 |---|---|
 | `tools/release/package-macos.sh` | The packager (executable). |
 | `packaging/macos/Info.plist.in` | Info.plist template (`@EXECUTABLE@`, `@ICON_FILE@`, `@BUNDLE_ID@`, `@SHORT_VERSION@`, `@BUILD_VERSION@`). |
-| `packaging/macos/launcher.sh` | Launcher script template (`@BIN_NAME@`). Scrubs every `LUCINA*` / `LUCINANET_*` variable of the caller, then sets `LUCINANET_CONSOLE=1`; does not enable frame/render/GC tracing (to reproduce a tracing session run the engine binary directly). LN-C116. Keeping the folder to the last few sessions is the engine's job, not this script's: `crates/lucinanet-ui/src/session.rs` prunes `$HOME/Library/Logs/LucinaNet` at start against `general.log_keep_sessions` / `general.log_keep_mb`, because only the engine reads `prefs.json` and the scrub above (LN-C116) leaves the launcher no way to hand it a path. CO-C074. |
+| `packaging/macos/launcher.sh` | Launcher script template (`@BIN_NAME@`). Scrubs every `LUCINA*` / `LUCINANET_*` variable of the caller, then sets `LUCINANET_CONSOLE=1`; does not enable frame/render/GC tracing (to reproduce a tracing session run the engine binary directly). LN-C116. Keeping the folder to the last few sessions is the engine's job, not this script's: `crates/lucinanet-ui/src/session.rs` prunes `$HOME/Library/Logs/LucinaNet` at start against `general.log_keep_sessions` / `general.log_keep_mb`, because only the engine reads `prefs.json` and the scrub above leaves the launcher no way to hand it a path. CO-C074. |
 | `packaging/macos/exclusive-rename.c` | Darwin exclusive-rename helper (`renamex_np` + `RENAME_EXCL`), built with system `cc` at packager runtime. |
 | `packaging/macos/tests/test-package.sh` | Stub-based test suite (runs on Linux and Mac). |
 | `packaging/macos/tests/stubs/` | Honest stubs for `file`, `sips`, `iconutil`, `codesign`, `plutil`, `lipo`, `stat`, `sw_vers`, `ditto`. |

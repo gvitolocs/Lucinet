@@ -356,8 +356,11 @@ mod tests {
         assert_eq!(root.get("search_engine"), Some(&Value::from("https://search.example.org/static")));
     }
 
+    /// The `version` key read every way it can be written: missing and `null` are 0, a string that is a number is
+    /// that number, anything else is reported and read as 0 rather than refused. A file above the chain is refused
+    /// outright, and a file that is not an object is refused by both the chain and the loader.
     #[test]
-    fn v0_missing_version_is_version_0() {
+    fn versions_are_read_leniently_and_a_newer_file_is_refused() {
         let (root, warnings) = migrate(parsed(r#"{"zoom": 110}"#)).expect("a plain file is v0");
         assert_eq!(root.get("version"), Some(&Value::from(1)));
         assert_eq!(warnings, vec![Warning::Migrated { from: 0, to: 1 }]);
@@ -380,10 +383,10 @@ mod tests {
                 Warning::Migrated { from: 0, to: 1 }
             ]
         );
-    }
+        // A version written as a number is taken quietly.
+        let (_, warnings) = migrate(parsed(r#"{"version": "1", "zoom": 110}"#)).expect("reads");
+        assert_eq!(warnings, Vec::new());
 
-    #[test]
-    fn future_version_is_too_new_error() {
         // Hand-worked: the chain ends at CURRENT_VERSION (1), so 2 and 200 are both
         // above it and each reports its own number.
         assert_eq!(
@@ -405,10 +408,8 @@ mod tests {
         let (root, warnings) = migrate(parsed(r#"{"version":1,"theme":"dark"}"#)).expect("reads");
         assert_eq!(root.get("version"), Some(&Value::from(1)));
         assert_eq!(warnings, Vec::new());
-    }
 
-    #[test]
-    fn non_object_is_error() {
+        // Not a settings object: refused by the chain and by the loader alike.
         for text in [r#"[1,2]"#, r#""zoom""#, r#"42"#, "null"] {
             let value = parsed(text);
             assert_eq!(migrate(value).expect_err("not a settings object"), SettingsError::NotAnObject, "accepted {text}");
@@ -418,12 +419,8 @@ mod tests {
                 "loader accepted {text}"
             );
         }
-    }
-
-    #[test]
-    fn garbage_is_syntax_error() {
-        // Hand-worked: the syntax error is raised before the chain runs, so the whole
-        // text of the mistake is what the caller gets and no warning is produced.
+        // Garbage: the syntax error is raised before the chain runs, so the whole text
+        // of the mistake is what the caller gets and no warning is produced.
         for text in ["", "   ", "{", r#"{"zoom": }"#, r#"{"a": 1,}"#, "not json at all"] {
             match Settings::from_json(text) {
                 Err(SettingsError::Syntax(message)) => assert!(!message.is_empty(), "empty message for {text:?}"),
@@ -471,7 +468,7 @@ mod tests {
     ];
 
     #[test]
-    fn migration_chain_runs_steps_in_order() {
+    fn migration_chain_runs_steps_in_order_and_ends_at_the_current_version() {
         let (root, warnings) = migrate_with(parsed(r#"{"version":0}"#), TEST_CHAIN).expect("upgrades");
         assert_eq!(root.get("version"), Some(&Value::from(2)));
         assert_eq!(root.get("first"), Some(&Value::from(true)));
@@ -510,10 +507,7 @@ mod tests {
             migrate_with(parsed(r#"{"zoom":110}"#), BROKEN).expect_err("a step that loses the object"),
             SettingsError::NotAnObject
         );
-    }
 
-    #[test]
-    fn chain_ends_at_the_current_version() {
         // If this fails, CURRENT_VERSION was raised without adding the step that
         // reaches it, and v0 files would be refused as too new.
         assert_eq!(CHAIN.last().expect("at least one step").to, CURRENT_VERSION);

@@ -45,14 +45,14 @@ makes, and std's behaviour for DNS, time zones and threads must stay what it is.
    `unwinding` crate as the unwinder, then run the panic tests of `servo-base` and one page load on the laptop. Measure the size, and check
    that a panic in a script thread is still caught.
 3. **musl: only through Eyra (origin + c-scape), and only when:**
-   - it runs on stable Rust. The Eyra docs still say it needs nightly (checked 2026-11-04), and Lucinet pins stable 1.99.1;
+   - it runs on stable Rust. The Eyra docs still say it needs nightly (checked 2026-11-04), and LucinaNet pins stable 1.99.1;
    - no C is left in the binary. c-scape covers what Rust's std and common crates call, not what libzstd or SQLite call.
 
    Then build one Eyra binary behind a feature and compare it with the musl one on the laptop:
    - binary size and start time;
    - RSS after 20 page loads (the test of "Memory and lag on Juno");
    - DNS answers against musl's for the parity site list (Eyra resolves in Rust);
-   - the syscalls Juno has to answer (`strace` on nezopt, Juno's syscall log on the laptop).
+   - the syscalls Juno has to answer (`strace` on the build host, Juno's syscall log on the laptop).
 
    Adopt it only if every result matches or is better. Otherwise record it as a reference and stay on musl.
 4. **relibc** (Redox's C library in Rust): reference only. Its Linux target is less used than Redox, and it would bring a C ABI we no longer need.

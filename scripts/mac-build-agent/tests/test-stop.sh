@@ -46,6 +46,8 @@ scenario() {
 
 # the user is back: idle below 10 minutes and the display awake
 scenario user-back IDLE_S 5 "user active"
+# C2: still idle, but a film or call holds the display awake
+scenario display-held DISPLAY_HELD 2 "user present (display held awake)"
 # power unplugged
 scenario unplugged AC 0 "not on AC power"
 # lid closed without an external display

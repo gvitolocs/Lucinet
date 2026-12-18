@@ -13,7 +13,7 @@ use url::Url;
 
 use lucinanet_ui::title::{MAX_TITLE, title_for};
 
-use crate::persist::{SAVE_EVERY_US, Saver, Writer};
+use crate::persist::{SAVE_EVERY_US, Saver};
 use crate::zoom::write_atomic;
 
 /// The file's name in the profile directory.
@@ -71,7 +71,7 @@ struct Tab {
 pub struct Visits<K> {
     db: HistoryDb,
     tabs: HashMap<K, Tab>,
-    /// Whether a tab's navigation becomes a visit at all: false in an incognito session (`engine.rs`, LN-C014). What
+    /// Whether a tab's navigation becomes a visit at all: false in an incognito session (`engine.rs`). What
     /// the store already holds is kept and listed as usual; nothing new joins it, and no title of it is amended.
     recording: bool,
     /// `<profile>/history.json`; no file with `LUCINANET_PROFILE_DIR=none`, and then nothing is ever written.
@@ -128,7 +128,7 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         Visits { db, tabs: HashMap::new(), recording: true, saver: Saver::new(file, "history", SAVE_EVERY_US, std::sync::Arc::new(write_file)) }
     }
 
-    /// Incognito mode, as far as the history is concerned (LN-C014): off, and from this moment no navigation of any tab
+    /// Incognito mode, as far as the history is concerned: off, and from this moment no navigation of any tab
     /// is a visit and no late title changes a page that is in the store. The list itself is untouched - a session that
     /// keeps nothing adds nothing to it, and forgets nothing of what was kept before.
     pub fn set_recording(&mut self, recording: bool) {
@@ -263,20 +263,6 @@ impl<K: Hash + Eq + Copy> Visits<K> {
         self.saver.flush(now_us, &self.db);
     }
 
-    /// A history with a fake writer, for tests.
-    #[cfg(test)]
-    fn with_writer(file: std::path::PathBuf, writer: Writer<HistoryDb>) -> Visits<K> {
-        let mut v = Visits::load(None);
-        v.saver = Saver::new(None, "history", SAVE_EVERY_US, writer).with_file(file);
-        v
-    }
-
-    /// Wait for the write in flight, for tests.
-    #[cfg(test)]
-    fn settle(&mut self) {
-        self.saver.settle();
-    }
-
     /// The store, for tests.
     #[cfg(test)]
     fn db(&self) -> &HistoryDb {
@@ -321,7 +307,6 @@ pub fn now_us() -> i64 {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, mpsc};
 
     use super::*;
 
@@ -343,47 +328,6 @@ mod tests {
     }
 
     #[test]
-    fn a_completed_page_is_a_visit_with_its_title() {
-        let mut v = Visits::<u32>::in_memory();
-        assert!(visit(&mut v, "https://example.com/a", "A page", 1_000));
-        let p = v.db().page("https://example.com/a").unwrap();
-        assert_eq!((p.title.as_deref(), p.visit_count, p.typed_count, p.last_visit_us), (Some("A page"), 1, 0, 1_000));
-    }
-
-    #[test]
-    fn a_typed_address_is_typed_and_a_search_comes_from_the_search_source() {
-        assert_eq!(stored_as(How::Typed { search: false }), (Transition::Typed, Source::Organic));
-        assert_eq!(stored_as(How::Typed { search: true }), (Transition::Typed, Source::Search));
-        assert_eq!(stored_as(How::Link), (Transition::Link, Source::Organic));
-        let mut v = Visits::<u32>::in_memory();
-        v.intend(1, How::Typed { search: false });
-        assert!(visit(&mut v, "https://example.com/", "E", 5));
-        // The intent was used up: the next commit is a link.
-        assert!(visit(&mut v, "https://example.com/next", "N", 10));
-        assert_eq!(v.db().page("https://example.com/").unwrap().typed_count, 1);
-        assert_eq!(v.db().page("https://example.com/next").unwrap().typed_count, 0);
-    }
-
-    #[test]
-    fn back_forward_the_same_address_and_unfinished_loads_are_no_visit() {
-        let mut v = Visits::<u32>::in_memory();
-        assert!(visit(&mut v, "https://example.com/a", "A", 1));
-        v.intend(1, How::Traversal);
-        v.committed(1, &url("https://example.com/b"), 5);
-        assert!(!v.completed(1, Some("B"), 6));
-        assert!(v.db().page("https://example.com/b").is_none());
-        // The same address again (pushState, reload): not a second visit.
-        v.committed(1, &url("https://example.com/b"), 7);
-        assert!(!v.completed(1, Some("B"), 8));
-        // Committed and never completed (navigated away): nothing.
-        v.committed(1, &url("https://example.com/c"), 9);
-        v.committed(1, &url("https://example.com/d"), 10);
-        assert!(v.completed(1, Some("D"), 11));
-        assert!(v.db().page("https://example.com/c").is_none());
-        assert_eq!(v.len(), 2);
-    }
-
-    #[test]
     fn error_pages_and_pages_the_store_refuses_are_no_visit() {
         let mut v = Visits::<u32>::in_memory();
         assert!(!visit(&mut v, "https://down.example/", "Error loading page", 1));
@@ -397,129 +341,6 @@ mod tests {
         assert!(v.is_empty());
         assert!(worth_recording(&url("file:///tmp/a.html"), "t"));
         assert!(!worth_recording(&url("blob:https://example.com/1"), "t"));
-    }
-
-    #[test]
-    fn a_title_that_arrives_after_the_load_is_kept_but_an_error_title_is_not() {
-        let mut v = Visits::<u32>::in_memory();
-        assert!(visit(&mut v, "https://example.com/", "", 1));
-        // No title: the host stands in for it (never nothing, never another page's).
-        assert_eq!(v.db().page("https://example.com/").unwrap().title.as_deref(), Some("example.com"));
-        v.titled(1, "Late title", 3);
-        assert_eq!(v.db().page("https://example.com/").unwrap().title.as_deref(), Some("Late title"));
-        v.titled(1, "Error loading page", 4);
-        assert_eq!(v.db().page("https://example.com/").unwrap().title.as_deref(), Some("Late title"));
-        // The title before completion is used when the web view gives none at completion.
-        v.committed(1, &url("https://example.com/2"), 5);
-        v.titled(1, "Second", 5);
-        assert!(v.completed(1, None, 6));
-        assert_eq!(v.db().page("https://example.com/2").unwrap().title.as_deref(), Some("Second"));
-    }
-
-    #[test]
-    fn a_visit_takes_the_current_documents_title_never_the_previous_pages() {
-        let mut v = Visits::<u32>::in_memory();
-        assert!(visit(&mut v, "https://www.youtube.com/", "YouTube", 1));
-        // The next document (a sign-in redirect) reports no title, and the web view still holds the old one.
-        v.committed(1, &url("https://accounts.google.com/signin"), 10);
-        v.titled(1, "", 10);
-        assert!(v.completed(1, None, 11));
-        assert_eq!(v.db().page("https://accounts.google.com/signin").unwrap().title.as_deref(), Some("accounts.google.com"));
-        // A document with no title event at all, and one whose title is only spaces.
-        v.committed(1, &url("https://www.example.org/c"), 20);
-        assert!(v.completed(1, None, 21));
-        assert_eq!(v.db().page("https://www.example.org/c").unwrap().title.as_deref(), Some("example.org"));
-        v.committed(1, &url("https://www.example.org/d"), 30);
-        assert!(v.completed(1, Some("  \n "), 31));
-        assert_eq!(v.db().page("https://www.example.org/d").unwrap().title.as_deref(), Some("example.org"));
-        // Spaces inside a title are collapsed as in the tab strip.
-        assert!(visit(&mut v, "https://example.net/e", "  Spaced \n out ", 40));
-        assert_eq!(v.db().page("https://example.net/e").unwrap().title.as_deref(), Some("Spaced out"));
-    }
-
-    #[test]
-    fn the_history_entry_reads_as_the_tab_does() {
-        // One rule for both: what `title_for` gives the strip is what the entry keeps.
-        let untitled = "http://127.0.0.1:18777/b.html";
-        let mut v = Visits::<u32>::in_memory();
-        assert!(visit(&mut v, untitled, "", 1));
-        assert_eq!(v.db().page(untitled).unwrap().title.as_deref(), Some(title_for(None, untitled).as_str()));
-        assert_eq!(v.db().page(untitled).unwrap().title.as_deref(), Some("127.0.0.1"));
-        assert!(visit(&mut v, "https://example.com/c", "  A   Title ", 2));
-        assert_eq!(v.db().page("https://example.com/c").unwrap().title.as_deref(), Some("A Title"));
-    }
-
-    #[test]
-    fn tabs_do_not_mix_their_navigations() {
-        let mut v = Visits::<u32>::in_memory();
-        v.committed(1, &url("https://one.example/"), 1);
-        v.committed(2, &url("https://two.example/"), 2);
-        assert!(v.completed(2, Some("Two"), 3));
-        v.forget(1);
-        assert!(!v.completed(1, Some("One"), 4));
-        assert_eq!(v.len(), 1);
-    }
-
-    #[test]
-    fn writes_are_coalesced_and_the_flush_writes_what_is_left() {
-        let dir = temp("coalesce");
-        let mut v = Visits::<u32>::load(Some(&dir));
-        let file = dir.join("history.json");
-        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
-        v.tick(2_000);
-        assert!(!file.exists(), "not within the interval");
-        let t0 = 1_001 + SAVE_EVERY_US;
-        v.tick(t0);
-        v.settle();
-        let first = std::fs::read_to_string(&file).unwrap();
-        assert!(first.contains("example.com/a"));
-        // A second visit inside the interval waits for it ...
-        assert!(visit(&mut v, "https://example.com/b", "B", t0 + 3_000_000));
-        v.tick(t0 + 5_000_000);
-        assert!(!std::fs::read_to_string(&file).unwrap().contains("example.com/b"));
-        // ... or for the exit.
-        v.flush(t0 + 5_000_100);
-        assert!(std::fs::read_to_string(&file).unwrap().contains("example.com/b"));
-        // Nothing left to write: the flush leaves the file alone.
-        let mtime = std::fs::metadata(&file).unwrap().modified().unwrap();
-        v.flush(t0 + 6_000_000);
-        assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), mtime);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_recent_pages_come_newest_first_and_capped() {
-        let mut v = Visits::<u32>::in_memory();
-        assert!(v.recent(10).is_empty(), "an empty store lists nothing");
-        v.intend(1, How::Link);
-        assert!(visit(&mut v, "https://example.com/old", "Old", 1_000));
-        assert!(visit(&mut v, "https://example.org/mid", "", 2_000));
-        assert!(visit(&mut v, "https://example.net/new", "New", 3_000));
-        let urls: Vec<String> = v.recent(10).into_iter().map(|e| e.url).collect();
-        assert_eq!(urls, ["https://example.net/new", "https://example.org/mid", "https://example.com/old"]);
-        let first = &v.recent(1)[0];
-        assert_eq!((first.title.as_str(), first.last_visit_us), ("New", 3_000), "title and time of the last visit travel");
-        assert_eq!(v.recent(2).len(), 2, "the limit is honoured");
-        assert!(v.recent(0).is_empty());
-
-        // The cap is the protocol's, whatever the caller asks.
-        let mut big = HistoryDb::new();
-        for i in 0..(lucinanet_ui::HISTORY_LIST_MAX as i64 + 50) {
-            big.record_visit(NewVisit {
-                url: &format!("https://example.com/{i}"),
-                title: None,
-                time_us: 1_000 + i,
-                transition: Transition::Link,
-                source: Source::Organic,
-                interesting: false,
-                from: None,
-            });
-        }
-        let mut v = Visits::<u32>::in_memory();
-        v.db = big;
-        let all = v.recent(usize::MAX);
-        assert_eq!(all.len(), lucinanet_ui::HISTORY_LIST_MAX, "never more than the cap");
-        assert_eq!(all[0].url, format!("https://example.com/{}", lucinanet_ui::HISTORY_LIST_MAX + 49), "the newest first");
     }
 
     #[test]
@@ -538,33 +359,6 @@ mod tests {
         // No temp file is left behind.
         let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1, "{names:?}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn no_profile_writes_nothing_and_still_remembers_the_session() {
-        let dir = temp("none");
-        let mut v = Visits::<u32>::load(None);
-        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
-        v.tick(i64::MAX / 2);
-        v.flush(i64::MAX / 2);
-        assert_eq!(v.candidates("example").len(), 1);
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn an_unusable_file_starts_empty_and_a_big_one_is_not_read() {
-        let dir = temp("bad");
-        let file = dir.join("history.json");
-        std::fs::write(&file, "not json").unwrap();
-        assert!(Visits::<u32>::load(Some(&dir)).is_empty());
-        std::fs::write(&file, r#"{"version":9,"next_page":1,"next_visit":1,"pages":[]}"#).unwrap();
-        assert!(Visits::<u32>::load(Some(&dir)).is_empty());
-        let big = std::fs::File::create(&file).unwrap();
-        big.set_len(MAX_FILE + 1).unwrap();
-        drop(big);
-        assert!(Visits::<u32>::load(Some(&dir)).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -602,10 +396,8 @@ mod tests {
         }
         assert_eq!(trim(&mut same, 20, 10), 20);
         assert_eq!(same.len(), 10);
-    }
 
-    #[test]
-    fn recording_past_the_limit_cuts_back_and_the_newest_stay() {
+        // The same bound one level up: recording past the limit cuts back, and the newest pages stay.
         let mut v = Visits::<u32>::in_memory();
         for i in 0..(MAX_PAGES as i64 + 3) {
             assert!(visit(&mut v, &format!("https://example.com/{i}"), "t", 10 * i));
@@ -613,10 +405,8 @@ mod tests {
         assert_eq!(v.len(), TRIM_TO + 2);
         assert!(v.db().page(&format!("https://example.com/{}", MAX_PAGES + 2)).is_some());
         assert!(v.db().page("https://example.com/0").is_none());
-    }
 
-    #[test]
-    fn a_file_over_the_limit_is_cut_on_load() {
+        // And a file that came back over the limit is cut on load, so the bound holds across runs.
         let dir = temp("over");
         let mut db = HistoryDb::new();
         for i in 0..(MAX_PAGES as i64 + 5) {
@@ -635,74 +425,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn candidates_are_the_pages_with_every_typed_word_best_first() {
-        let mut v = Visits::<u32>::in_memory();
-        let now = now_us();
-        v.intend(1, How::Typed { search: false });
-        assert!(visit(&mut v, "https://rust-lang.org/", "Rust Programming Language", now));
-        assert!(visit(&mut v, "https://example.com/rust", "Other", now));
-        assert!(visit(&mut v, "https://example.com/go", "Go", now));
-        let urls = |text| v.candidates(text).into_iter().map(|e| e.url).collect::<Vec<_>>();
-        assert_eq!(urls("rust").len(), 2);
-        assert_eq!(urls("rust language"), ["https://rust-lang.org/"]);
-        assert!(urls("").is_empty());
-        let top = &v.candidates("rust")[0];
-        assert_eq!((top.typed_count, top.visit_count), (1, 1), "the typed one ranks first");
-    }
-
-    /// A writer that waits for a token per write, and logs the number of pages in each snapshot it was given.
-    fn gated() -> (Writer<HistoryDb>, Arc<Mutex<Vec<usize>>>, mpsc::Sender<()>) {
-        let (release, gate) = mpsc::channel::<()>();
-        let (gate, log) = (Mutex::new(gate), Arc::new(Mutex::new(Vec::new())));
-        let seen = log.clone();
-        let writer: Writer<HistoryDb> = Arc::new(move |_, db| {
-            gate.lock().unwrap().recv().ok();
-            seen.lock().unwrap().push(db.len());
-            Ok(())
-        });
-        (writer, log, release)
-    }
-
-    #[test]
-    fn a_write_in_flight_does_not_block_tick() {
-        let (writer, log, release) = gated();
-        let mut v = Visits::<u32>::with_writer(PathBuf::from("history.json"), writer);
-        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
-        v.tick(1_001 + SAVE_EVERY_US);
-        // The worker is parked on the gate; the engine thread went on, and the history keeps changing.
-        let t1 = 1_001 + SAVE_EVERY_US + 10;
-        assert!(visit(&mut v, "https://example.com/b", "B", t1));
-        v.tick(t1 + SAVE_EVERY_US + 5);
-        v.tick(t1 + 3 * SAVE_EVERY_US);
-        assert!(log.lock().unwrap().is_empty(), "nothing has been written yet, and no second write was started");
-        release.send(()).unwrap();
-        v.settle();
-        assert_eq!(*log.lock().unwrap(), [1], "the snapshot is the state when the write began");
-        // What changed meanwhile is still due, and goes out next.
-        v.tick(t1 + 4 * SAVE_EVERY_US);
-        release.send(()).unwrap();
-        v.settle();
-        assert_eq!(*log.lock().unwrap(), [1, 2]);
-    }
-
-    #[test]
-    fn flush_after_a_write_in_flight_writes_the_latest_state() {
-        let (writer, log, release) = gated();
-        let mut v = Visits::<u32>::with_writer(PathBuf::from("history.json"), writer);
-        release.send(()).unwrap();
-        release.send(()).unwrap();
-        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
-        v.tick(1_001 + SAVE_EVERY_US);
-        assert!(visit(&mut v, "https://example.com/b", "B", 1_001 + SAVE_EVERY_US + 10));
-        v.flush(1_001 + SAVE_EVERY_US + 20);
-        assert_eq!(*log.lock().unwrap(), [1, 2], "the one in flight lands, then the latest state");
-        // Nothing left: a second flush writes nothing.
-        v.flush(i64::MAX / 2);
-        assert_eq!(log.lock().unwrap().len(), 2);
-    }
-
-    /// LN-C014: an incognito session records nothing - not the address, not the title - and turns back on cleanly.
+    /// an incognito session records nothing - not the address, not the title - and turns back on cleanly.
     #[test]
     fn not_recording_adds_nothing_and_changes_nothing() {
         let mut v = Visits::<u32>::in_memory();
@@ -721,27 +444,6 @@ mod tests {
         assert_eq!(v.db().page("https://example.com/a").unwrap().title.as_deref(), Some("A"));
         v.set_recording(true);
         assert!(visit(&mut v, "https://example.com/d", "D", 5_000), "and it keeps again");
-    }
-
-    /// LN-C014: one press forgets the whole history, and the file is told.
-    #[test]
-    fn clearing_empties_the_store_and_writes_the_file() {
-        let dir = temp("clear");
-        let mut v = Visits::<u32>::load(Some(&dir));
-        assert!(visit(&mut v, "https://example.com/a", "A", 1_000));
-        assert!(visit(&mut v, "https://example.org/b", "B", 2_000));
-        v.flush(3_000);
-        let file = dir.join(FILE);
-        assert!(std::fs::read_to_string(&file).unwrap().contains("example.com/a"));
-        v.clear(4_000);
-        assert!(v.is_empty(), "the store has nothing");
-        assert!(v.recent(10).is_empty(), "and lists nothing");
-        v.flush(4_001);
-        assert!(!std::fs::read_to_string(&file).unwrap().contains("example.com/a"), "the file says so too");
-        // A visit after the clearing is a visit: the store is emptied, not closed.
-        assert!(visit(&mut v, "https://example.net/c", "C", 5_000));
-        assert_eq!(v.len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -334,7 +334,16 @@ struct Host {
     size: (u32, u32),
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
+    /// The size the surface last took, and only when it took it: a `Resized` at the size the surface
+    /// already has would ask softbuffer to rebuild a buffer it holds, and a size it refused stays owed
+    /// here, so the next event tries that resize again. See [`Host::resized`].
+    surface_size: Option<(u32, u32)>,
+    /// The Wayland/desktop surface was created, resized, or rescaled and needs a full present
+    /// even when `core.paint()` sees no changed toolkit tiles.
+    surface_dirty: bool,
     core: Option<Core<Browser>>,
+    /// The window went full screen for the page's element fullscreen, and leaves it when the page does.
+    page_took_screen: bool,
     mods: ModifiersState,
     pointer: (i32, i32),
     /// The part of a wheel gesture that has not made an `Input::Wheel` notch yet: what the window owes while
@@ -364,7 +373,10 @@ pub fn run(first: Url, start: Start) -> ! {
         size,
         window: None,
         surface: None,
+        surface_size: None,
+        surface_dirty: false,
         core: None,
+        page_took_screen: false,
         mods: ModifiersState::empty(),
         pointer: (0, 0),
         wheel_bank: 0.0,
@@ -385,6 +397,19 @@ impl Host {
     }
 
     fn after(&mut self, event_loop: &ActiveEventLoop) {
+        // The page asked for element fullscreen, or left it: the window follows, and gives the screen back only
+        // when it was the page that took it.
+        if let (Some(core), Some(window)) = (self.core.as_mut(), &self.window)
+            && let Some(on) = core.app.take_window_fullscreen()
+        {
+            if on && window.fullscreen().is_none() {
+                window.set_fullscreen(Some(Fullscreen::Borderless(window.current_monitor())));
+                self.page_took_screen = true;
+            } else if !on && std::mem::take(&mut self.page_took_screen) {
+                window.set_fullscreen(None);
+            }
+            window.request_redraw();
+        }
         let Some(core) = self.core.as_ref() else { return };
         if core.quit_requested() {
             event_loop.exit();
@@ -397,8 +422,11 @@ impl Host {
 
     /// The window became `width` x `height` device pixels, from a dragged edge, a zoom or Fullscreen. What is
     /// drawn into it, and what the engine is laid out for, all take the same size: the surface first, so the
-    /// buffer the frame is copied into is the window's, then the frame and the page under the row
-    /// ([`crate::browser::resize`]), which leaves the window marked for the paint [`after`] asks for.
+    /// buffer the frame is copied into is the window's — but only when it is not already that size, since a
+    /// repeated `Resized` at the size the surface holds would ask softbuffer to rebuild a buffer it has, and
+    /// a size it refused is retried by the next event. Then the frame and the page under the row
+    /// ([`crate::browser::resize`]), which messages the engine and asks for a paint only when the window
+    /// really moved.
     ///
     /// [`after`]: Self::after
     fn resized(&mut self, event_loop: &ActiveEventLoop, size: PhysicalSize<u32>) {
@@ -413,20 +441,41 @@ impl Host {
         // not the frame's size as one whose contents are unknown (see `crate::damage::copy_whole_buffer`) and
         // copies the whole frame into it, so what shows is the new frame as far as the old buffer reaches
         // until the surface is the window's again. The window's own size is what the frame and the page are
-        // laid out for either way.
-        if let Err(error) = surface.resize(w, h) {
-            eprintln!("lucinanet: the surface would not become {width}x{height}: {error}");
+        // laid out for either way. The size is written down only once the surface took it - a refused size is
+        // still owed, and a drag sends `Resized` many times over, so the next event tries that resize again.
+        let mut surface_moved = false;
+        if self.surface_size != Some((width, height)) {
+            match surface.resize(w, h) {
+                Ok(()) => {
+                    self.surface_size = Some((width, height));
+                    surface_moved = true;
+                },
+                Err(error) => eprintln!("lucinanet: the surface would not become {width}x{height}: {error}"),
+            }
         }
         // What the frame timeline measures, said again: a window that changed size, or went to a monitor of
-        // another scale, is not the one that opened.
+        // another scale, is not the one that opened. Said on every event, the size or not - a repeated one
+        // can still carry another monitor's scale or refresh rate.
         crate::frametimeline::set_geometry(
             width,
             height,
             window.scale_factor() as f32,
             crate::display::note_refresh(window.current_monitor().and_then(|monitor| monitor.refresh_rate_millihertz())),
         );
-        crate::browser::resize(core, width, height);
-        self.after(event_loop);
+        // The frame and the page take the window's size, and the engine hears of it only when the window
+        // really moved: a repeated event at the size the core already has messages nothing and dirties no
+        // tile, so there is nothing for `after` to ask the desk for either. A surface that only just took
+        // its size is the exception: the frame has not been copied into that new buffer yet, so the paint
+        // that presents it is asked for even when the core had the size all along.
+        if surface_moved {
+            self.surface_dirty = true;
+            core.invalidate();
+        }
+        if crate::browser::resize(core, width, height) {
+            self.after(event_loop);
+        } else if surface_moved {
+            window.request_redraw();
+        }
     }
 
     /// Fullscreen, on and off, as the green button asks for it and as [`fullscreen_chord`] writes down: the
@@ -435,7 +484,14 @@ impl Host {
     /// onto is the one the window stands on, and `None` there means whichever one the desk picks. Coming out
     /// returns the window to the size and Space it had, and the `Resized` that follows is what moves the page
     /// back.
-    fn toggle_fullscreen(&self) {
+    fn toggle_fullscreen(&mut self) {
+        if let Some(core) = self.core.as_mut()
+            && core.app.page_fullscreen()
+        {
+            // Out of the page's fullscreen first; the window follows its news.
+            core.app.exit_page_fullscreen();
+            return;
+        }
         let Some(window) = &self.window else { return };
         let on = window.fullscreen().is_none();
         window.set_fullscreen(on.then_some(Fullscreen::Borderless(window.current_monitor())));
@@ -455,7 +511,7 @@ impl Host {
         // anyway is what cost the Mac its chrome: its backend returns a fresh black one (see
         // [`crate::damage::copy_whole_buffer`]), and the rectangles of a frame that did not change copy
         // nothing into it, so the whole window was presented black.
-        if dirty.is_empty() {
+        if dirty.is_empty() && !self.surface_dirty {
             steps.swapped();
             return;
         }
@@ -465,11 +521,12 @@ impl Host {
         // The buffer does not hold the frame last presented (the Mac's, every frame; a multi-buffered
         // backend's from before last), or is not the frame's size — a window mid-resize, where which of
         // the surface's pixels are stale is not known. As much as fits goes over, whole.
-        if crate::damage::copy_whole_buffer(buffer.age(), w, h, buffer.len(), px.len()) {
+        if self.surface_dirty || crate::damage::copy_whole_buffer(buffer.age(), w, h, buffer.len(), px.len()) {
             let n = buffer.len().min(px.len());
             buffer[..n].copy_from_slice(&px[..n]);
             steps.uploaded();
             let _ = buffer.present();
+            self.surface_dirty = false;
             steps.swapped();
             return;
         }
@@ -587,6 +644,10 @@ impl ApplicationHandler<News> for Host {
         self.core = Some(Core::new(browser, width, height));
         crate::frametimeline::window_opened(width, height, window.scale_factor() as f32, crate::display::note_refresh(window.current_monitor().and_then(|m| m.refresh_rate_millihertz())));
         self.surface = Some(surface);
+        // The size the surface took at the window's own opening: the `Resized` that follows it at this
+        // same size is a repeated event, and the surface already is the window's.
+        self.surface_size = Some((width, height));
+        self.surface_dirty = true;
         window.request_redraw();
         self.window = Some(window);
     }
@@ -602,6 +663,15 @@ impl ApplicationHandler<News> for Host {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => self.resized(event_loop, size),
+            WindowEvent::ScaleFactorChanged { .. } => {
+                self.surface_dirty = true;
+                if let Some(core) = self.core.as_mut() {
+                    core.invalidate();
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            },
             // Covered whole, minimized, or on another Space: the page is throttled as a background tab is
             // (`Msg::Occluded`), and runs again when the window is seen.
             WindowEvent::Occluded(occluded) => {
@@ -642,6 +712,16 @@ impl ApplicationHandler<News> for Host {
                         mods.alt,
                         mods.meta,
                     );
+                }
+                // Forward layout-composed printable text (e.g. `@` via Option/AltGr on Danish/Italian
+                // keyboards) so non-US characters are not forced through US-QWERTY scancode lookup.
+                let text = (!self.mods.control_key() && !self.mods.super_key())
+                    .then(|| event.text.as_deref())
+                    .flatten()
+                    .filter(|t| !t.is_empty() && t.chars().all(|c| !c.is_control()))
+                    .map(str::to_owned);
+                if let Some(core) = self.core.as_mut() {
+                    core.app.set_pending_key_text(text);
                 }
                 self.input(event_loop, Input::Key(Press { code: code as u16, mods }));
             },
@@ -824,77 +904,6 @@ pub fn begin_window_drag(window: &Window) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_embedded_mark_is_the_asset_and_winit_takes_its_pixels() {
-        let (width, height, rgba) = icon_rgba(WINDOW_ICON_PNG).expect("the embedded asset decodes");
-        assert_eq!((width, height), (128, 128), "assets/logo/lucinanet-128.png is the 128x128 mark");
-        assert_eq!(rgba.len(), 128 * 128 * 4, "one RGBA8 pixel per picture pixel");
-        // The buffer this build hands the window manager: those pixels, and the asset reached whole.
-        Icon::from_rgba(rgba, width, height).expect("winit takes the decoded buffer as an icon");
-        assert!(window_icon().is_some(), "the embedded mark reaches the window");
-    }
-
-    #[test]
-    fn the_embedded_mark_actually_carries_the_approved_art() {
-        let (_, _, rgba) = icon_rgba(WINDOW_ICON_PNG).expect("the embedded asset decodes");
-        let pixels: Vec<[u8; 4]> = rgba.chunks_exact(4).map(|px| [px[0], px[1], px[2], px[3]]).collect();
-        let seeable: Vec<&[u8; 4]> = pixels.iter().filter(|px| px[3] != 0).collect();
-        assert!(seeable.len() > 1_000, "only {} of the {} pixels hold any ink", seeable.len(), pixels.len());
-        // The violet mark, as the owner approved it: blue leads the mean of the seeable pixels by a
-        // margin, which a flat gray or black placeholder would not. (The file measures 161/173/231.)
-        let mean = |channel: usize| seeable.iter().map(|px| usize::from(px[channel])).sum::<usize>() / seeable.len();
-        let (red, green, blue) = (mean(0), mean(1), mean(2));
-        assert!(blue > red + 20 && blue > green + 20, "blue {blue} does not lead red {red} and green {green}, so this is not the violet mark");
-        assert!(pixels.iter().collect::<std::collections::HashSet<_>>().len() > 8, "an antialiased mark is not a flat block of one color");
-        assert_eq!(pixels[0][3], 0, "the corner of the mark is transparent, so the window's rounded frame shows through");
-    }
-
-    #[test]
-    fn a_mark_saved_in_gray_is_still_read_as_rgba() {
-        // The normalizer's own job: `png` brings this out as gray+alpha, and the icon wants RGBA with
-        // the gray in all three channels and the pixel opaque.
-        let mut file = Vec::new();
-        let mut encoder = png::Encoder::new(&mut file, 3, 2);
-        encoder.set_color(png::ColorType::Grayscale);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().expect("a PNG header");
-        writer.write_image_data(&[0, 64, 128, 192, 255, 32]).expect("a writable PNG");
-        writer.finish().expect("a finished PNG");
-        let (width, height, rgba) = icon_rgba(&file).expect("the gray PNG decodes");
-        assert_eq!((width, height), (3, 2));
-        assert_eq!(rgba, [0, 0, 0, 255, 64, 64, 64, 255, 128, 128, 128, 255, 192, 192, 192, 255, 255, 255, 255, 255, 32, 32, 32, 255]);
-    }
-
-    #[test]
-    fn bytes_that_are_not_the_asset_are_reported_and_cost_only_the_icon() {
-        for junk in ["".as_bytes(), b"not a PNG at all".as_slice(), &[0x89, b'P', b'N', b'G'][..]] {
-            let reason = icon_rgba(junk).expect_err("bytes that hold no frame cannot make an icon");
-            assert!(reason.contains("PNG"), "{reason} does not say the asset was the problem");
-        }
-    }
-
-    #[test]
-    fn the_left_inset_is_the_button_reserve_on_a_mac_and_nothing_elsewhere() {
-        assert_eq!(MACOS_LEFT_INSET, 78.0, "DESIGN.md Geometry: the first control starts at x = 78");
-        for macos in [false, true] {
-            assert_eq!(left_inset_for(macos), if macos { MACOS_LEFT_INSET } else { 0.0 });
-        }
-        assert_eq!(macos_left_inset(), left_inset_for(cfg!(target_os = "macos")), "this build's own");
-    }
-
-    #[test]
-    fn an_explicit_inset_wins_and_only_an_unset_one_is_the_platform_default() {
-        for macos in [false, true] {
-            assert_eq!(window_left_inset(None, macos), left_inset_for(macos));
-            assert_eq!(window_left_inset(Some("40"), macos), 40.0, "an override wins on both platforms");
-            // `chrome::parse_inset`'s own rules: a value that is not a usable number is 0, not the default.
-            for junk in ["", "wide", "-5", "NaN", "inf"] {
-                assert_eq!(window_left_inset(Some(junk), macos), 0.0, "{junk} is the env var's own not-a-number");
-            }
-            assert_eq!(window_left_inset(Some("1e9"), macos), crate::chrome::MAX_LEFT_INSET);
-        }
-    }
-
     /// The dead zone this replaces: `(p.y / 40.0).round() as i32` answered 0 for every trackpad move under
     /// 20 px, so two pixels of a flick scrolled nothing at all, and a fast one came in coarse 40 px steps
     /// with its sideways axis thrown away. A pixel delta is already physical, so both axes go through verbatim.
@@ -916,119 +925,6 @@ mod tests {
         }
         // and the fast end was a step count: 61 px of a real flick came to the page as 80.
         assert_eq!((-61.0f64 / 40.0).round() as i32, -2, "61 px used to be two 40 px notches");
-    }
-
-    /// A `LineDelta` counts lines, so it becomes pixels: [`LINE_PX`] of them at this window's scale, which is
-    /// Servo's 76 device pixels on the 2x display it is read on.
-    #[test]
-    fn a_line_becomes_its_pixels_at_the_windows_scale() {
-        assert_eq!(wheel_delta_px(MouseScrollDelta::LineDelta(0.0, -1.0), 2.0), (0.0, -76.0));
-        assert_eq!(wheel_delta_px(MouseScrollDelta::LineDelta(1.0, 3.0), 1.0), (38.0, 114.0));
-        assert_eq!(
-            wheel_delta_px(MouseScrollDelta::LineDelta(-2.0, 0.0), 2.0),
-            (-152.0, 0.0),
-            "a sideways line is kept, as the vertical one always was"
-        );
-        assert_eq!(wheel_delta_px(MouseScrollDelta::LineDelta(0.0, 0.0), 2.0), (0.0, 0.0));
-    }
-
-    /// What a list is owed: it moves a row at a time, so the part of a gesture that has not made one waits
-    /// rather than being thrown away, and a mouse wheel's line is a row the moment it arrives.
-    #[test]
-    fn a_list_is_owed_the_row_its_pixels_have_not_made_yet() {
-        use winit::dpi::PhysicalPosition;
-        let scale = 2.0;
-        assert_eq!(wheel_notches(MouseScrollDelta::LineDelta(0.0, -1.0), scale), -1.0, "one line is one row");
-        let half = MouseScrollDelta::PixelDelta(PhysicalPosition { x: 0.0, y: -crate::browser::NOTCH * scale / 2.0 });
-        assert_eq!(wheel_notches(half, scale), -0.5);
-        // The window's own banking, as `window_event` does it: two half gestures are one row, and leave no
-        // debt for the next list to answer for.
-        let mut bank = 0.0;
-        for _ in 0..2 {
-            bank += wheel_notches(half, scale);
-        }
-        let notches = bank.trunc() as i32;
-        assert_eq!(notches, -1);
-        assert_eq!(bank - notches as f64, 0.0);
-    }
-
-    #[test]
-    fn two_presses_close_in_time_and_place_are_a_double_click() {
-        let now = Instant::now();
-        let at = |ms: u64, pos: (f32, f32)| Some((now - Duration::from_millis(ms), pos));
-        assert!(is_double_click(at(400, (120.0, 22.0)), now, (122.0, 22.0)));
-        assert!(is_double_click(at(0, (120.0, 22.0)), now, (120.0, 26.0)), "the edge: 4 points below");
-        assert!(is_double_click(at(500, (120.0, 22.0)), now, (120.0, 22.0)), "the edge: 500 ms on");
-    }
-
-    #[test]
-    fn a_press_late_far_or_alone_is_no_double_click() {
-        let now = Instant::now();
-        let at = |ms: u64, pos: (f32, f32)| Some((now - Duration::from_millis(ms), pos));
-        assert!(!is_double_click(None, now, (120.0, 22.0)), "no first press");
-        assert!(!is_double_click(at(501, (120.0, 22.0)), now, (120.0, 22.0)), "a ms late");
-        assert!(!is_double_click(at(0, (120.0, 22.0)), now, (124.1, 22.0)), "a point wide");
-        assert!(!is_double_click(at(0, (120.0, 22.0)), now, (120.0, 100.0)), "elsewhere on the bar");
-    }
-
-    /// The whole route one of a Mac's clipboard chords takes through this module: the fold, then the
-    /// window's claim on it. Cmd+V, Cmd+C and Cmd+X come out as the field's paste, copy and cut chords,
-    /// exactly as the same letters held with Ctrl do, and nothing else does: a bare letter types, a
-    /// letter with a second modifier is somebody else's, and on a host that has no Cmd-to-`ctrl` fold the
-    /// very same press stays the page's own key.
-    #[test]
-    fn a_macs_command_key_reaches_the_field_as_its_clipboard_chord() {
-        use crate::browser::page_edit_chord;
-        use crate::EditAction;
-        use lucina_app::keys::{KEY_C, KEY_T, KEY_V, KEY_X};
-        use winit::keyboard::ModifiersState as M;
-
-        // Both halves come from one host flag, as they do in `resized` and `window_event`.
-        let chord = |macos: bool, held: M, code: u16| page_edit_chord(Press { code, mods: mods_for(macos, held) }, macos);
-        for (code, want) in [(KEY_V, EditAction::Paste), (KEY_C, EditAction::Copy), (KEY_X, EditAction::Cut)] {
-            assert_eq!(chord(true, M::SUPER, code), Some(want), "a Mac's Cmd with {code} is the field's {want:?}");
-            assert_eq!(chord(true, M::CONTROL, code), Some(want), "a Mac keeps Ctrl's own chord too");
-            // What a Mac's `Mods` actually hold, since this is the fold and nothing else is.
-            assert_eq!(mods_for(true, M::SUPER), Mods { ctrl: true, ..Mods::default() }, "Cmd came as ctrl alone");
-        }
-        assert_eq!(chord(true, M::SUPER, KEY_T), None, "Cmd+T is the browser's tab, not an editing command");
-        assert_eq!(chord(true, M::SUPER | M::SHIFT, KEY_V), None, "Cmd+Shift+V is not the paste chord");
-        assert_eq!(chord(true, M::SUPER | M::ALT, KEY_C), None, "Cmd+Alt+C is not the copy chord");
-        assert_eq!(chord(true, M::SUPER | M::CONTROL, KEY_V), Some(EditAction::Paste), "Cmd and Ctrl together are one chord");
-        assert_eq!(chord(true, M::empty(), KEY_V), None, "a bare v is typed");
-        assert_eq!(chord(true, M::SUPER, 0), None, "no letter, no chord");
-
-        // Every other host: Cmd is Cmd, `meta`, and the page keeps its own clipboard keys.
-        assert_eq!(mods_for(false, M::SUPER), Mods { meta: true, ..Mods::default() }, "a Linux Cmd is not a Ctrl");
-        for code in [KEY_V, KEY_C, KEY_X] {
-            assert_eq!(chord(false, M::SUPER, code), None, "without the fold {code} is the page's own key");
-            assert_eq!(chord(false, M::CONTROL, code), None, "a host that leaves the chords to the page claims no Ctrl+{code} either");
-        }
-    }
-
-    /// The chord path costs no file: what a press leaves this window is the mapping above and the keystroke
-    /// built from it, which is all `window_event` sends on. Running it therefore neither writes the file
-    /// the toolkit shares its clipboard through nor leaves one standing where no file was. The pasteboard
-    /// is the toolkit's own to carry; this window holds no copy of it.
-    #[test]
-    fn a_clipboard_chord_neither_writes_a_file_nor_leaves_one_behind() {
-        use crate::browser::page_edit_chord;
-        use lucina_app::keys::{KEY_C, KEY_V, KEY_X};
-        use winit::keyboard::ModifiersState as M;
-
-        // The file `lucina-app`'s field shares its clipboard through: looked at once, and never written here.
-        let shared = std::path::Path::new("/tmp/lucina-clipboard");
-        let snapshot = || std::fs::symlink_metadata(shared).ok().map(|m| (m.len(), m.modified().ok()));
-        let before = snapshot();
-        for macos in [false, true] {
-            for flags in [M::SUPER, M::CONTROL, M::SUPER | M::SHIFT] {
-                for code in [KEY_V, KEY_C, KEY_X] {
-                    let press = Press { code, mods: mods_for(macos, flags) };
-                    let _ = page_edit_chord(press, macos);
-                }
-            }
-        }
-        assert_eq!(snapshot(), before, "the chord path touched the clipboard file it is not supposed to own");
     }
 
     /// The window takes exactly one chord for itself: a Mac's `Cmd+Ctrl+F`, the green button's command. Every

@@ -1,4 +1,4 @@
-# FreeType and OTS out of Lucinet: what was done and what it measured (2026-11-04)
+# FreeType and OTS out of LucinaNet: what was done and what it measured (2026-11-04)
 
 Plan: [`freetype-plan.md`](freetype-plan.md). Both users of FreeType and the OTS sanitizer (fontsan) are gone from
 `lucinanet-servo`. `cargo tree -e normal -p lucinanet-servo -i freetype-sys` (and `-i fontsan`) finds nothing for the
@@ -6,14 +6,14 @@ host and for `aarch64-unknown-linux-musl`. The x86 binary has no `FT_*` or OTS s
 The juno binary is 0.1 MB smaller.
 
 ## Where the code is
-| Repo (nezopt `/home/nez/Projects/Lucina/…`) | What |
+| Repo (the build host `/home/user/Projects/Lucina/…`) | What |
 |---|---|
 | `LucinaNet-fonts-rs` (new, `main`) | `lucina-ftcompat`: FreeType 2.13.2's fixed point, size scale, face metrics, MVAR, light-hinted advance, embolden (`FT_Outline_EmboldenXY`), `ft_glyphslot_preset_bitmap`, strike choice. `lucina-fontface`: the `FT_Face` numbers Servo read, from read-fonts/skrifa. `lucina-fontsan`: WOFF/WOFF2 decoding (wuff) and OTS's accept/reject rules, table whitelist and limits. `verification/`: Verus. |
 | `LucinaNet-wr-glyph-rasterizer` (new, `main`) | wr_glyph_rasterizer 0.70.1 with `src/platform/unix/font.rs` on skrifa outlines and zeno coverage; export in `patches/wr-glyph-rasterizer`. |
 | `LucinaNet-servo` branch `rust-fonts` (merge of `lucinanet`) / `rust-fonts-series` (linear) | `components/fonts` on read-fonts/skrifa/lucina-fontface and lucina-fontsan; export `patches/servo/0031`, `0032`. |
 | this repo | `[patch.crates-io] wr_glyph_rasterizer`, this report. |
 
-Porting record (SecretaryIOS `docs/porting-guidelines.md`): FreeType 2.13.2 (as bundled in freetype-sys 0.23.0, which
+Porting record (our porting guidelines): FreeType 2.13.2 (as bundled in freetype-sys 0.23.0, which
 the old binary linked) and OTS (fontsan 0.7.0) are the source of truth. Decisions:
 - skrifa, read-fonts, zeno, wuff, png: adopted.
 - The FreeType number rules and the OTS rules: adapted (rewritten in Rust from the C sources, behaviour copied).
@@ -45,7 +45,7 @@ What stopped working or is approximated:
   size above 64× input + 64 MiB is also refused, so that hostile headers cannot make us allocate.
 
 ## Measured
-**Rasterizer oracle** (`/home/nez/scratch/lucinanet/ft/raster/REPORT-table.md`): the crates.io FreeType crate against the
+**Rasterizer oracle** (`/home/user/scratch/lucinanet/ft/raster/REPORT-table.md`): the crates.io FreeType crate against the
 new one, through the same `FontContext`. Coverage: DejaVu, Noto Sans CJK (TTC), Inter variable and Noto Color Emoji;
 10–48 px; Alpha and Subpixel; Light and None hinting; bold; subpixel offsets.
 - Glyph dimensions and raster boxes are identical in every combination.
@@ -53,7 +53,7 @@ new one, through the same `FontContext`. Coverage: DejaVu, Noto Sans CJK (TTC), 
 - New is 1.5–3× faster per glyph.
 - Variable weights match once the oracle exports FreeType's variation symbols, which the shipped binary lacked.
 
-**Metrics oracle** (`/home/nez/scratch/lucinanet/ft/oracle-face/REPORT-after-fixes.txt`): FreeType against
+**Metrics oracle** (`/home/user/scratch/lucinanet/ft/oracle-face/REPORT-after-fixes.txt`): FreeType against
 `lucina-fontface` over 996,061 glyph loads, 11 sizes and 13 variation instances.
 
 | quantity | differences |
@@ -72,7 +72,7 @@ The remainder comes from two sources:
 
 Static (local) fonts match completely.
 
-**Pages** (nezopt, `taskset -c 5`, interleaved, medians; CPU ≥ 90 °C waits enforced):
+**Pages** (the build host, `taskset -c 5`, interleaved, medians; CPU ≥ 90 °C waits enforced):
 
 | page | load old → new | RSS old → new |
 |---|---|---|
@@ -89,14 +89,14 @@ Static (local) fonts match completely.
 **Laptop (Juno)**: binary run from `/data/lucina/ft` against the installed `/usr/bin/lucinanet` (6d24d9e2), no install.
 - s.html: 964–981 ms against 980–1122 ms; RSS 113 against 131 MB.
 - en.wikipedia: about equal (1.46–1.57 s, ~228 MB).
-- The rendered test page is the same as on nezopt.
+- The rendered test page is the same as on the build host.
 
 **Sanitizer**:
 - Agrees with C++ OTS on all 41 samples (no disagreement on accept/reject, tables, glyph count, cmap, advances, outlines).
 - 2.2M mutation-fuzzed inputs: no panic, outputs idempotent and readable by skrifa + harfrust, allocation ≤ 64× input + 64 MiB.
 - As fast as OTS or faster (Inter woff2 10.4 against 11.6 ms; Noto Color Emoji 43 against 55 ms).
 
-## Verus (D-011: proofs of the shipped files, not models)
+## Verus (the rule: proofs of the shipped files, not models)
 The `verification/` harnesses name the shipped files with `#[path]`.
 - **lucina-ftcompat, 55 verified:**
   - `mul_fix`, `div_fix` and `mul_div` against integer arithmetic;

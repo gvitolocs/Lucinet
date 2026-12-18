@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shows that Verus can fail on our shipped rule files and on the registry model: each line plants one bug in a copy, and Verus must
-# refuse it. As LucinaOS verification/*/mutants.sh. Run on nezopt from the LucinaNet root, under verify-gate:
+# refuse it. As LucinaOS verification/*/mutants.sh. Run on the build host from the LucinaNet root, under verify-gate:
 #   verify-gate -- verification/mutants.sh
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)

@@ -151,4 +151,4 @@ question in the free text.
 `[OWNER: app name in the store]`, `[OWNER: date of publication]`.
 
 The plan records none of the company's legal details, and this pack does not guess them
-(`docs/store/IOS-ENGINE-PLAN.md`, Q1 decision, CO-R264).
+(`docs/store/IOS-ENGINE-PLAN.md`, Q1 decision).

@@ -1,8 +1,8 @@
 # lucinanet-raster speed against strict swgl, per program
 
-> 2026-11-11: the Rust rasterizer is the default backend of Lucinet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
+> 2026-11-11: the Rust rasterizer is the default backend of LucinaNet; `LUCINANET_RASTER=swgl` selects the C++ oracle (swgl stays in the build as the oracle and the benchmark).
 
-One thread on nezopt (CPU 5), the strict gltrace binary (`SWGL_STRICT_FP=1`, both backends in one binary), default
+One thread on the build host (CPU 5), the strict gltrace binary (`SWGL_STRICT_FP=1`, both backends in one binary), default
 release profile (opt-level 3, no LTO), 2026-11-04. Measured with `LUCINANET_SWGL_PROFILE=1`: swgl's timer
 (`swgl/src/lucina_prof.h`) and its Rust twin (`raster/core/src/prof.rs`, same keys and output), summed over all windows
 of one replay. The table is made by `gltrace perf-table <cxx.prof> <rust.prof> --page <page>`.
@@ -137,7 +137,7 @@ has not been read yet (step 2 of task O).
    No gain beyond the noise, and the build took twice as long.
 
 Pokoin, one thread, after both fixes: 0.56x -> 0.58-0.64x of strict swgl. Repeated runs on the same binary vary
-by about 15%, because nezopt runs at Tctl 95 °C. All 7 pages stay identical.
+by about 15%, because the build host runs at Tctl 95 °C. All 7 pages stay identical.
 
 ```
 bbc cxx 69.646 ms rust 107.427 ms speed 0.65x frames 28 identical 28 within 0 worse 0 PASS
@@ -206,7 +206,7 @@ Two costs of a split draw came on top of its pixels:
    more work than a glyph's pixels. A draw is split only if its primitives average at least
    `RASTER_SPLIT_MIN_PRIMITIVE_PIXELS` (1024). 4096 lost pokoin's 8-thread gain (1134 -> 1401 ms).
 
-compare.sh at 8 threads, then 1 thread, final binary (load average 12 on nezopt, so single runs vary by 30% or more):
+compare.sh at 8 threads, then 1 thread, final binary (load average 12 on the build host, so single runs vary by 30% or more):
 
 ```
 bbc cxx 51.500 ms rust 43.986 ms speed 1.17x frames 28 identical 28 within 0 worse 0 PASS
@@ -304,15 +304,15 @@ text_run (dual source) 2.30, mask_FAST_PATH 1.59, page 1.50.
 AArch64: not run here (no qemu). The static oracle test binaries, built from this source as
 tests/oracle/README.md describes, for the laptop:
 ```
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/ext_signatures-b3127e639743e377
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/lucinanet_raster-1b5bdacef8524537
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_blend-5592b1fabe973c91
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_composite-4e0b76c553beb16f
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_ext-bac0530ccabbaae5
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_gl-0432d58281019c3d
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_glsl-204e27585328b2db
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_texture-4047d4e8a3727a1b
-/home/nez/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/rasterize_flat-74399b3763281ab5
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/ext_signatures-b3127e639743e377
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/lucinanet_raster-1b5bdacef8524537
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_blend-5592b1fabe973c91
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_composite-4e0b76c553beb16f
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_ext-bac0530ccabbaae5
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_gl-0432d58281019c3d
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_glsl-204e27585328b2db
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/oracle_texture-4047d4e8a3727a1b
+/home/user/scratch/lucinanet-raster/target-o-a64t/aarch64-unknown-linux-musl/release/deps/rasterize_flat-74399b3763281ab5
 ```
 
 Left: ps_text_run (2.3x on github), ps_quad_repeat (2.3x on pokoin), and the AArch64 timings on the laptop.
@@ -342,7 +342,7 @@ shifts (`sshl`/`ushl` by `-n`), `zip2Low`/`zip2High`, `YUVMatrix::From` and `con
 double-to-int16 conversions. The R16/RG16 samplers pass oracle_texture on the laptop, and the 8-bit YUV cases pass.
 No AArch64 machine or emulator here (docker gives "exec format error"), so it is not fixed. To bisect, run on the
 laptop oracle_ext built from 3c3ca4f (before round 5's NEON):
-/home/nez/scratch/lucinanet-raster/target-bisect-a64/aarch64-unknown-linux-musl/release/deps/oracle_ext-ff9d01de1139c416
+/home/user/scratch/lucinanet-raster/target-bisect-a64/aarch64-unknown-linux-musl/release/deps/oracle_ext-ff9d01de1139c416
 If it fails the same way, the bug predates round 5, because the laptop had not run oracle_ext before.
 
 Round 8 (2026-11-05): the bisect binary from 3c3ca4f fails the same way, so this predates round 5's NEON. Narrowed
@@ -446,7 +446,7 @@ per-chunk `run_func` -> `pattern_fragment` call with the `vec4` result through t
 (`run` -> `pattern_fragment`), and the blend commit.
 
 Not done: laptop (AArch64) timings of this round; the AArch64 gltrace built from this commit is at
-`/home/nez/scratch/lucinanet-raster/target-sp1-a64/aarch64-unknown-linux-musl/release/gltrace`.
+`/home/user/scratch/lucinanet-raster/target-sp1-a64/aarch64-unknown-linux-musl/release/gltrace`.
 
 ## Round 11 (2026-11-07): brush_opacity
 
@@ -501,7 +501,7 @@ cs_blur 1.65-2.07; Clear, BlitFramebuffer and Composite at parity. The C++ shim 
 baseline ISA (clang `-O2`, no `-march`; Rust default target), so this is a code-generation gap in the span loops,
 not an ISA one. The AArch64 numbers on the laptop decide; x86 is the guide.
 
-Branch `raster-sp4` (Mistral Vibe, reviewed): one exact bounds check per span for the fast and downscale linear
+Branch `raster-sp4` (reviewed): one exact bounds check per span for the fast and downscale linear
 filters (`rules::linear_reads_in_bounds`, Verus-proved, 5 planted bugs refused), unchecked loads under it. Every
 page identical at 1 and 8 threads, but brush_opacity on x86 is unchanged (275-292 ms against 276-288), so the
 per-load check is not where the time goes. Not merged until AArch64 shows a gain.
@@ -520,7 +520,7 @@ Laptop (SC7180), no other sharers, strict swgl vs Rust, `LUCINANET_SWGL_PROFILE=
   but small draws lose (text, brush_image, blur ~1.8-2.9x), so the split overhead on small draws and the six slow
   Silver cores are the next targets.
 
-## Round 12 (2026-11-13, task raster-neon): fl-ca10a8e8, scaled YUV on AArch64, under qemu
+## Round 12 (2026-11-13, task raster-neon): a tracked flaw, scaled YUV on AArch64, under qemu
 
 The flaw (docs/media.md "aarch64 macOS: planes off by default"): a video WebRender scales, drawn from I420 planes by
 the Rust image path, comes out as vertical colour bars; the same page with BGRA frames and the 1:1 compositor-surface
@@ -578,15 +578,15 @@ A5 clean → the Rust aarch64 kernels as Apple clang builds them; A2 clean → t
 `raster/`, and `surfaces.rs`'s exception should be re-measured and dropped.
 
 > Note (2026-11-13, task yuv-on-again), on the wording above: the BGRA default that made these runs pass
-> `LUCINANET_MEDIA_YUV=1` was an interim for `fl-ca10a8e8` and is reverted. It was neither the aarch64 kernels nor the plane
+> `LUCINANET_MEDIA_YUV=1` was an interim for `a tracked flaw` and is reverted. It was neither the aarch64 kernels nor the plane
 > geometry nor the allocator: the media planes' uv rect was handed to the sampler unflipped. The engine pinned at `40c0ff93c`
-> hands it flipped, and with it `tests/media/scaled-planes.sh` passes on nezopt x86_64 as on the owner's Mac, so planes are
+> hands it flipped, and with it `tests/media/scaled-planes.sh` passes on the build host x86_64 as on the owner's Mac, so planes are
 > the default on every platform again. `LUCINANET_MEDIA_YUV=1` in the commands above is now needed only against an older
 > build; `=0` is what asks for BGRA.
 
-## Round 13 (2026-12-08, LN-C159): span output inlining, gradient stop lookups, cs_blur widening
+## Round 13 (2026-12-08): span output inlining, gradient stop lookups, cs_blur widening
 
-No gltrace traces in this lane (`compare.sh` wants `/home/nez/scratch/lucinanet-raster/traces`, absent), so before/after
+No gltrace traces in this lane (`compare.sh` wants `/home/user/scratch/lucinanet-raster/traces`, absent), so before/after
 is a scratch probe: `raster/core/tests/ln_c159_probe.rs`, `#[ignore]`d, 64-pixel spans over 256 rows over
 16-byte-aligned buffers with a 1024-texel guard as `gl.cc`'s `realloc`'d ones have, printing ns/px for each gradient
 commit and `swgl_commitGaussianBlurRGBA8` and ns/chunk for `<u32 as Pixel>::output` and `mask_output`. Load on this host

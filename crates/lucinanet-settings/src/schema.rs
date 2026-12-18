@@ -327,7 +327,7 @@ impl Engine {
             id: Self::BUILTIN_ID.to_string(),
             name: "DuckDuckGo".to_string(),
             keyword: Some("ddg".to_string()),
-            template: "https://duckduckgo.com/html/?q={searchTerms}".to_string(),
+            template: "https://duckduckgo.com/?q={searchTerms}&kae=d".to_string(),
             suggest_url: Some("https://duckduckgo.com/ac/?q={searchTerms}&type=list".to_string()),
         }
     }
@@ -990,7 +990,7 @@ mod tests {
         assert_eq!(settings.search.engines[0].keyword.as_deref(), Some("ddg"));
         assert_eq!(
             settings.search.engines[0].template,
-            "https://duckduckgo.com/html/?q={searchTerms}"
+            "https://duckduckgo.com/?q={searchTerms}&kae=d"
         );
         assert_eq!(
             settings.search.engines[0].suggest_url.as_deref(),
@@ -1030,45 +1030,17 @@ mod tests {
         assert_eq!(Settings::default().validate(), Vec::new());
     }
 
-    /// Night Mode is the shipped choice, and the move of the default took nothing else with it: all three names
-    /// are still offered, each one writes the name it reads, survives a file round trip, is valid on its own and
-    /// still arrives through the v0 migration, where a flat `theme` key was the only place it could be said.
-    #[test]
-    fn night_mode_is_the_default_and_every_theme_name_is_still_whole() {
-        assert_eq!(Theme::default(), Theme::Dark, "a profile that says nothing is dark");
-        assert_eq!(Appearance::default().theme, Theme::Dark);
-        let names: Vec<&str> = Theme::NAMES.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["auto", "light", "dark"], "the three choices, none dropped");
-        for (name, theme) in Theme::NAMES {
-            assert_eq!(&theme.name(), name, "{name} is written under another name");
-            // Hand-worked, the way the settings page would do it: valid, written, read back the same.
-            let mut settings = Settings::default();
-            settings.appearance.theme = *theme;
-            assert_eq!(settings.validate(), Vec::new(), "{name} is said against");
-            let value: Value = serde_json::from_str(&settings.to_json()).expect("the file we wrote is JSON");
-            assert_eq!(value["appearance"]["theme"], Value::String(name.to_string()));
-            let (read, warnings) = Settings::from_json(&settings.to_json()).expect("the file we wrote reads");
-            assert_eq!(read.appearance.theme, *theme, "{name} came back as something else");
-            assert_eq!(warnings, Vec::new(), "{name} was read with something to say");
-            // A v0 file: the flat `theme` key is the one place a version 0 profile could name one.
-            let v0 = format!(r#"{{"home":"https://example.org/","theme":"{name}"}}"#);
-            let (migrated, warnings) = Settings::from_json(&v0).expect("a v0 file reads after migrating");
-            assert_eq!(migrated.appearance.theme, *theme, "v0 lost its {name}");
-            assert!(
-                warnings.iter().any(|warning| matches!(warning, Warning::Migrated { from: 0, to: 1 })),
-                "v0 said nothing about the step it took: {warnings:?}"
-            );
-        }
-        // The default is one of the three names the page offers.
-        assert!(Theme::NAMES.iter().any(|(_, theme)| *theme == Theme::default()));
-    }
-
     /// What the default settings write, read back through `serde_json` and checked against the file format the
-    /// spec documents: every key present, every enum the snake_case name.
+    /// spec documents: every key present, every enum the snake_case name, the same bytes every time, one trailing
+    /// newline, and the documented key order rather than the alphabetical one a `serde_json::Map` would give.
+    ///
+    /// Night Mode is the shipped choice, and the move of that default took nothing else with it: all three theme
+    /// names are still offered, each one writes the name it reads, survives a file round trip, is valid on its own
+    /// and still arrives through the v0 migration, where a flat `theme` key was the only place it could be said.
     #[test]
-    fn default_json_matches_the_documented_shape() {
-        let value: Value = serde_json::from_str(&Settings::default().to_json())
-            .expect("the file we just wrote is JSON");
+    fn the_defaults_write_the_documented_file_and_round_trip() {
+        let written = Settings::default().to_json();
+        let value: Value = serde_json::from_str(&written).expect("the file we just wrote is JSON");
         assert_eq!(value["version"], Value::from(1u64));
         assert_eq!(value["general"]["startup"], Value::String("home_page".to_string()));
         assert_eq!(value["general"]["home_page"], Value::String("about:blank".to_string()));
@@ -1104,12 +1076,87 @@ mod tests {
         );
         assert_eq!(value["tabs"]["open_links_in_new_tab"], Value::Bool(true));
         assert_eq!(value["tabs"]["new_tab_page"], Value::String("blank".to_string()));
+
+        // A default file read back is the default settings again, with nothing to report about it.
+        let (read, warnings) = Settings::from_json(&written).expect("the file we wrote reads");
+        assert_eq!(read, Settings::default());
+        assert_eq!(warnings, Vec::new());
+
+        // The bytes depend on the settings and on nothing else, and the file ends in one newline.
+        let mut settings = Settings::default();
+        settings.privacy.cookies = CookiePolicy::BlockThirdParty;
+        settings.unknown.insert("sync_device".to_string(), Value::from("juno-1"));
+        settings.unknown.insert(
+            "newer_section".to_string(),
+            serde_json::json!({ "zeta": 1, "alpha": [1, 2] }),
+        );
+        settings.unknown.insert("zz_first_alphabetically".to_string(), Value::from(1u64));
+        let first = settings.to_json();
+        assert_eq!(first, settings.to_json());
+        assert!(first.ends_with("}\n"), "the file must end in a newline");
+        assert!(!first.ends_with("}\n\n"), "and in exactly one");
+        assert!(!first.contains('\r'), "no platform-dependent line ends");
+
+        let order = [
+            "\"version\"",
+            "\"general\"",
+            "\"search\"",
+            "\"privacy\"",
+            "\"downloads\"",
+            "\"appearance\"",
+            "\"tabs\"",
+            "\"newer_section\"",
+            "\"sync_device\"",
+            "\"zz_first_alphabetically\"",
+        ];
+        let mut previous = 0;
+        for key in order {
+            let found = first.find(key).unwrap_or_else(|| panic!("{key} missing from the file"));
+            assert!(found > previous, "{key} is not after the key before it");
+            previous = found;
+        }
+        // Inside the engine the same holds: id comes first although "keyword" would sort ahead of it.
+        let engines = &first[first.find("\"engines\"").expect("engines")..];
+        let engine = &engines[..engines.find(']').expect("the engine list's end")];
+        assert!(engine.find("\"id\"").expect("id") < engine.find("\"name\"").expect("name"));
+        assert!(engine.find("\"name\"").expect("name") < engine.find("\"keyword\"").expect("keyword"));
+
+        // Every theme name is whole: offered, written under its own name, valid, read back, and still reachable
+        // from a version 0 file's flat `theme` key.
+        assert_eq!(Theme::default(), Theme::Dark, "a profile that says nothing is dark");
+        assert_eq!(Appearance::default().theme, Theme::Dark);
+        let names: Vec<&str> = Theme::NAMES.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["auto", "light", "dark"], "the three choices, none dropped");
+        for (name, theme) in Theme::NAMES {
+            assert_eq!(&theme.name(), name, "{name} is written under another name");
+            // Hand-worked, the way the settings page would do it: valid, written, read back the same.
+            let mut settings = Settings::default();
+            settings.appearance.theme = *theme;
+            assert_eq!(settings.validate(), Vec::new(), "{name} is said against");
+            let value: Value = serde_json::from_str(&settings.to_json()).expect("the file we wrote is JSON");
+            assert_eq!(value["appearance"]["theme"], Value::String(name.to_string()));
+            let (read, warnings) = Settings::from_json(&settings.to_json()).expect("the file we wrote reads");
+            assert_eq!(read.appearance.theme, *theme, "{name} came back as something else");
+            assert_eq!(warnings, Vec::new(), "{name} was read with something to say");
+            // A v0 file: the flat `theme` key is the one place a version 0 profile could name one.
+            let v0 = format!(r#"{{"home":"https://example.org/","theme":"{name}"}}"#);
+            let (migrated, warnings) = Settings::from_json(&v0).expect("a v0 file reads after migrating");
+            assert_eq!(migrated.appearance.theme, *theme, "v0 lost its {name}");
+            assert!(
+                warnings.iter().any(|warning| matches!(warning, Warning::Migrated { from: 0, to: 1 })),
+                "v0 said nothing about the step it took: {warnings:?}"
+            );
+        }
+        // The default is one of the three names the page offers.
+        assert!(Theme::NAMES.iter().any(|(_, theme)| *theme == Theme::default()));
     }
 
-    /// CO-C074 (`LOG-ISSUES.md` #43): the two numbers that hold the log folder, the bounds they are kept inside
-    /// and the floor that keeps a session from eating its own log.
+    /// The fixing a settings page needs after it set values by hand, with the person told each time and nothing left
+    /// to say on a second pass; the log-retention bounds that keeps a session from eating its own log; and the
+    /// engine a search uses, for every shape of the list — including the empty one a value built by hand can have,
+    /// which must still give an engine and not a panic.
     #[test]
-    fn the_log_retention_ships_numbers_and_is_held_inside_its_bounds() {
+    fn validate_fixes_ui_values_and_default_engine_never_panics() {
         let shipped = General::default();
         assert!(
             (LOG_KEEP_SESSIONS_MIN as u32..=LOG_KEEP_SESSIONS_MAX as u32).contains(&shipped.log_keep_sessions),
@@ -1125,86 +1172,6 @@ mod tests {
         // takes the run before it, which is the smallest rule that still frees anything.
         assert_eq!(LOG_KEEP_SESSIONS_MIN, 1);
 
-        let mut settings = Settings::default();
-        settings.general.log_keep_sessions = 100_000;
-        settings.general.log_keep_mb = 0;
-        let warnings = settings.validate();
-        assert_eq!(settings.general.log_keep_sessions, LOG_KEEP_SESSIONS_MAX as u32);
-        assert_eq!(settings.general.log_keep_mb, LOG_KEEP_MB_MIN as u32);
-        assert_eq!(
-            warnings
-                .iter()
-                .map(|warning| match warning {
-                    Warning::Clamped { path, .. } => path.as_str(),
-                    other => panic!("validate reported {other:?} where it should have clamped"),
-                })
-                .collect::<Vec<_>>(),
-            ["general.log_keep_sessions", "general.log_keep_mb"]
-        );
-        // Idempotent, as `validate` promises: fixed once, there is nothing left to say.
-        assert!(settings.validate().is_empty(), "{:?}", settings.validate());
-    }
-
-    /// A default file read back is the default settings again, with nothing to report about it.
-    #[test]
-    fn default_json_roundtrip() {
-        let written = Settings::default().to_json();
-        let (read, warnings) = Settings::from_json(&written).expect("the file we wrote reads");
-        assert_eq!(read, Settings::default());
-        assert_eq!(warnings, Vec::new());
-    }
-
-    /// The bytes depend on the settings and on nothing else, and the file ends in one newline.
-    #[test]
-    fn to_json_is_deterministic_and_ends_with_newline() {
-        let mut settings = Settings::default();
-        settings.privacy.cookies = CookiePolicy::BlockThirdParty;
-        settings.unknown.insert("sync_device".to_string(), Value::from("juno-1"));
-        settings.unknown.insert(
-            "newer_section".to_string(),
-            serde_json::json!({ "zeta": 1, "alpha": [1, 2] }),
-        );
-        let first = settings.to_json();
-        let second = settings.to_json();
-        assert_eq!(first, second);
-        assert!(first.ends_with("}\n"), "the file must end in a newline");
-        assert!(!first.ends_with("}\n\n"), "and in exactly one");
-        assert!(!first.contains('\r'), "no platform-dependent line ends");
-    }
-
-    /// The order the format documents: version first, then the sections as the settings page holds them, then what
-    /// we do not know. It is not the alphabetical order a `serde_json::Map` would have written.
-    #[test]
-    fn to_json_key_order_is_fixed() {
-        let mut settings = Settings::default();
-        settings.unknown.insert("zz_first_alphabetically".to_string(), Value::from(1u64));
-        let written = settings.to_json();
-        let order = [
-            "\"version\"",
-            "\"general\"",
-            "\"search\"",
-            "\"privacy\"",
-            "\"downloads\"",
-            "\"appearance\"",
-            "\"tabs\"",
-            "\"zz_first_alphabetically\"",
-        ];
-        let mut previous = 0;
-        for key in order {
-            let found = written.find(key).unwrap_or_else(|| panic!("{key} missing from the file"));
-            assert!(found > previous, "{key} is not after the key before it");
-            previous = found;
-        }
-        // Inside the engine the same holds: id comes first although "keyword" would sort ahead of it.
-        let engines = &written[written.find("\"engines\"").expect("engines")..];
-        let engine = &engines[..engines.find(']').expect("the engine list's end")];
-        assert!(engine.find("\"id\"").expect("id") < engine.find("\"name\"").expect("name"));
-        assert!(engine.find("\"name\"").expect("name") < engine.find("\"keyword\"").expect("keyword"));
-    }
-
-    /// The fixing a settings page needs after it set values by hand, with the person told each time.
-    #[test]
-    fn validate_fixes_ui_values() {
         let mut settings = Settings::default();
         settings.appearance.default_zoom_percent = 900;
         settings.appearance.minimum_font_size = 200;
@@ -1270,12 +1237,26 @@ mod tests {
         );
         // Fixed once is fixed for good.
         assert_eq!(settings.validate(), Vec::new());
-    }
 
-    /// The engine a search uses, for every shape of the list — including the empty one a value built by hand can
-    /// have, which must still give an engine and not a panic.
-    #[test]
-    fn default_engine_never_panics() {
+        // CO-C074 (`LOG-ISSUES.md` #43): the two numbers that hold the log folder, held inside their bounds.
+        let mut settings = Settings::default();
+        settings.general.log_keep_sessions = 100_000;
+        settings.general.log_keep_mb = 0;
+        let warnings = settings.validate();
+        assert_eq!(settings.general.log_keep_sessions, LOG_KEEP_SESSIONS_MAX as u32);
+        assert_eq!(settings.general.log_keep_mb, LOG_KEEP_MB_MIN as u32);
+        assert_eq!(
+            warnings
+                .iter()
+                .map(|warning| match warning {
+                    Warning::Clamped { path, .. } => path.as_str(),
+                    other => panic!("validate reported {other:?} where it should have clamped"),
+                })
+                .collect::<Vec<_>>(),
+            ["general.log_keep_sessions", "general.log_keep_mb"]
+        );
+        assert!(settings.validate().is_empty(), "{:?}", settings.validate());
+
         let settings = Settings::default();
         assert_eq!(settings.default_engine().id, "duckduckgo");
         assert_eq!(settings.engine("ddg-missing"), None);

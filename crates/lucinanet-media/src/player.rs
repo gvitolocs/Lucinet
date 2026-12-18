@@ -313,7 +313,7 @@ impl Drop for LucinaPlayer {
     }
 }
 
-/// NAV-05: which command reached the player, and from where. A pause is what stops the sound and with it the clock, so a frozen
+/// which command reached the player, and from where. A pause is what stops the sound and with it the clock, so a frozen
 /// position has to say who asked for it: the thread, the player's own mirror at that moment, and the frames above this one.
 /// Only with `LUCINANET_MEDIA_TRACE`; a handful of lines per run.
 fn command_trace(what: &str, paused: bool, can_resume: bool) {
@@ -355,7 +355,7 @@ impl Player for LucinaPlayer {
     fn play(&self) -> Result<(), PlayerError> {
         let mut c = self.shared.lock();
         command_trace("play", c.paused, c.can_resume);
-        // NAV-05: the command reaches the presenter even when the mirror says we are already playing. The mirror is not the
+        // the command reaches the presenter even when the mirror says we are already playing. The mirror is not the
         // sound: a seek stops the feed and a `Clock::stop` leaves the clock's own mirror unpaused, so a play that returned here
         // as a no-op left the mixer not-playing with its position latched, the clock answering the pause-time frame for ever.
         c.paused = false;
@@ -795,7 +795,7 @@ impl Audio {
         }
     }
 
-    /// Recovery (NAV-05): close the sound feed and open another over the same MediaSource, then play from `pts_us`. While there
+    /// Recovery: close the sound feed and open another over the same MediaSource, then play from `pts_us`. While there
     /// is no feed the sound reports no position and the clock runs on the system clock, which is Firefox's rule for a missing
     /// sink; the new feed re-resolves the audio track, so a reader whose (buffer, track id) snapshot went stale is put back on
     /// the data. False when no feed could be opened, which leaves the sound silent and the clock on the system clock.
@@ -1048,7 +1048,7 @@ impl Presenter {
         let mut prerolled = false;
         let mut finished = false;
         let mut seeking: Option<i64> = None;
-        // NAV-05, the pause that arrives with a seek. Its sender is `HTMLMediaElement::update_media_state`, which calls
+        // frozen-play, the pause that arrives with a seek. Its sender is `HTMLMediaElement::update_media_state`, which calls
         // `player.pause()` whenever it finds the pipeline playing — including when the page's own `play()` is what it is answering
         // — and on the `currentTime = t` then `play()` pattern every MSE page uses, that lands while the seek is still in flight.
         // The element is potentially playing and will not call `play()` again, because from its side nothing paused. Remember that
@@ -1059,7 +1059,7 @@ impl Presenter {
         let mut last_pts: Option<i64> = None;
         let mut frame_us: i64 = 40_000;
         let mut paused = true;
-        // NAV-05 watchdog. The clock, driven by the audio position, can freeze on a `Some` value that never advances when the sound
+        // frozen-play watchdog. The clock, driven by the audio position, can freeze on a `Some` value that never advances when the sound
         // feed stops while audio is still buffered: the mixer stream left not-playing (F-b), the producer parked on stale ids (P1),
         // or a cursor that never reads the frames in front of it (F-a). Nothing else in that chain times out, so watch for the
         // clock standing still here, where both the clock and the audio buffer are visible.
@@ -1090,7 +1090,7 @@ impl Presenter {
                             // Script seeks back first when it wants a replay; a play at the end changes nothing.
                         }
                         self.clock.set_paused(false, now);
-                        // NAV-05: say it to the sound too, whatever the clock made of it. `Clock::set_paused` returns without
+                        // say it to the sound too, whatever the clock made of it. `Clock::set_paused` returns without
                         // touching the audio when the request matches its own mirror, and a seek stops the sound without
                         // pausing the clock — so a resume that arrives with the clock already unpaused would never reach the
                         // mixer, leaving the stream not-playing with its position latched and the ring full. One source of the
@@ -1269,7 +1269,7 @@ impl Presenter {
                 if let Some(pic) = pic {
                     self.show(&pic);
                 }
-                // NAV-05: give back the playing state the seek was asked for. The pause that arrived with the seek held us for its
+                // give back the playing state the seek was asked for. The pause that arrived with the seek held us for its
                 // duration and owes nothing more, and the element — which never paused, and was told nothing of that pause — will
                 // not call `play()`. Nothing is announced here for the same reason. The resume reaches the clock and the sound
                 // before `start_at`, so that the `Cmd::Paused(false)` gets to the producer ahead of its `Cmd::Start`: the start
@@ -1282,7 +1282,7 @@ impl Presenter {
                     // Not the `Control.paused` mirror, on purpose, and the reason is the fork bug rather than carelessness: while
                     // `update_media_state` pauses a player it finds playing, a mirror that still says *paused* makes that same
                     // call re-`play()` us, which is the one path that revives a feed the element stopped by accident. Once the
-                    // fork line lands (LN-C058) the mirror should be written here too; until then `Player::paused()` can report
+                    // fork line lands the mirror should be written here too; until then `Player::paused()` can report
                     // the pause that this seek already undid, and the run report says so.
                 }
                 self.clock.start_at(target, Instant::now());
@@ -1714,9 +1714,12 @@ mod tests {
     }
 
     /// The page's volume is heard at once. It used to be a command for the presenter thread and nothing else, and that thread
-    /// is inside a decode or an MSE wait when script asks, so a volume change on a live stream waited for the wait.
+    /// is inside a decode or an MSE wait when script asks, so a volume change on a live stream waited for the wait. A sound
+    /// opened afterwards - the usual order, since script sets `volume` while the stream is still being fetched - starts at that
+    /// volume rather than at the mixer's default, and a volume outside the range is clamped before it is compared, so the mirror
+    /// only ever holds what the mixer is given and nothing is said twice.
     #[test]
-    fn a_volume_change_reaches_the_sound_before_the_player_thread_reads_it() {
+    fn the_pages_volume_is_heard_at_once_and_kept_for_the_sound_that_opens_next() {
         let mixer = mixer();
         let stream = Arc::new(mixer.stream());
         let shared = Shared::new();
@@ -1729,72 +1732,59 @@ mod tests {
         shared.set_mute(false).unwrap();
         assert_eq!(stream.gain(), 0.25, "unmuting gives back the volume that was under it");
         assert_eq!(queued(&shared), 3, "every one of them is still queued, for the sound the presenter opens next");
+
+        // Out of range: clamped before the comparison, so a volume that clamps to the one the player holds is no change.
+        let clamping = Shared::new();
+        let edge = Arc::new(mixer.stream());
+        clamping.attach(Some(edge.clone()));
+        clamping.set_volume(5.0).unwrap();
+        assert_eq!(queued(&clamping), 0, "the top is what the player had, so there is nothing to say");
+        clamping.set_volume(0.5).unwrap();
+        clamping.set_volume(9.0).unwrap();
+        assert_eq!(clamping.lock().volume, 1.0, "past the top is the top, which is a change from 0.5");
+        clamping.set_volume(5.0).unwrap();
+        assert_eq!(queued(&clamping), 2, "and asking past it again is not a third one");
+        assert_eq!(edge.gain(), 1.0, "the mixer heard the two changes and nothing more");
+        clamping.set_volume(-3.0).unwrap();
+        assert_eq!(clamping.lock().volume, 0.0, "and under the bottom is silence");
+        assert_eq!(edge.gain(), 0.0);
+        clamping.set_mute(true).unwrap();
+        clamping.set_volume(0.7).unwrap();
+        assert_eq!(edge.gain(), 0.0, "a muted player keeps the volume for later, unheard");
+        clamping.set_mute(false).unwrap();
+        assert_eq!(edge.gain(), 0.7, "and gives it back when the mute goes");
+
+        // A sound opened after the page set its volume starts at that volume rather than at the mixer's default.
+        let later = Shared::new();
+        later.set_volume(0.4).unwrap();
+        assert_eq!(queued(&later), 1, "with no sound yet, the change is only the mirror and the queue");
+        let opened = Arc::new(mixer.stream());
+        assert_eq!(opened.gain(), 1.0, "the mixer starts a stream at full");
+        later.attach(Some(opened.clone()));
+        assert_eq!(opened.gain(), 0.4, "and the player says its volume to a stream the moment it takes it on");
+        later.set_mute(true).unwrap();
+        let muted = Arc::new(mixer.stream());
+        later.attach(Some(muted.clone()));
+        assert_eq!(muted.gain(), 0.0, "taken on while muted, it opens silent rather than at the volume under the mute");
     }
 
-    /// A sound opened after the page set its volume — the usual order, since script sets `volume` while the stream is still
-    /// being fetched — starts at that volume rather than at the mixer's default.
-    #[test]
-    fn a_sound_opened_after_the_volume_is_set_starts_at_it() {
-        let mixer = mixer();
-        let shared = Shared::new();
-        shared.set_volume(0.4).unwrap();
-        assert_eq!(queued(&shared), 1, "with no sound yet, the change is only the mirror and the queue");
-        let stream = Arc::new(mixer.stream());
-        assert_eq!(stream.gain(), 1.0, "the mixer starts a stream at full");
-        shared.attach(Some(stream.clone()));
-        assert_eq!(stream.gain(), 0.4, "and the player says its volume to a stream the moment it takes it on");
-        shared.set_mute(true).unwrap();
-        let next = Arc::new(mixer.stream());
-        shared.attach(Some(next.clone()));
-        assert_eq!(next.gain(), 0.0, "taken on while muted, it opens silent rather than at the volume under the mute");
-    }
-
-    /// Out of range: clamped before the comparison, so a volume that clamps to the one the player holds is no change, and
-    /// the mirror only ever holds what the mixer is given.
-    #[test]
-    fn a_volume_outside_the_range_is_the_edge_and_is_not_said_twice() {
-        let mixer = mixer();
-        let stream = Arc::new(mixer.stream());
-        let shared = Shared::new();
-        shared.attach(Some(stream.clone()));
-        shared.set_volume(5.0).unwrap();
-        assert_eq!(queued(&shared), 0, "the top is what the player had, so there is nothing to say");
-        shared.set_volume(0.5).unwrap();
-        shared.set_volume(9.0).unwrap();
-        assert_eq!(shared.lock().volume, 1.0, "past the top is the top, which is a change from 0.5");
-        shared.set_volume(5.0).unwrap();
-        assert_eq!(queued(&shared), 2, "and asking past it again is not a third one");
-        assert_eq!(stream.gain(), 1.0, "the mixer heard the two changes and nothing more");
-        shared.set_volume(-3.0).unwrap();
-        assert_eq!(shared.lock().volume, 0.0, "and under the bottom is silence");
-        assert_eq!(stream.gain(), 0.0);
-        shared.set_mute(true).unwrap();
-        shared.set_volume(0.7).unwrap();
-        assert_eq!(stream.gain(), 0.0, "a muted player keeps the volume for later, unheard");
-        shared.set_mute(false).unwrap();
-        assert_eq!(stream.gain(), 0.7, "and gives it back when the mute goes");
-    }
-
-    /// NAV-05 recovery: a clock that stands still with audio buffered re-opens the sound. That is another mixer stream, and
+    /// frozen-play recovery: a clock that stands still with audio buffered re-opens the sound. That is another mixer stream, and
     /// the mixer starts every stream at full, so a live stream whose sound recovered came back louder than the page had it —
-    /// on a stream that stalls every few minutes, louder and louder out of the user's hands.
+    /// on a stream that stalls every few minutes, louder and louder out of the user's hands. A muted page re-opens as silence,
+    /// not as the volume under the mute.
     #[cfg(feature = "mse")]
     #[test]
-    fn a_reopened_feed_keeps_the_volume_the_page_had() {
+    fn a_reopened_feed_keeps_the_volume_and_the_mute_the_page_had() {
         let mut audio = Audio::Mse(MseSound::open(opus_source()).expect("an Opus track opens as sound"));
         let before = audio.stream().expect("the sound lives on a mixer stream");
         assert!(audio.re_open(1_000_000, false, 0.4), "the feed re-opens over the same MediaSource");
         let after = audio.stream().expect("and has a stream to feed again");
         assert!(!Arc::ptr_eq(&before, &after), "recovery opened another stream rather than reusing the one it closed");
         assert_eq!(after.gain(), 0.4, "and took the volume the page had, not the mixer's default of full");
-    }
 
-    #[cfg(feature = "mse")]
-    #[test]
-    fn a_reopened_feed_stays_muted() {
-        let mut audio = Audio::Mse(MseSound::open(opus_source()).expect("an Opus track opens as sound"));
-        assert!(audio.re_open(2_000_000, true, gain_of(true, 0.4)), "a muted page re-opens too");
-        let after = audio.stream().expect("and has a stream to feed again");
+        let mut muted = Audio::Mse(MseSound::open(opus_source()).expect("an Opus track opens as sound"));
+        assert!(muted.re_open(2_000_000, true, gain_of(true, 0.4)), "a muted page re-opens too");
+        let after = muted.stream().expect("and has a stream to feed again");
         assert_eq!(after.gain(), 0.0, "as silence, not as the volume under the mute");
     }
 
@@ -1900,40 +1890,34 @@ mod tests {
     /// the Mac, from players that were playing — every MediaSource page closes its byte source without ever filling it, and
     /// symphonia writes that line itself, so no check on our side of the call can quiet it. An empty stream is therefore
     /// turned away before the probe: a clean answer, no panic, and — one 1-byte read is all the stream sees — no symphonia.
+    /// The gate must not lose the byte it peeked, either, and must not mistake a stream still filling for an empty one.
     #[test]
-    fn a_stream_of_no_bytes_is_never_handed_to_symphonia() {
+    fn the_first_byte_gate_is_the_only_read_before_symphonia() {
         let (mut stream, reads) = counted(b"");
         assert!(!has_first_byte(&mut stream).expect("a stream that ends before its first byte is an answer, not an error"));
         assert_eq!(*reads.lock().unwrap(), vec![1], "the gate asked for its one byte and stopped there");
-    }
 
-    /// The gate must not lose the byte it peeked, either: a demuxer handed a stream that starts at the second byte refuses
-    /// every file.
-    #[test]
-    fn a_stream_that_has_a_byte_is_handed_over_whole() {
+        // A demuxer handed a stream that starts at the second byte refuses every file.
         let (mut stream, reads) = counted(b"OggS\x04\x00");
         assert!(has_first_byte(&mut stream).expect("the first byte is there"));
         assert_eq!(*reads.lock().unwrap(), vec![1], "one byte asked for, and nothing read ahead of the demuxer");
         let mut all = Vec::new();
         stream.read_to_end(&mut all).unwrap();
         assert_eq!(all, b"OggS\x04\x00".to_vec(), "the reader is back at the start, whole");
-    }
 
-    /// The waiting half, which the gate must keep: nothing cached yet with a fetch under way is a stream still filling, not an
-    /// empty one. This is the first byte of a slow response arriving while the probe runs.
-    #[test]
-    fn a_stream_still_filling_waits_for_its_first_byte() {
+        // Nothing cached yet with a fetch under way is a stream still filling, not an empty one: this is the first byte of
+        // a slow response arriving while the probe runs.
         let source = Source::new(Box::new(|_: Ask, _| {}));
-        let mut stream = source.reader();
+        let mut filling = source.reader();
         let filler = source.clone();
         let t = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(60));
             filler.push(b"abcd").is_ok()
         });
-        assert!(has_first_byte(&mut stream).expect("the wait ends when the byte does"), "bytes that come later are not an empty resource");
+        assert!(has_first_byte(&mut filling).expect("the wait ends when the byte does"), "bytes that come later are not an empty resource");
         assert!(t.join().unwrap(), "and the push was taken, not refused");
         let mut one = [0u8; 1];
-        stream.read_exact(&mut one).unwrap();
+        filling.read_exact(&mut one).unwrap();
         assert_eq!(&one, b"a", "the demuxer still reads from the first byte");
     }
 

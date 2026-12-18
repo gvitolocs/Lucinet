@@ -480,8 +480,12 @@ mod tests {
 
     const SIGN_IN: &str = "https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue&ec=65620&hl=da&flowName=GlifWebSignIn&flowEntry=ServiceLogin&service=youtube&pstMsg=1";
 
+    /// The bug this module exists for: a 200-character sign-in address read
+    /// `...&flowName=GlifWebSignIn&hl=da&pstMsg=1&service=youtube`, so the person could not see which site he was on.
+    /// The host comes first, the tail is elided with one marker character, the width is a character count, and a URL in
+    /// the path is not mistaken for the host.
     #[test]
-    fn long_sign_in_url_shows_host_first() {
+    fn a_long_url_shows_its_host_first_and_elides_its_tail() {
         let shown = unfocused_display(SIGN_IN, Some("google.com"), 60);
         assert!(
             shown.text.starts_with("accounts.google.com/"),
@@ -491,48 +495,49 @@ mod tests {
         assert!(shown.text.ends_with(ELLIPSIS), "{:?}", shown.text);
         assert_eq!(count(&shown.text), 60, "{:?}", shown.text);
         assert!(shown.elided);
-    }
-
-    #[test]
-    fn domain_range_is_google_com() {
-        let shown = unfocused_display(SIGN_IN, Some("google.com"), 60);
         let domain = shown.domain.expect("the caller says google.com is the registrable domain");
         assert_eq!(&shown.text[domain], "google.com");
+
+        let query = "x".repeat(5_000);
+        let url = format!("https://example.com/search?q={query}");
+        let shown = unfocused_display(&url, Some("example.com"), 40);
+        assert_eq!(count(&shown.text), 40);
+        assert!(shown.text.ends_with(ELLIPSIS));
+        assert!(shown.text.starts_with("example.com/search?q="));
+        assert_eq!(shown.domain, Some(0..11));
+        assert!(shown.elided);
+        // Only what does not fit is cut: at the full width everything, including the 5 000-character
+        // query, is there and nothing is marked.
+        let full = unfocused_display(&url, Some("example.com"), 6_000);
+        assert_eq!(full.text, format!("example.com/search?q={query}"));
+        assert!(!full.elided);
+
+        // A host name in the path is part of the path: the domain is still the real one, elided or not.
+        let shown = unfocused_display("https://evil.example/https://accounts.google.com/", Some("evil.example"), 60);
+        assert_eq!(shown.text, "evil.example/https://accounts.google.com/");
+        assert_eq!(&shown.text[shown.domain.expect("evil.example")], "evil.example");
+        let narrow = unfocused_display("https://evil.example/https://accounts.google.com/", Some("evil.example"), 20);
+        assert_eq!(narrow.text, "evil.example/https:\u{2026}");
+        assert_eq!(&narrow.text[narrow.domain.expect("domain")], "evil.example");
     }
 
+    /// Only `https://` disappears. `http://` stays as the marker of an insecure page, and every other scheme is always
+    /// shown; a hostless URL reports no domain even when it names a host further along.
     #[test]
-    fn https_scheme_is_dropped() {
+    fn only_https_is_dropped_from_the_scheme() {
         let shown = unfocused_display("https://example.com/a/b?c=1", Some("example.com"), 60);
         assert_eq!(shown.text, "example.com/a/b?c=1");
         assert_eq!(shown.domain, Some(0..11));
         assert!(!shown.elided);
         // The fragment is part of the address the person is looking at, so it stays.
-        assert_eq!(
-            unfocused_display("https://example.com/a#b", Some("example.com"), 60).text,
-            "example.com/a#b"
-        );
+        assert_eq!(unfocused_display("https://example.com/a#b", Some("example.com"), 60).text, "example.com/a#b");
         // So does the port: without it the text names a different server.
-        assert_eq!(
-            unfocused_display("https://example.com:8443/a", Some("example.com"), 60).text,
-            "example.com:8443/a"
-        );
+        assert_eq!(unfocused_display("https://example.com:8443/a", Some("example.com"), 60).text, "example.com:8443/a");
         // A secure URL that fits keeps everything; a bare host keeps no trailing slash.
-        assert_eq!(
-            unfocused_display("https://example.com", Some("example.com"), 60).text,
-            "example.com"
-        );
-        assert_eq!(
-            unfocused_display("https://example.com/", Some("example.com"), 60).text,
-            "example.com"
-        );
-        assert_eq!(
-            unfocused_display("https://example.com//", Some("example.com"), 60).text,
-            "example.com//"
-        );
-    }
+        assert_eq!(unfocused_display("https://example.com", Some("example.com"), 60).text, "example.com");
+        assert_eq!(unfocused_display("https://example.com/", Some("example.com"), 60).text, "example.com");
+        assert_eq!(unfocused_display("https://example.com//", Some("example.com"), 60).text, "example.com//");
 
-    #[test]
-    fn http_scheme_is_kept() {
         let shown = unfocused_display("http://example.com/a", Some("example.com"), 60);
         assert_eq!(shown.text, "http://example.com/a");
         assert_eq!(shown.domain, Some(7..18));
@@ -541,23 +546,14 @@ mod tests {
         assert_eq!(narrow.text, "http://example.com");
         assert_eq!(narrow.domain, Some(7..18));
         assert!(narrow.elided);
-    }
 
-    #[test]
-    fn other_schemes_are_kept() {
         for (url, text) in [
-            ("file:///home/nez/notes.md", "file:///home/nez/notes.md"),
-            (
-                "ftp://ftp.example.com/pub/readme.txt",
-                "ftp://ftp.example.com/pub/readme.txt",
-            ),
+            ("file:///home/user/notes.md", "file:///home/user/notes.md"),
+            ("ftp://ftp.example.com/pub/readme.txt", "ftp://ftp.example.com/pub/readme.txt"),
             ("about:blank", "about:blank"),
             ("about:preferences", "about:preferences"),
             ("data:text/plain,hello", "data:text/plain,hello"),
-            (
-                "view-source:https://example.com/",
-                "view-source:https://example.com/",
-            ),
+            ("view-source:https://example.com/", "view-source:https://example.com/"),
             ("myapp://open/thing", "myapp://open/thing"),
             ("ws://socket.example.com/live", "ws://socket.example.com/live"),
             ("mailto:someone@example.com", "mailto:someone@example.com"),
@@ -571,64 +567,43 @@ mod tests {
         assert!(shown.elided);
         assert_eq!(shown.domain, None);
         // Hostless URLs report no domain, even when they name a host further along.
-        assert_eq!(
-            unfocused_display("blob:https://example.com/5c6a", Some("example.com"), 60).domain,
-            None
-        );
-        let narrow = unfocused_display("file:///home/nez/notes.md", None, 12);
+        assert_eq!(unfocused_display("blob:https://example.com/5c6a", Some("example.com"), 60).domain, None);
+        let narrow = unfocused_display("file:///home/user/notes.md", None, 12);
         assert_eq!(narrow.text, "file:///hom\u{2026}");
     }
 
+    /// The trivial `www.` goes, but only as a whole first label and only when the domain left behind has two labels;
+    /// with no value from the caller the boundary is unknown, so nothing is dropped.
     #[test]
     fn www_is_dropped() {
         let shown = unfocused_display("https://www.example.com/x", Some("example.com"), 60);
         assert_eq!(shown.text, "example.com/x");
         assert_eq!(shown.domain, Some(0..11));
         // A host that would be left with one label keeps it, and so does a label that only starts with it.
-        assert_eq!(
-            unfocused_display("https://www.com/x", Some("www.com"), 60).text,
-            "www.com/x"
-        );
-        assert_eq!(
-            unfocused_display("https://wwwx.example.com/x", Some("example.com"), 60).text,
-            "wwwx.example.com/x"
-        );
-        assert_eq!(
-            unfocused_display("https://xwww.example.com/x", Some("example.com"), 60).text,
-            "xwww.example.com/x"
-        );
+        assert_eq!(unfocused_display("https://www.com/x", Some("www.com"), 60).text, "www.com/x");
+        assert_eq!(unfocused_display("https://wwwx.example.com/x", Some("example.com"), 60).text, "wwwx.example.com/x");
+        assert_eq!(unfocused_display("https://xwww.example.com/x", Some("example.com"), 60).text, "xwww.example.com/x");
         // `www.` is trivial only as the first label: `a.www.example.com` keeps `a.www.`.
-        assert_eq!(
-            unfocused_display("https://a.www.example.com/x", Some("example.com"), 60).text,
-            "a.www.example.com/x"
-        );
+        assert_eq!(unfocused_display("https://a.www.example.com/x", Some("example.com"), 60).text, "a.www.example.com/x");
         // Dropped from an insecure URL too, after the kept scheme.
-        assert_eq!(
-            unfocused_display("http://www.example.com", Some("example.com"), 60).text,
-            "http://example.com"
-        );
+        assert_eq!(unfocused_display("http://www.example.com", Some("example.com"), 60).text, "http://example.com");
         // `www.` on a multi-label suffix keeps the whole registrable domain.
         let uk = unfocused_display("https://www.example.co.uk/", Some("example.co.uk"), 60);
         assert_eq!(uk.text, "example.co.uk");
         // A host that is nothing but the trivial prefix and a public suffix keeps both labels.
-        assert_eq!(
-            unfocused_display("https://www.co.uk/x", Some("www.co.uk"), 60).text,
-            "www.co.uk/x"
-        );
+        assert_eq!(unfocused_display("https://www.co.uk/x", Some("www.co.uk"), 60).text, "www.co.uk/x");
         // With no value from the caller the boundary is unknown, so nothing is dropped: `www.` may itself
         // be the start of the registrable domain.
-        assert_eq!(
-            unfocused_display("https://www.example.com/x", None, 60).text,
-            "www.example.com/x"
-        );
-        assert_eq!(
-            unfocused_display("https://www.example.com/x", None, 60).domain,
-            Some(0..15)
-        );
+        assert_eq!(unfocused_display("https://www.example.com/x", None, 60).text, "www.example.com/x");
+        assert_eq!(unfocused_display("https://www.example.com/x", None, 60).domain, Some(0..15));
     }
 
+    /// The caller's value decides where the strong colour starts: a multi-label suffix, a zone no public list claims,
+    /// a host under a hosting suffix (the case the embedded list got wrong: `github.io` is a public suffix, so the page
+    /// is on `me.github.io`), a deeper label that does not move the domain, and a host that is only the suffix itself.
+    /// Knowing the boundary does not mean hiding what came before it.
     #[test]
-    fn given_domain_co_uk_range() {
+    fn the_callers_registrable_domain_decides_what_is_highlighted() {
         // What `multi_label_suffix_co_uk` used to check by guessing: now the caller's value decides it.
         let shown = unfocused_display("https://shop.example.co.uk/x", Some("example.co.uk"), 60);
         assert_eq!(shown.text, "shop.example.co.uk/x");
@@ -642,40 +617,23 @@ mod tests {
         let other = unfocused_display("https://shop.example.zz9/x", Some("example.zz9"), 60);
         assert_eq!(&other.text[other.domain.expect("domain")], "example.zz9");
         // A host that is only a public suffix is its own highlighted part.
-        let plain = unfocused_display("https://co.uk/", Some("co.uk"), 60);
-        assert_eq!(plain.domain, Some(0..5));
+        assert_eq!(unfocused_display("https://co.uk/", Some("co.uk"), 60).domain, Some(0..5));
         // The caller's case does not matter.
-        let upper = unfocused_display("https://shop.example.co.uk/x", Some("EXAMPLE.CO.UK"), 60);
-        assert_eq!(upper.domain, Some(5..18));
-    }
+        assert_eq!(unfocused_display("https://shop.example.co.uk/x", Some("EXAMPLE.CO.UK"), 60).domain, Some(5..18));
 
-    #[test]
-    fn registrable_under_hosting_suffix() {
-        // The case the embedded list got wrong: `github.io` is a public suffix, so the page is on
-        // `me.github.io` and that is what the strong colour must cover.
+        // The case the embedded list got wrong.
         let shown = unfocused_display("https://me.github.io/", Some("me.github.io"), 60);
         assert_eq!(shown.text, "me.github.io");
         let domain = shown.domain.expect("the caller's value");
         assert_eq!(&shown.text[domain.clone()], "me.github.io");
-        assert_eq!(
-            domain,
-            0..12,
-            "the range covers the whole host, not the github.io suffix"
-        );
+        assert_eq!(domain, 0..12, "the range covers the whole host, not the github.io suffix");
         // A label above it stays visible and out of the highlighted part.
         let deep = unfocused_display("https://a.me.github.io/x", Some("me.github.io"), 60);
         assert_eq!(deep.text, "a.me.github.io/x");
         assert_eq!(&deep.text[deep.domain.expect("domain")], "me.github.io");
         // With nothing from the caller the whole host is highlighted; the suffix is never guessed.
-        let none = unfocused_display("https://me.github.io/", None, 60);
-        assert_eq!(none.domain, Some(0..12));
-    }
+        assert_eq!(unfocused_display("https://me.github.io/", None, 60).domain, Some(0..12));
 
-    #[test]
-    fn registrable_under_pages_dev() {
-        let shown = unfocused_display("https://luke.pages.dev/", Some("luke.pages.dev"), 60);
-        assert_eq!(shown.text, "luke.pages.dev");
-        assert_eq!(&shown.text[shown.domain.expect("domain")], "luke.pages.dev");
         // The trivial prefix goes, the three-label domain stays.
         let www = unfocused_display("https://www.luke.pages.dev/", Some("luke.pages.dev"), 60);
         assert_eq!(www.text, "luke.pages.dev");
@@ -683,10 +641,7 @@ mod tests {
         let deep = unfocused_display("https://a.b.luke.pages.dev/x", Some("luke.pages.dev"), 60);
         assert_eq!(deep.text, "a.b.luke.pages.dev/x");
         assert_eq!(&deep.text[deep.domain.expect("domain")], "luke.pages.dev");
-    }
 
-    #[test]
-    fn co_jp_and_com_br_fixed_values() {
         // Zones the old embedded list carried, now as the fixed values the engine side would pass.
         for (url, given) in [
             ("https://a.example.co.jp/x", "example.co.jp"),
@@ -705,10 +660,23 @@ mod tests {
             assert_eq!(none.text, format!("{host}/x"), "for {url}");
             assert_eq!(&none.text[none.domain.expect(url)], host, "for {url}");
         }
+
+        // Knowing where the domain starts does not mean hiding what came before it.
+        let shown = unfocused_display("https://mail.google.com/inbox", Some("google.com"), 60);
+        assert_eq!(shown.text, "mail.google.com/inbox");
+        assert_eq!(shown.domain, Some(5..15));
+        assert_eq!(&shown.text[shown.domain.expect("domain")], "google.com");
+        // Only the tail goes first; at the width of the host alone the subdomain still shows.
+        let tight = unfocused_display("https://mail.google.com/inbox", Some("google.com"), 15);
+        assert_eq!(tight.text, "mail.google.com");
+        assert_eq!(tight.domain, Some(5..15));
     }
 
+    /// With nothing usable from the caller the whole host is the highlighted part, and it is a protected unit: the tail
+    /// goes before any of it is cut. A value that is not a suffix of this host at a label boundary says nothing about
+    /// it and is treated as absent. The root dot is neither a label nor part of any domain, so it is not shown.
     #[test]
-    fn none_highlights_whole_host() {
+    fn with_no_usable_value_the_whole_host_is_highlighted() {
         let shown = unfocused_display("https://shop.example.co.uk/x", None, 60);
         assert_eq!(shown.text, "shop.example.co.uk/x");
         let domain = shown.domain.expect("no value given, so the whole host");
@@ -722,16 +690,44 @@ mod tests {
         assert_eq!(narrow.text, "shop.example.co.uk");
         assert_eq!(&narrow.text[narrow.domain.expect("host")], "shop.example.co.uk");
         assert!(narrow.elided);
+
+        // A value that is not a suffix of this host at a label boundary says nothing about it.
+        let shown = unfocused_display("https://accounts.google.com/x", Some("evil.com"), 60);
+        assert_eq!(shown.text, "accounts.google.com/x");
+        assert_eq!(&shown.text[shown.domain.expect("host")], "accounts.google.com");
+        // Nor is one that starts in the middle of a label, one longer than the host, or an empty one.
+        for given in ["ple.com", "a.b.example.com", "", "."] {
+            let shown = unfocused_display("https://example.com/x", Some(given), 60);
+            assert_eq!(shown.domain, Some(0..11), "for {given:?}");
+        }
+        // A value that is a single label of the host is the caller's answer, believed: this crate does not
+        // know which labels are public suffixes. A dot on the end of the value says nothing either.
+        for given in ["com", "com."] {
+            assert_eq!(unfocused_display("https://example.com/x", Some(given), 60).domain, Some(8..11), "for {given:?}");
+        }
+
+        // The root dot is not part of the registrable domain, so it is not shown.
+        let shown = unfocused_display("https://example.com./", Some("example.com"), 60);
+        assert_eq!(shown.text, "example.com", "{:?}", shown.text);
+        assert_eq!(shown.domain, Some(0..11));
+        // Without a value the whole displayed host is the highlighted part, dot gone either way.
+        let none = unfocused_display("https://example.com./", None, 60);
+        assert_eq!(none.text, "example.com");
+        assert_eq!(none.domain, Some(0..11));
+        // With labels above it, and a value that carries the dot itself: the same answer.
+        let deep = unfocused_display("https://shop.example.co.uk./x", Some("example.co.uk."), 60);
+        assert_eq!(deep.text, "shop.example.co.uk/x", "{:?}", deep.text);
+        let domain = deep.domain.expect("domain");
+        assert_eq!(&deep.text[domain.clone()], "example.co.uk");
+        assert_eq!(domain, 5..18);
     }
 
+    /// An IP literal and `localhost` have no registrable domain, so the whole host is the highlighted part — brackets and
+    /// port included, since dropping either would name another server. A value given for an address is not looked at.
     #[test]
-    fn ipv4_literal_whole_host() {
+    fn an_address_host_is_the_whole_highlighted_host() {
         let shown = unfocused_display("http://192.168.1.1/admin/index.html", None, 60);
-        assert!(
-            shown.text.starts_with("http://192.168.1.1/"),
-            "{:?}",
-            shown.text
-        );
+        assert!(shown.text.starts_with("http://192.168.1.1/"), "{:?}", shown.text);
         let domain = shown.domain.expect("an address has no registrable domain, so the host is it");
         assert_eq!(&shown.text[domain], "192.168.1.1");
         // The whole host is the part that matters, so nothing of it is cut even in a narrow field.
@@ -743,10 +739,7 @@ mod tests {
         let given = unfocused_display("http://192.168.1.1/admin", Some("1.1"), 18);
         assert_eq!(given.domain, Some(7..18));
         assert_eq!(&given.text[given.domain.expect("host")], "192.168.1.1");
-    }
 
-    #[test]
-    fn ipv6_literal_whole_host() {
         let shown = unfocused_display("http://[::1]:8080/x", None, 60);
         assert_eq!(shown.text, "http://[::1]:8080/x");
         assert_eq!(shown.domain, Some(7..12));
@@ -758,10 +751,7 @@ mod tests {
         assert_eq!(narrow.text, "[2001:db8::1]\u{2026}");
         assert_eq!(narrow.domain, Some(0..13));
         assert!(narrow.elided);
-    }
 
-    #[test]
-    fn localhost_with_port_whole_host() {
         let shown = unfocused_display("https://localhost:8080/x", None, 60);
         assert_eq!(shown.text, "localhost:8080/x");
         assert_eq!(shown.domain, Some(0..9));
@@ -774,14 +764,14 @@ mod tests {
         assert_eq!(narrow.domain, Some(0..9));
         assert!(narrow.elided);
         // A single-label host is its own registrable domain, which is the same answer as giving nothing.
-        assert_eq!(
-            unfocused_display("http://localhost:3000/", Some("localhost"), 60).domain,
-            Some(7..16)
-        );
+        assert_eq!(unfocused_display("http://localhost:3000/", Some("localhost"), 60).domain, Some(7..16));
     }
 
+    /// Userinfo is never shown — not the password, not the `@`, and not the host the trick was built to imitate: the
+    /// page is on `evil.example`, so the display must say so. The last `@` before the path ends the userinfo, as it
+    /// does for the parser.
     #[test]
-    fn userinfo_is_never_shown() {
+    fn userinfo_is_never_shown_and_a_trick_names_the_real_host() {
         let shown = unfocused_display("https://user:pass@example.com/vault", Some("example.com"), 60);
         assert_eq!(shown.text, "example.com/vault");
         assert!(!shown.text.contains('@'), "{:?}", shown.text);
@@ -799,10 +789,7 @@ mod tests {
         let escaped = unfocused_display("https://a%40b@c%40d.example/x", Some("example.com"), 60);
         assert_eq!(escaped.text, "https://a%40b@c%40d.example/x");
         assert_eq!(escaped.domain, None);
-    }
 
-    #[test]
-    fn userinfo_trick_shows_real_host() {
         // Everything before the `@` is userinfo: this page is on evil.example, and the display must say so
         // rather than repeat the host the trick was built to imitate.
         let shown = unfocused_display("https://accounts.google.com@evil.example/path", None, 60);
@@ -814,21 +801,13 @@ mod tests {
         let narrow = unfocused_display("https://accounts.google.com@evil.example/path", None, 13);
         assert_eq!(narrow.text, "evil.example\u{2026}");
         assert_eq!(narrow.domain, Some(0..12));
-    }
 
-    #[test]
-    fn userinfo_trick_with_given_domain() {
-        let shown =
-            unfocused_display("https://accounts.google.com@evil.example/", Some("evil.example"), 60);
+        let shown = unfocused_display("https://accounts.google.com@evil.example/", Some("evil.example"), 60);
         assert!(shown.text.starts_with("evil.example"), "{:?}", shown.text);
         assert!(!shown.text.contains("google"), "{:?}", shown.text);
         assert_eq!(shown.domain, Some(0..12));
         // A subdomain on the real host is cut from the left, and the host of the trick stays out of it.
-        let deeper = unfocused_display(
-            "https://accounts.google.com@mail.evil.example/path",
-            Some("evil.example"),
-            13,
-        );
+        let deeper = unfocused_display("https://accounts.google.com@mail.evil.example/path", Some("evil.example"), 13);
         assert_eq!(deeper.text, "\u{2026}evil.example");
         // `Display::domain` is a byte range: the marker is three bytes of its own.
         assert_eq!(deeper.domain, Some(3..15));
@@ -839,20 +818,8 @@ mod tests {
         assert_eq!(none.text, "mail.evil.ex\u{2026}");
         assert_eq!(&none.text[none.domain.expect("host")], "mail.evil.ex");
         assert!(!none.text.contains("google"), "{:?}", none.text);
-    }
 
-    #[test]
-    fn subdomain_before_domain_kept() {
-        // Knowing where the domain starts does not mean hiding what came before it.
-        let shown = unfocused_display("https://mail.google.com/inbox", Some("google.com"), 60);
-        assert_eq!(shown.text, "mail.google.com/inbox");
-        assert_eq!(shown.domain, Some(5..15));
-        assert_eq!(&shown.text[shown.domain.expect("domain")], "google.com");
-        // Only the tail goes first; at the width of the host alone the subdomain still shows.
-        let tight = unfocused_display("https://mail.google.com/inbox", Some("google.com"), 15);
-        assert_eq!(tight.text, "mail.google.com");
-        assert_eq!(tight.domain, Some(5..15));
-        // Too narrow for both: the subdomain goes from the left, the domain stays whole behind a marker.
+        // Too narrow for both subdomain and domain: the subdomain goes from the left, the domain stays whole.
         let narrow = unfocused_display("https://mail.google.com/inbox", Some("google.com"), 11);
         assert_eq!(narrow.text, "\u{2026}google.com");
         assert_eq!(narrow.domain, Some(3..13));
@@ -862,94 +829,14 @@ mod tests {
         assert_eq!(alone.domain, Some(0..10));
     }
 
+    /// A field too narrow for the host cuts in a fixed order: the subdomain from the left, then the marker, then the
+    /// domain from its start — never the registrable domain's end. At zero and one character there is nothing to say.
     #[test]
-    fn trailing_dot_host() {
-        // The root dot is not part of the registrable domain, so it is not shown: the parser keeps it in
-        // `host_str` ("example.com."), and the display drops it.
-        let shown = unfocused_display("https://example.com./", Some("example.com"), 60);
-        assert_eq!(shown.text, "example.com", "{:?}", shown.text);
-        assert_eq!(shown.domain, Some(0..11));
-        // Without a value the whole displayed host is the highlighted part, dot gone either way.
-        let none = unfocused_display("https://example.com./", None, 60);
-        assert_eq!(none.text, "example.com");
-        assert_eq!(none.domain, Some(0..11));
-        // With labels above it, and a value that carries the dot itself: the same answer.
-        let deep = unfocused_display("https://shop.example.co.uk./x", Some("example.co.uk."), 60);
-        assert_eq!(deep.text, "shop.example.co.uk/x", "{:?}", deep.text);
-        let domain = deep.domain.expect("domain");
-        assert_eq!(&deep.text[domain.clone()], "example.co.uk");
-        assert_eq!(domain, 5..18);
-    }
-
-    #[test]
-    fn invalid_caller_value_treated_as_none() {
-        // A value that is not a suffix of this host at a label boundary says nothing about it.
-        let shown = unfocused_display("https://accounts.google.com/x", Some("evil.com"), 60);
-        assert_eq!(shown.text, "accounts.google.com/x");
-        assert_eq!(&shown.text[shown.domain.expect("host")], "accounts.google.com");
-        // Nor is one that starts in the middle of a label, one longer than the host, or an empty one.
-        for given in ["ple.com", "a.b.example.com", "", "."] {
-            let shown = unfocused_display("https://example.com/x", Some(given), 60);
-            assert_eq!(shown.domain, Some(0..11), "for {given:?}");
-        }
-        // A value that is a single label of the host is the caller's answer, believed: this crate does not
-        // know which labels are public suffixes. A dot on the end of the value says nothing either.
-        for given in ["com", "com."] {
-            assert_eq!(
-                unfocused_display("https://example.com/x", Some(given), 60).domain,
-                Some(8..11),
-                "for {given:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn path_containing_other_host_name() {
-        let shown = unfocused_display(
-            "https://evil.example/https://accounts.google.com/",
-            Some("evil.example"),
-            60,
-        );
-        assert_eq!(shown.text, "evil.example/https://accounts.google.com/");
-        let domain = shown.domain.expect("evil.example");
-        assert_eq!(&shown.text[domain], "evil.example");
-        // Even when the tail is elided, the domain shown is the real one.
-        let narrow = unfocused_display(
-            "https://evil.example/https://accounts.google.com/",
-            Some("evil.example"),
-            20,
-        );
-        assert_eq!(narrow.text, "evil.example/https:\u{2026}");
-        assert_eq!(&narrow.text[narrow.domain.expect("domain")], "evil.example");
-    }
-
-    #[test]
-    fn very_long_query_string_is_elided() {
-        let query = "x".repeat(5_000);
-        let url = format!("https://example.com/search?q={query}");
-        let shown = unfocused_display(&url, Some("example.com"), 40);
-        assert_eq!(count(&shown.text), 40);
-        assert!(shown.text.ends_with(ELLIPSIS));
-        assert!(shown.text.starts_with("example.com/search?q="));
-        assert_eq!(shown.domain, Some(0..11));
-        assert!(shown.elided);
-        // Only what does not fit is cut: at the full width everything, including the 5 000-character
-        // query, is there and nothing is marked.
-        let full = unfocused_display(&url, Some("example.com"), 6_000);
-        assert_eq!(full.text, format!("example.com/search?q={query}"));
-        assert!(!full.elided);
-    }
-
-    #[test]
-    fn max_chars_smaller_than_host() {
+    fn a_narrow_field_cuts_the_subdomain_then_the_marker_then_the_domain() {
         let url = "https://mail.inbox.example.co.uk/a/b/c";
         let shown = unfocused_display(url, Some("example.co.uk"), 18);
         assert_eq!(shown.text, "\u{2026}box.example.co.uk");
-        assert_eq!(
-            &shown.text[shown.domain.expect("domain")],
-            "example.co.uk",
-            "the registrable domain is never cut"
-        );
+        assert_eq!(&shown.text[shown.domain.expect("domain")], "example.co.uk", "the registrable domain is never cut");
         assert!(shown.elided);
         // No room left for any of the subdomain: the domain alone, with its marker.
         let tight = unfocused_display(url, Some("example.co.uk"), 14);
@@ -971,21 +858,17 @@ mod tests {
         assert_eq!(http_tiny.text, "example\u{2026}");
         assert_eq!(count(&http_tiny.text), 8);
         assert_eq!(http_tiny.domain, Some(0..7));
-    }
 
-    #[test]
-    fn max_chars_zero_and_one() {
-        let url = "https://example.com/a/b?c=d";
-        let none = unfocused_display(url, Some("example.com"), 0);
+        let none = unfocused_display("https://example.com/a/b?c=d", Some("example.com"), 0);
         assert_eq!(none.text, "");
         assert!(none.elided);
         assert_eq!(none.domain, None);
-        let one = unfocused_display(url, Some("example.com"), 1);
+        let one = unfocused_display("https://example.com/a/b?c=d", Some("example.com"), 1);
         assert_eq!(one.text, "\u{2026}");
         assert!(one.elided);
         assert_eq!(one.domain, None);
         // Two characters: the first of the domain and the marker.
-        let two = unfocused_display(url, Some("example.com"), 2);
+        let two = unfocused_display("https://example.com/a/b?c=d", Some("example.com"), 2);
         assert_eq!(two.text, "e\u{2026}");
         assert_eq!(two.domain, Some(0..1));
         // A URL that already fits is untouched at a width that costs nothing.
@@ -995,8 +878,11 @@ mod tests {
         assert!(!unfocused_display("", None, 5).elided);
     }
 
+    /// An IDN host is shown in Unicode when no label mixes two scripts, which is the case worth showing (Firefox's
+    /// `losslessDecodeURL`) and the check Chromium's IDN handling boils down to: a Latin host with one Cyrillic `а`
+    /// reads as the host it is not. The typed case is folded; punycode stays punycode.
     #[test]
-    fn idn_single_script_unicode_shown() {
+    fn an_idn_host_is_shown_in_unicode_only_when_no_label_mixes_scripts() {
         // The caller passes the form the parser gives it, punycode; the display carries it over to the
         // labels as shown.
         let shown = unfocused_display("https://münchen.de/", Some("xn--mnchen-3ya.de"), 60);
@@ -1018,23 +904,14 @@ mod tests {
         let devanagari = unfocused_display("https://उदाहरण.भारत/x", None, 60);
         assert_eq!(devanagari.text, "उदाहरण.भारत/x");
         // The typed case is not kept: the parser folds it, and so do we.
-        assert_eq!(
-            unfocused_display("https://M\u{00dc}NCHEN.de/", Some("xn--mnchen-3ya.de"), 60).text,
-            "m\u{00fc}nchen.de"
-        );
+        assert_eq!(unfocused_display("https://M\u{00dc}NCHEN.de/", Some("xn--mnchen-3ya.de"), 60).text, "m\u{00fc}nchen.de");
         // A host typed as punycode stays punycode: the safe form is the one we have.
         let puny = unfocused_display("https://xn--mnchen-3ya.de/", Some("xn--mnchen-3ya.de"), 60);
         assert_eq!(puny.text, "xn--mnchen-3ya.de");
         assert_eq!(&puny.text[puny.domain.expect("domain")], "xn--mnchen-3ya.de");
         // Its `www.` still goes.
-        assert_eq!(
-            unfocused_display("https://www.xn--mnchen-3ya.de/", Some("xn--mnchen-3ya.de"), 60).text,
-            "xn--mnchen-3ya.de"
-        );
-    }
+        assert_eq!(unfocused_display("https://www.xn--mnchen-3ya.de/", Some("xn--mnchen-3ya.de"), 60).text, "xn--mnchen-3ya.de");
 
-    #[test]
-    fn idn_mixed_script_shows_punycode() {
         // A Cyrillic `а` (U+0430) in a Latin host: every character reads as a Latin one, so the only
         // honest display is the punycode the parser made of it.
         let shown = unfocused_display("https://\u{430}pple.com/x", Some("xn--pple-43d.com"), 60);
@@ -1052,21 +929,11 @@ mod tests {
         // A mixed host keeps the scheme marker, and is shortened like any other.
         let insecure = unfocused_display("http://\u{430}pple.com/x", Some("xn--pple-43d.com"), 60);
         assert_eq!(insecure.text, "http://xn--pple-43d.com/x");
-        assert_eq!(
-            &insecure.text[insecure.domain.expect("domain")],
-            "xn--pple-43d.com"
-        );
-    }
+        assert_eq!(&insecure.text[insecure.domain.expect("domain")], "xn--pple-43d.com");
 
-    #[test]
-    fn fullwidth_and_emoji_hosts_do_not_panic() {
         // Fullwidth Latin is folded by the parser before we see it, so the display is the folded ASCII
         // host; nothing about the typed form survives to be mistaken for it.
-        let folded = unfocused_display(
-            "https://\u{ff21}\u{ff22}\u{ff23}.example.com/x",
-            Some("example.com"),
-            60,
-        );
+        let folded = unfocused_display("https://\u{ff21}\u{ff22}\u{ff23}.example.com/x", Some("example.com"), 60);
         assert_eq!(folded.text, "abc.example.com/x");
         assert_eq!(&folded.text[folded.domain.expect("domain")], "example.com");
         for url in [
@@ -1088,24 +955,18 @@ mod tests {
         ] {
             for max in [0usize, 1, 2, 5, 13, 40, 100] {
                 let shown = unfocused_display(url, None, max);
-                assert!(
-                    count(&shown.text) <= max,
-                    "{url} at {max}: {:?}",
-                    shown.text
-                );
+                assert!(count(&shown.text) <= max, "{url} at {max}: {:?}", shown.text);
                 assert!(shown.text.is_char_boundary(shown.text.len()));
                 assert!(!shown.text.contains('\u{fffd}'), "{url} put a replacement in");
                 if let Some(domain) = &shown.domain {
-                    assert!(
-                        shown.text.get(domain.clone()).is_some(),
-                        "{url} at {max}: domain out of {:?}",
-                        shown.text
-                    );
+                    assert!(shown.text.get(domain.clone()).is_some(), "{url} at {max}: domain out of {:?}", shown.text);
                 }
             }
         }
     }
 
+    /// The invariant every width must hold: never more than `max_chars` characters, never a split code point, never a
+    /// replacement character, and everything shown is a run of the unelided display in order.
     #[test]
     fn never_splits_a_code_point() {
         let corpus = [
@@ -1252,28 +1113,20 @@ mod tests {
         }
     }
 
+    /// The view moves just far enough to keep the caret visible: zero when the text fits, when the caret is already
+    /// inside the visible part (a click into the middle of a URL must not jump the view), and clamped for a stale
+    /// caret past the end. A click leaves the caret at 0, so the start of the URL is what the person sees.
     #[test]
-    fn focused_scroll_caret_at_end() {
-        // Typing to the end of a long URL: the view moves just far enough to keep the caret visible.
+    fn focused_scroll_moves_the_least_it_can() {
+        // Typing to the end of a long URL.
         assert_eq!(focused_scroll(100, 100, 60), 40);
         assert_eq!(focused_scroll(200, 200, 40), 160);
-        assert_eq!(
-            focused_scroll(count(SIGN_IN), count(SIGN_IN), 60),
-            count(SIGN_IN) - 60,
-        );
-    }
-
-    #[test]
-    fn focused_scroll_short_text_is_zero() {
+        assert_eq!(focused_scroll(count(SIGN_IN), count(SIGN_IN), 60), count(SIGN_IN) - 60);
         assert_eq!(focused_scroll(10, 10, 60), 0);
         assert_eq!(focused_scroll(60, 60, 60), 0);
         // A click into the field selects everything and leaves the caret at 0, so the start is shown.
         assert_eq!(focused_scroll(100, 0, 60), 0);
         assert_eq!(focused_scroll(0, 0, 0), 0);
-    }
-
-    #[test]
-    fn focused_scroll_caret_inside() {
         assert_eq!(focused_scroll(100, 30, 60), 0);
         assert_eq!(focused_scroll(100, 59, 60), 0);
         assert_eq!(focused_scroll(100, 60, 60), 0);

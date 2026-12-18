@@ -1,6 +1,6 @@
 // The index and range arithmetic of swgl's span fast paths (swgl_ext.h, raster/core/src/ext.rs): how a span is cut
 // against a texture row, into 4-pixel chunks and a remainder, where a clamped or repeated texel lies, and which entry
-// of a gradient table a sample reads. Verus checks this very file (D-011) as raster/verify.sh does for lib.rs: `//@`
+// of a gradient table a sample reads. Verus checks this very file as raster/verify.sh does for lib.rs: `//@`
 // lines hold the proof. The C++ does this arithmetic in `int` and overflows (undefined behaviour) on coordinates no
 // shader produces; here it is widened to `i64` first, so the results agree wherever the C++ is defined.
 #![allow(clippy::needless_return)] //@omit

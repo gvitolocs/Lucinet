@@ -28,14 +28,14 @@ fn run(args: &[&str], stdin: Option<&str>) -> (i32, String, String) {
 fn a_clean_log_exits_zero_and_says_so() {
     let (code, out, err) = run(&["tests/fixtures/healthy-all.log"], None);
     assert_eq!((code, err.as_str()), (0, ""), "{out}");
-    assert!(out.starts_with("ok: no violation (17 lines, properties checked: MEDIA-ELEM-01"), "{out}");
+    assert!(out.starts_with("ok: no violation (17 lines, properties checked: element-contract-1"), "{out}");
 }
 
 #[test]
 fn the_first_violation_is_named_and_the_run_exits_one() {
-    let (code, out, err) = run(&["tests/fixtures/planted/MEDIA-CLK-stall.log"], None);
+    let (code, out, err) = run(&["tests/fixtures/planted/clock-contract-stall.log"], None);
     assert_eq!((code, err.as_str()), (1, ""), "{out}");
-    assert!(out.starts_with("MEDIA-CLK: violated at t+5.400, line 13:"), "{out}");
+    assert!(out.starts_with("clock-contract: violated at t+5.400, line 13:"), "{out}");
     assert!(out.contains("=> "), "{out}");
 }
 
@@ -50,7 +50,7 @@ fn stdin_reads_the_same_as_a_file() {
 
 #[test]
 fn windows_move_the_verdict_from_the_command_line() {
-    let args = ["--clock-window", "5", "tests/fixtures/planted/MEDIA-CLK-stall.log"];
+    let args = ["--clock-window", "5", "tests/fixtures/planted/clock-contract-stall.log"];
     assert_eq!(run(&args, None).0, 0, "5 s of standing still is what this run asked to allow");
     let bad = run(&["--clock-window", "not-a-number", "tests/fixtures/healthy-all.log"], None);
     assert_eq!(bad.0, 2, "a window that is not a number is the caller's mistake: {}", bad.2);
@@ -62,7 +62,7 @@ fn windows_move_the_verdict_from_the_command_line() {
 fn strict_refuses_a_trace_that_observed_nothing() {
     let lenient = run(&["tests/fixtures/prefix-play2-M-frozen.log"], None);
     assert_eq!(lenient.0, 0, "{}", lenient.1);
-    assert!(lenient.1.contains("not observed: MEDIA-CLK"), "{}", lenient.1);
+    assert!(lenient.1.contains("not observed: clock-contract"), "{}", lenient.1);
     let strict = run(&["--strict", "tests/fixtures/prefix-play2-M-frozen.log"], None);
     assert_eq!(strict.0, 1, "eight properties unjudged is a failure when asked strictly: {}", strict.1);
     let strict_healthy = run(&["--strict", "tests/fixtures/healthy-all.log"], None);

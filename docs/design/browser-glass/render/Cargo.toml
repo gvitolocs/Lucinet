@@ -9,8 +9,8 @@ description = "Renders the LucinaNet browser chrome mockups (docs/design/browser
 [workspace]
 
 [dependencies]
-# The glass kit of LucinaOS (nezopt path; build with CARGO_TARGET_DIR of an existing LucinaOS target).
-lucina-glass = { path = "/home/nez/Projects/Lucina/LucinaOS/crates/lucina-glass" }
+# The glass kit of LucinaOS (the build host path; build with CARGO_TARGET_DIR of an existing LucinaOS target).
+lucina-glass = { path = "/home/user/Projects/Lucina/LucinaOS/crates/lucina-glass" }
 
 [profile.dev]
 opt-level = 3

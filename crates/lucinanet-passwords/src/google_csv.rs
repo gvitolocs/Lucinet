@@ -135,18 +135,20 @@ mod tests {
         parse_google_csv(text).unwrap().0
     }
 
+    /// The Takeout file read column by name rather than by position: the header names them, a newer export
+    /// namespaces them and reads the same, a byte order mark does not hide the first column, commas quotes and
+    /// a newlined note stay inside their own field, and a row with nothing usable in it is skipped and counted
+    /// rather than stored.
     #[test]
-    fn the_header_names_the_columns() {
+    fn the_takeout_file_is_read_by_column_name() {
         let (out, report) = parse_google_csv(TAKEOUT).unwrap();
         assert_eq!(out.len(), 2);
         assert_eq!(report.total_rows, 3);
         assert_eq!(report.imported, 0);
+        assert_eq!(report.skipped_invalid, 1);
         assert_eq!(out[0].name, "GitHub");
         assert_eq!(out[1].name, "Banking");
-    }
 
-    #[test]
-    fn commas_quotes_and_a_newlined_note_stay_in_their_field() {
         let out = rows(TAKEOUT);
         assert_eq!(out[0].password, "hu,nter2");
         // Inside the quotes the CRLF is data, so it survives; only the field's own ends are trimmed.
@@ -156,25 +158,16 @@ mod tests {
         assert_eq!(out[1].password, "p\"w");
         assert_eq!(out[1].url, "https://bank.example/%22quoted%22/s");
         assert_eq!(out[1].note, "");
-    }
 
-    #[test]
-    fn a_row_with_nothing_in_it_is_skipped_not_stored() {
-        let (out, report) = parse_google_csv(TAKEOUT).unwrap();
-        assert_eq!(out.len(), 2);
-        assert_eq!(report.skipped_invalid, 1);
-    }
-
-    #[test]
-    fn a_bom_does_not_hide_the_first_column() {
         let text = format!("\u{feff}{TAKEOUT}");
         let (out, report) = parse_google_csv(&text).unwrap();
         assert_eq!(out.len(), 2, "{report:?}");
         assert_eq!(out[0].name, "GitHub");
-    }
 
-    #[test]
-    fn the_namespaced_header_from_a_newer_export_reads_the_same() {
+        let out = rows("password,note,username,url\r\nsekret,hi,alice,example.org\r\n");
+        assert_eq!(out[0].password, "sekret");
+        assert_eq!(out[0].username, "alice");
+
         let text = concat!(
             "http://g.co/passmanager:name,http://g.co/passmanager:url,",
             "http://g.co/passmanager:username,http://g.co/passmanager:password,",
@@ -187,49 +180,41 @@ mod tests {
         assert_eq!(out[0].username, "alice@social");
         assert_eq!(out[0].password, "sekret");
         assert_eq!(out[0].url, "https://mastodon.social/");
-    }
 
-    #[test]
-    fn columns_are_found_by_name_not_by_position() {
-        let text = "password,note,username,url\r\nsekret,hi,alice,example.org\r\n";
-        let out = rows(text);
-        assert_eq!(out[0].password, "sekret");
-        assert_eq!(out[0].username, "alice");
-    }
-
-    #[test]
-    fn an_export_without_a_password_column_is_refused() {
-        let err = parse_google_csv("name,url,username,note\nGitHub,github.com,alice,hi\n").unwrap_err();
-        assert_eq!(err, Error::MissingColumn("password".into()));
-        assert_eq!(
-            parse_google_csv("name,username\r\nGitHub,alice\r\n").unwrap_err(),
-            Error::MissingColumn("url".into())
-        );
-    }
-
-    #[test]
-    fn a_file_with_only_a_header_imports_nothing_and_says_so() {
-        let (out, report) = parse_google_csv(GOOGLE_CSV_HEADER).unwrap();
-        assert!(out.is_empty());
-        assert_eq!(report, ImportReport::default());
-    }
-
-    #[test]
-    fn an_empty_file_is_not_an_error() {
-        let (out, report) = parse_google_csv("").unwrap();
-        assert!(out.is_empty());
-        assert_eq!(report.total_rows, 0);
-    }
-
-    #[test]
-    fn a_short_row_reads_its_missing_columns_as_empty() {
+        // A short row is skipped, not padded into a login.
         let (out, report) = parse_google_csv("name,url,username,password,note\nGitHub,github.com\n").unwrap();
         assert!(out.is_empty());
         assert_eq!(report.skipped_invalid, 1);
     }
 
+    /// A file that is not an export at all is refused by name, and a file with only a header, or with nothing in
+    /// it, imports nothing and says so rather than failing.
     #[test]
-    fn the_same_account_on_the_same_site_is_one_login() {
+    fn a_file_that_is_not_an_export_is_refused_by_name() {
+        assert_eq!(
+            parse_google_csv("name,url,username,note\nGitHub,github.com,alice,hi\n").unwrap_err(),
+            Error::MissingColumn("password".into())
+        );
+        assert_eq!(
+            parse_google_csv("name,username\r\nGitHub,alice\r\n").unwrap_err(),
+            Error::MissingColumn("url".into())
+        );
+
+        let (out, report) = parse_google_csv(GOOGLE_CSV_HEADER).unwrap();
+        assert!(out.is_empty());
+        assert_eq!(report, ImportReport::default());
+
+        let (out, report) = parse_google_csv("").unwrap();
+        assert!(out.is_empty());
+        assert_eq!(report.total_rows, 0);
+    }
+
+    /// What counts as one login: the same account on the same site, however the host is written and however the
+    /// account is cased, is one entry and the rest are duplicates. A password keeps the spaces it was given and a
+    /// username loses its own. A row with no usable address is skipped, and a row with a username but no
+    /// password is still a login.
+    #[test]
+    fn the_same_account_on_one_site_is_one_login() {
         let text = concat!(
             "name,url,username,password,note\r\n",
             "GitHub,https://github.com,alice,first,\r\n",
@@ -248,18 +233,11 @@ mod tests {
         // bob is a second account on the same site, so he is kept rather than counted as a duplicate.
         assert_eq!(report.skipped_invalid, 0);
         assert_eq!(out.len(), 2);
-    }
 
-    #[test]
-    fn a_password_keeps_its_spaces_and_a_username_loses_its_theirs() {
-        let text = "name,url,username,password,note\r\nSite,example.org,  alice  ,\"  sekret \"  ,\r\n";
-        let out = rows(text);
+        let out = rows("name,url,username,password,note\r\nSite,example.org,  alice  ,\"  sekret \"  ,\r\n");
         assert_eq!(out[0].username, "alice");
         assert_eq!(out[0].password, "  sekret   ");
-    }
 
-    #[test]
-    fn rows_with_no_address_or_an_unusable_one_are_skipped() {
         let text = concat!(
             "name,url,username,password,note\r\n",
             "NoUrl,,alice,sekret,\r\n",
@@ -271,15 +249,14 @@ mod tests {
         assert!(out.is_empty());
         assert_eq!(report.skipped_invalid, 4);
         assert_eq!(report.total_rows, 4);
-    }
 
-    #[test]
-    fn a_row_with_a_username_but_no_password_is_still_a_login() {
         let out = rows("name,url,username,password,note\r\nSite,example.org,alice,,\r\n");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].password, "");
     }
 
+    /// The round trip an export makes: what was written is read back as the same logins, the writer quotes
+    /// exactly what the reader needs quoted, and an export of nothing is the header and nothing else.
     #[test]
     fn an_export_round_trips_through_the_importer() {
         let original = rows(TAKEOUT);
@@ -290,15 +267,9 @@ mod tests {
         assert_eq!(report.skipped_duplicates, 0);
         assert_eq!(report.skipped_invalid, 0);
         assert_eq!(report.total_rows, original.len());
-    }
 
-    #[test]
-    fn an_export_of_nothing_is_a_header_and_nothing_else() {
         assert_eq!(format_google_csv(&[]), format!("{GOOGLE_CSV_HEADER}\r\n"));
-    }
 
-    #[test]
-    fn the_writer_quotes_what_the_reader_needs_quoted() {
         let one = vec![Credential::new("a,b", "https://x.com/", "u", "p\nq", "say \"hi\"")];
         let written = format_google_csv(&one);
         assert_eq!(written, "name,url,username,password,note\r\n\"a,b\",https://x.com/,u,\"p\nq\",\"say \"\"hi\"\"\"\r\n");

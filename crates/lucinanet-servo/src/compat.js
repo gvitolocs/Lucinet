@@ -755,4 +755,268 @@
       Object.defineProperty(global, "caches", { value: storage, writable: true, configurable: true, enumerable: true });
     } catch (e) { try { global.caches = storage; } catch (alsoIgnored) {} }
   })();
+
+  // --- navigator.userAgentData (W3C User-Agent Client Hints) ---
+  // The engine has no `NavigatorUAData`, but the pinned Servo already sends the `Sec-CH-UA*` HTTP headers from a
+  // derivation over the UA string (LucinaNet-servo components/shared/net/ua_client_hints.rs). Pages that feature-test
+  // `navigator.userAgentData` and find it missing either fall back to `userAgent` or break; this fills only the members
+  // the headers already agree on - the low-entropy `brands`/`mobile`/`platform` and the `getHighEntropyValues` promise -
+  // using the EXACT same rules, so the JS view never disagrees with what the server sees. UA-CH is [SecureContext], so
+  // it installs only when `isSecureContext` is true, matching the HTTPS-only `Sec-CH-UA*` behaviour, and only where the
+  // name is absent, so once Servo grows a native `NavigatorUAData` (ln-c170-ua-client-hints) this is a no-op. No global
+  // `NavigatorUAData` constructor is defined, and no value is invented: every field is read back from `userAgent` /
+  // `platform`. ES5 only, and wrapped so a frozen `navigator` can never make a page throw.
+  (function () {
+    var nav = global.navigator;
+    if (!nav || typeof nav !== "object") { return; }
+    if (global.isSecureContext !== true) { return; }
+    var existing = null;
+    try { existing = nav.userAgentData; } catch (e) { existing = undefined; }
+    if ("userAgentData" in nav && existing !== undefined && existing !== null) { return; }
+
+    var ua = String(nav.userAgent || "");
+    var plat = String(nav.platform || "");
+    var uaLower = ua.toLowerCase();
+    var platLower = plat.toLowerCase();
+
+    // First whitespace-separated `Chrome/<ver>` or `Chromium/<ver>` token whose version starts with an ASCII digit.
+    var fullVersion = "";
+    var tokens = ua.split(/\s+/);
+    for (var i = 0; i < tokens.length; i++) {
+      var m = /^(?:Chrome|Chromium)\/([0-9][^\s]*)$/.exec(tokens[i]);
+      if (m) { fullVersion = m[1]; break; }
+    }
+
+    var brands = [];
+    var fullVersionBrands = [];
+    var uaFullVersion = "";
+    if (fullVersion) {
+      var dot = fullVersion.indexOf(".");
+      var majorVersion = dot >= 0 ? fullVersion.slice(0, dot) : fullVersion;
+      if (!majorVersion) { majorVersion = "0"; }
+      fullVersionBrands = [
+        Object.freeze({ brand: "Chromium", version: fullVersion }),
+        Object.freeze({ brand: "Not:A-Brand", version: "24" })
+      ];
+      brands = [
+        Object.freeze({ brand: "Chromium", version: majorVersion }),
+        Object.freeze({ brand: "Not:A-Brand", version: "24" })
+      ];
+      uaFullVersion = fullVersion;
+    }
+    Object.freeze(fullVersionBrands);
+    Object.freeze(brands);
+
+    var mobile = uaLower.indexOf("android") !== -1 || uaLower.indexOf("mobile") !== -1;
+
+    var platform = "Unknown";
+    if (uaLower.indexOf("android") !== -1) { platform = "Android"; }
+    else if (uaLower.indexOf("macintosh") !== -1 || uaLower.indexOf("mac os x") !== -1) { platform = "macOS"; }
+    else if (uaLower.indexOf("windows") !== -1) { platform = "Windows"; }
+    else if (uaLower.indexOf("linux") !== -1 || uaLower.indexOf("x11") !== -1) { platform = "Linux"; }
+    else if (platLower === "win32" || platLower === "windows" || platLower === "windows nt") { platform = "Windows"; }
+    else if (platLower === "mac" || platLower === "macintel" || platLower === "macppc" || platLower === "macintosh") { platform = "macOS"; }
+    else if (platLower === "linux" || platLower === "x11") { platform = "Linux"; }
+    else if (platLower === "android") { platform = "Android"; }
+
+    var cloneBrands = function (list) {
+      var out = [];
+      for (var c = 0; c < list.length; c++) { out.push({ brand: list[c].brand, version: list[c].version }); }
+      return out;
+    };
+
+    var uaData = {
+      brands: brands,
+      mobile: mobile,
+      platform: platform,
+      toJSON: function () {
+        return { brands: cloneBrands(brands), mobile: mobile, platform: platform };
+      },
+      getHighEntropyValues: function (hints) {
+        var result = { brands: cloneBrands(brands), mobile: mobile, platform: platform };
+        var list = (hints && typeof hints.length === "number") ? hints : null;
+        if (list) {
+          for (var h = 0; h < list.length; h++) {
+            var hint = list[h];
+            if (hint === "fullVersionList") { result.fullVersionList = cloneBrands(fullVersionBrands); }
+            else if (hint === "uaFullVersion") { result.uaFullVersion = uaFullVersion; }
+            else if (hint === "formFactors") { result.formFactors = [mobile ? "mobile" : "desktop"]; }
+            else if (hint === "architecture") { result.architecture = ""; }
+            else if (hint === "bitness") { result.bitness = ""; }
+            else if (hint === "model") { result.model = ""; }
+            else if (hint === "platformVersion") { result.platformVersion = ""; }
+            else if (hint === "wow64") { result.wow64 = false; }
+          }
+        }
+        return Promise.resolve(result);
+      }
+    };
+
+    try {
+      Object.defineProperty(nav, "userAgentData", {
+        value: uaData, writable: true, configurable: true, enumerable: true
+      });
+    } catch (e) {
+      try { nav.userAgentData = uaData; } catch (alsoIgnored) {}
+    }
+  })();
+
+  // --- SVGGeometryElement.prototype.getTotalLength / getPointAtLength ---
+  // The engine comments out `getTotalLength()` and `getPointAtLength()` in SVGGeometryElement.webidl.
+  // React/Framer Motion/Cloudflare SVG stroke animations call `path.getTotalLength()` unconditionally.
+  (function () {
+    var proto = (global.SVGGeometryElement && global.SVGGeometryElement.prototype)
+      || (global.SVGPathElement && global.SVGPathElement.prototype);
+    if (!proto) { return; }
+
+    function numAttr(el, name) {
+      var v = parseFloat(el.getAttribute && el.getAttribute(name));
+      return isFinite(v) ? v : 0;
+    }
+
+    function parsePoints(str) {
+      var nums = (str || "").match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
+      var pts = [];
+      if (!nums) { return pts; }
+      for (var i = 0; i + 1 < nums.length; i += 2) {
+        pts.push([parseFloat(nums[i]) || 0, parseFloat(nums[i + 1]) || 0]);
+      }
+      return pts;
+    }
+
+    function sampleCubic(x0, y0, x1, y1, x2, y2, x3, y3, steps) {
+      var len = 0, px = x0, py = y0;
+      for (var i = 1; i <= steps; i++) {
+        var t = i / steps, mt = 1 - t;
+        var nx = mt*mt*mt*x0 + 3*mt*mt*t*x1 + 3*mt*t*t*x2 + t*t*t*x3;
+        var ny = mt*mt*mt*y0 + 3*mt*mt*t*y1 + 3*mt*t*t*y2 + t*t*t*y3;
+        len += Math.hypot(nx - px, ny - py);
+        px = nx; py = ny;
+      }
+      return len;
+    }
+
+    function sampleQuad(x0, y0, x1, y1, x2, y2, steps) {
+      var len = 0, px = x0, py = y0;
+      for (var i = 1; i <= steps; i++) {
+        var t = i / steps, mt = 1 - t;
+        var nx = mt*mt*x0 + 2*mt*t*x1 + t*t*x2;
+        var ny = mt*mt*y0 + 2*mt*t*y1 + t*t*y2;
+        len += Math.hypot(nx - px, ny - py);
+        px = nx; py = ny;
+      }
+      return len;
+    }
+
+    function pathLength(d) {
+      if (!d) { return 0; }
+      var tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
+      if (!tokens) { return 0; }
+      var i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0, cpx = 0, cpy = 0, total = 0;
+      function nextNum() { return i < tokens.length ? parseFloat(tokens[i++]) || 0 : 0; }
+      function hasNum() { return i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]); }
+      while (i < tokens.length) {
+        if (/^[a-zA-Z]$/.test(tokens[i])) { cmd = tokens[i++]; }
+        if (!cmd) { break; }
+        var rel = cmd === cmd.toLowerCase();
+        var u = cmd.toUpperCase();
+        if (u === "M") {
+          var mx = nextNum() + (rel ? cx : 0), my = nextNum() + (rel ? cy : 0);
+          cx = sx = cpx = mx; cy = sy = cpy = my;
+          cmd = rel ? "l" : "L";
+        } else if (u === "L") {
+          var lx = nextNum() + (rel ? cx : 0), ly = nextNum() + (rel ? cy : 0);
+          total += Math.hypot(lx - cx, ly - cy);
+          cx = cpx = lx; cy = cpy = ly;
+        } else if (u === "H") {
+          var hx = nextNum() + (rel ? cx : 0);
+          total += Math.abs(hx - cx);
+          cx = cpx = hx; cpy = cy;
+        } else if (u === "V") {
+          var vy = nextNum() + (rel ? cy : 0);
+          total += Math.abs(vy - cy);
+          cy = cpy = vy; cpx = cx;
+        } else if (u === "C") {
+          var x1 = nextNum() + (rel ? cx : 0), y1 = nextNum() + (rel ? cy : 0);
+          var x2 = nextNum() + (rel ? cx : 0), y2 = nextNum() + (rel ? cy : 0);
+          var x3 = nextNum() + (rel ? cx : 0), y3 = nextNum() + (rel ? cy : 0);
+          total += sampleCubic(cx, cy, x1, y1, x2, y2, x3, y3, 12);
+          cpx = x2; cpy = y2; cx = x3; cy = y3;
+        } else if (u === "S") {
+          var sx1 = 2 * cx - cpx, sy1 = 2 * cy - cpy;
+          var sx2 = nextNum() + (rel ? cx : 0), sy2 = nextNum() + (rel ? cy : 0);
+          var sx3 = nextNum() + (rel ? cx : 0), sy3 = nextNum() + (rel ? cy : 0);
+          total += sampleCubic(cx, cy, sx1, sy1, sx2, sy2, sx3, sy3, 12);
+          cpx = sx2; cpy = sy2; cx = sx3; cy = sy3;
+        } else if (u === "Q") {
+          var qx1 = nextNum() + (rel ? cx : 0), qy1 = nextNum() + (rel ? cy : 0);
+          var qx2 = nextNum() + (rel ? cx : 0), qy2 = nextNum() + (rel ? cy : 0);
+          total += sampleQuad(cx, cy, qx1, qy1, qx2, qy2, 10);
+          cpx = qx1; cpy = qy1; cx = qx2; cy = qy2;
+        } else if (u === "T") {
+          var tx1 = 2 * cx - cpx, ty1 = 2 * cy - cpy;
+          var tx2 = nextNum() + (rel ? cx : 0), ty2 = nextNum() + (rel ? cy : 0);
+          total += sampleQuad(cx, cy, tx1, ty1, tx2, ty2, 10);
+          cpx = tx1; cpy = ty1; cx = tx2; cy = ty2;
+        } else if (u === "A") {
+          var rx = Math.abs(nextNum()), ry = Math.abs(nextNum());
+          nextNum(); nextNum(); nextNum();
+          var ax = nextNum() + (rel ? cx : 0), ay = nextNum() + (rel ? cy : 0);
+          var chord = Math.hypot(ax - cx, ay - cy);
+          total += Math.max(chord, Math.PI * 0.5 * (rx + ry) * Math.min(1, chord / Math.max(1e-6, rx + ry)));
+          cx = cpx = ax; cy = cpy = ay;
+        } else if (u === "Z") {
+          total += Math.hypot(sx - cx, sy - cy);
+          cx = cpx = sx; cy = cpy = sy;
+          cmd = "";
+        } else {
+          if (!hasNum()) { cmd = ""; } else { nextNum(); }
+        }
+        if (cmd && u !== "Z" && !hasNum()) { cmd = ""; }
+      }
+      return total;
+    }
+
+    function computeTotalLength(el) {
+      var tag = (el && el.tagName ? String(el.tagName) : "").toLowerCase();
+      if (tag === "path") { return pathLength(el.getAttribute && el.getAttribute("d")); }
+      if (tag === "line") {
+        return Math.hypot(numAttr(el, "x2") - numAttr(el, "x1"), numAttr(el, "y2") - numAttr(el, "y1"));
+      }
+      if (tag === "rect") {
+        var w = Math.max(0, numAttr(el, "width")), h = Math.max(0, numAttr(el, "height"));
+        return 2 * (w + h);
+      }
+      if (tag === "circle") {
+        return 2 * Math.PI * Math.max(0, numAttr(el, "r"));
+      }
+      if (tag === "ellipse") {
+        var a = Math.max(0, numAttr(el, "rx")), b = Math.max(0, numAttr(el, "ry"));
+        return Math.PI * (3 * (a + b) - Math.sqrt(Math.max(0, (3 * a + b) * (a + 3 * b))));
+      }
+      if (tag === "polyline" || tag === "polygon") {
+        var pts = parsePoints(el.getAttribute && el.getAttribute("points"));
+        var total = 0;
+        for (var i = 1; i < pts.length; i++) {
+          total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        }
+        if (tag === "polygon" && pts.length > 1) {
+          total += Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+        }
+        return total;
+      }
+      return 0;
+    }
+
+    if (typeof proto.getTotalLength !== "function") {
+      proto.getTotalLength = function () { return computeTotalLength(this); };
+    }
+    if (typeof proto.getPointAtLength !== "function") {
+      proto.getPointAtLength = function () {
+        if (typeof global.DOMPoint === "function") { return new global.DOMPoint(0, 0); }
+        return { x: 0, y: 0, z: 0, w: 1 };
+      };
+    }
+  })();
+
 })(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));

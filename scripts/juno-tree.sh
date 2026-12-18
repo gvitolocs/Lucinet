@@ -5,7 +5,7 @@ set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 binary=$1
 tree=$2
-fonts=${LUCINANET_CJK_FONTS:-/home/nez/scratch/lucinanet/fonts}
+fonts=${LUCINANET_CJK_FONTS:-/home/user/scratch/lucinanet/fonts}
 mkdir -p "$tree/usr/bin" "$tree/usr/share/lucina/apps" "$tree/usr/share/fonts/noto"
 install -m 0755 "$binary" "$tree/usr/bin/lucinanet"
 install -m 0644 "$repo/manifest.app" "$tree/usr/share/lucina/apps/net.app"

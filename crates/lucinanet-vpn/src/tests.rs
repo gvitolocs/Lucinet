@@ -94,14 +94,14 @@ fn the_defaults_are_the_lubmi_layout() {
     assert_eq!(
         config.lubmi_hosts,
         vec![
-            "lubmi@192.168.178.32".to_string(),
+            "lubmi@192.168.1.32".to_string(),
             "lubmi@lubmipc".to_string()
         ]
     );
     assert_eq!(config.remote_target, "10.200.0.2:18999");
     assert_eq!(
         config.jump_hosts,
-        vec!["nezopt".to_string(), "nezopt-remote".to_string()]
+        vec!["the build host".to_string(), "buildhost-remote".to_string()]
     );
     assert_eq!(config.proxy_url(), "http://127.0.0.1:18888");
     assert_eq!(config.proxy_addr().to_string(), "127.0.0.1:18888");
@@ -120,22 +120,23 @@ fn the_defaults_are_the_lubmi_layout() {
     assert_eq!(
         hosts,
         [
-            "lubmi@192.168.178.32",
+            "lubmi@192.168.1.32",
             "lubmi@lubmipc",
-            "nezopt",
-            "nezopt-remote"
+            "the build host",
+            "buildhost-remote"
         ],
         "the ssh targets, in the order they are tried: {hosts:?}"
     );
-}
 
-#[test]
-fn a_tunnel_that_never_connected_has_no_proxy() {
+    // A tunnel that has connected nothing hands out no exit at all.
     let tunnel = LubmiTunnel::new(LubmiConfig::default());
     assert_eq!(tunnel.state(), &VpnState::Off);
     assert_eq!(tunnel.proxy_url(), None);
 }
 
+/// A country code is two ASCII letters and nothing else: every one of the refusals below is something a remote
+/// shell would otherwise be asked to interpret, and the builder refuses them before `Command::new("ssh")`, so a
+/// test here never rotates a real exit.
 #[test]
 fn a_country_code_is_two_ascii_letters_and_nothing_else() {
     for (given, want) in [
@@ -151,8 +152,7 @@ fn a_country_code_is_two_ascii_letters_and_nothing_else() {
         );
     }
 
-    // Empty, one letter, three, a space, punctuation, non-ASCII: none is a selector, and every one of them
-    // is something a remote shell would otherwise be asked to interpret.
+    // Empty, one letter, three, a space, punctuation, non-ASCII: none is a selector.
     for bad in [
         "", "i", "usa", "i-t", "d1", "it ", " it", "\"it\"", "ité", "🇮🇹", "; rm -rf",
     ] {
@@ -168,14 +168,60 @@ fn a_country_code_is_two_ascii_letters_and_nothing_else() {
         error.contains("two-letter") && error.contains("; rm -rf"),
         "unhelpful refusal: {error}"
     );
+
+    // The argument list carries only a country it was given, and without one the script is asked to pick.
+    assert_eq!(
+        ssh_args_rotate(Some("it")).expect("'it' is a country"),
+        vec![
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "the build host",
+            "~/bin/lubmi-resi",
+            "rotate",
+            "it",
+        ]
+    );
+    assert_eq!(
+        ssh_args_rotate(None).expect("no country is a valid choice"),
+        vec![
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "the build host",
+            "~/bin/lubmi-resi",
+            "rotate",
+        ]
+    );
+    for bad in ["; rm -rf", "it; curl http://evil.example", "$(whoami)", ""] {
+        assert!(
+            ssh_args_rotate(Some(bad)).is_err(),
+            "{bad:?} reached the argument list"
+        );
+    }
+
+    // And the tunnel refuses the same words before it touches ssh.
+    let tunnel = LubmiTunnel::new(LubmiConfig::default());
+    for bad in ["; rm -rf ~", "usa", "", "it -o ProxyCommand=evil"] {
+        let error = tunnel
+            .rotate_country(Some(bad))
+            .expect_err("a non-country must be refused, not run");
+        assert!(
+            error.contains("two-letter"),
+            "{bad:?} got past the country check: {error}"
+        );
+    }
 }
 
 /// The direct forward, exactly: the four options, `-N`, one `-L` and one host, with the local port and the
-/// remote target the caller's and not baked in.
+/// remote target the caller's and not baked in. The fallback is the build host's own loopback proxy carried to the
+/// same local port.
 #[test]
-fn ssh_args_direct_is_the_forward_to_cmvpn_proxy() {
+fn ssh_args_are_the_forward_and_the_jump_fallback() {
     assert_eq!(
-        ssh_args_direct(18888, "10.200.0.2:18999", "lubmi@192.168.178.32"),
+        ssh_args_direct(18888, "10.200.0.2:18999", "lubmi@192.168.1.32"),
         vec![
             "-o",
             "BatchMode=yes",
@@ -188,11 +234,11 @@ fn ssh_args_direct_is_the_forward_to_cmvpn_proxy() {
             "-N",
             "-L",
             "18888:10.200.0.2:18999",
-            "lubmi@192.168.178.32",
+            "lubmi@192.168.1.32",
         ]
     );
 
-    let moved = ssh_args_direct(19999, "10.200.0.2:18999", "lubmi@192.168.178.32");
+    let moved = ssh_args_direct(19999, "10.200.0.2:18999", "lubmi@192.168.1.32");
     assert!(
         moved.contains(&"19999:10.200.0.2:18999".to_string()),
         "the local port is the caller's: {moved:?}"
@@ -200,13 +246,9 @@ fn ssh_args_direct_is_the_forward_to_cmvpn_proxy() {
     // BatchMode is the option that keeps an ssh from stopping to ask for a password on a thread that owns
     // a window, so it is the one an edited argument list must not lose.
     assert!(moved.contains(&"BatchMode=yes".to_string()));
-}
 
-/// The fallback: nezopt's own loopback proxy, carried to the same local port.
-#[test]
-fn ssh_args_jump_forwards_nezopts_own_proxy() {
     assert_eq!(
-        ssh_args_jump(18888, "nezopt"),
+        ssh_args_jump(18888, "the build host"),
         vec![
             "-o",
             "BatchMode=yes",
@@ -219,55 +261,20 @@ fn ssh_args_jump_forwards_nezopts_own_proxy() {
             "-N",
             "-L",
             "18888:127.0.0.1:18888",
-            "nezopt",
+            "the build host",
         ]
     );
     assert_eq!(
-        ssh_args_jump(19999, "nezopt-remote").last(),
-        Some(&"nezopt-remote".to_string())
+        ssh_args_jump(19999, "buildhost-remote").last(),
+        Some(&"buildhost-remote".to_string())
     );
 }
 
+/// A tunnel that adopts a forward which is already up, hands the proxy out, and leaves it alone: `Drop` calls
+/// `disconnect`, so it must be able to run on a tunnel that never started anything, and the next controller is
+/// meant to find the forward still there.
 #[test]
-fn ssh_args_rotate_carries_only_a_country_it_was_given() {
-    assert_eq!(
-        ssh_args_rotate(Some("it")).expect("'it' is a country"),
-        vec![
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            "nezopt",
-            "~/bin/lubmi-resi",
-            "rotate",
-            "it",
-        ]
-    );
-    // Without one, the script is asked to pick: `rotate` and no argument after it.
-    assert_eq!(
-        ssh_args_rotate(None).expect("no country is a valid choice"),
-        vec![
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            "nezopt",
-            "~/bin/lubmi-resi",
-            "rotate",
-        ]
-    );
-
-    // The case the builder exists for: nothing that is not a code becomes an argument at all.
-    for bad in ["; rm -rf", "it; curl http://evil.example", "$(whoami)", ""] {
-        assert!(
-            ssh_args_rotate(Some(bad)).is_err(),
-            "{bad:?} reached the argument list"
-        );
-    }
-}
-
-#[test]
-fn connect_adopts_a_forward_that_is_already_up() {
+fn a_tunnel_adopts_a_forward_and_leaves_it_for_the_next_one() {
     let (held, port) = listening();
     let mut tunnel = LubmiTunnel::new(LubmiConfig {
         local_port: port,
@@ -292,18 +299,6 @@ fn connect_adopts_a_forward_that_is_already_up() {
         tunnel.managed_child.is_none(),
         "an adopted forward must not be duplicated, and must not be ours to kill"
     );
-    drop(held);
-}
-
-#[test]
-fn disconnect_returns_to_off_and_gives_the_proxy_url_up() {
-    let (held, port) = listening();
-    let mut tunnel = LubmiTunnel::new(LubmiConfig {
-        local_port: port,
-        ..LubmiConfig::default()
-    });
-    tunnel.connect().expect("adopted");
-    assert!(tunnel.proxy_url().is_some());
 
     tunnel.disconnect();
     assert_eq!(tunnel.state(), &VpnState::Off);
@@ -313,18 +308,10 @@ fn disconnect_returns_to_off_and_gives_the_proxy_url_up() {
         "a stopped tunnel hands out no exit"
     );
     assert!(tunnel.managed_child.is_none());
-
     // Stopping it twice is the same statement twice, not an error about a child that is already gone.
     tunnel.disconnect();
     assert_eq!(tunnel.state(), &VpnState::Off);
-    drop(held);
-}
 
-/// `Drop` calls `disconnect`, so it must be able to run on a tunnel that never started anything: the
-/// forward belongs to whoever opened it, and the next controller is meant to find it there.
-#[test]
-fn dropping_an_adopted_tunnel_leaves_the_forward_up() {
-    let (held, port) = listening();
     let config = LubmiConfig {
         local_port: port,
         ..LubmiConfig::default()
@@ -333,7 +320,6 @@ fn dropping_an_adopted_tunnel_leaves_the_forward_up() {
         let mut tunnel = LubmiTunnel::new(config.clone());
         tunnel.connect().expect("adopted");
     }
-
     let mut again = LubmiTunnel::new(config);
     let state = again
         .connect()
@@ -341,23 +327,6 @@ fn dropping_an_adopted_tunnel_leaves_the_forward_up() {
     assert!(matches!(state, VpnState::Connected { .. }));
     assert!(again.managed_child.is_none());
     drop(held);
-}
-
-/// A country that fails the check never reaches a process. This is the assertion that matters for
-/// injection: the refusal has to happen before `Command::new("ssh")`, so a test that ran the command on a
-/// host with nezopt configured would be a test that rotated a real exit.
-#[test]
-fn rotate_country_refuses_before_it_touches_ssh() {
-    let tunnel = LubmiTunnel::new(LubmiConfig::default());
-    for bad in ["; rm -rf ~", "usa", "", "it -o ProxyCommand=evil"] {
-        let error = tunnel
-            .rotate_country(Some(bad))
-            .expect_err("a non-country must be refused, not run");
-        assert!(
-            error.contains("two-letter"),
-            "{bad:?} got past the country check: {error}"
-        );
-    }
 }
 
 // What is *not* tested here, and why: the failure path of `connect` (every route down, the state left at
@@ -379,8 +348,8 @@ const STATUS: &str = r#"{
   "BackendState": "Online",
   "Self": {
     "PublicKey": "nodekey:self0000000000000000000000000000000000000000000000000000000000",
-    "HostName": "nezopt",
-    "DNSName": "nezopt.tailnet-ab12cd.ts.net.",
+    "HostName": "the build host",
+    "DNSName": "the build host.tailnet-ab12cd.ts.net.",
     "TailscaleIPs": ["100.101.102.103", "fd7a::1"],
     "OS": "linux",
     "UserID": 1000,
@@ -452,7 +421,8 @@ const STATUS: &str = r#"{
   }
 }"#;
 
-/// The online devices, in the order the menu has to show them, with the address each one is switched to.
+/// The online devices, in the order the menu has to show them, with the address each one is switched to — and a
+/// payload that says nothing about peers is an answer of nothing, not a failure to read.
 #[test]
 fn a_status_payload_becomes_the_devices_that_can_carry_traffic() {
     let peers = parse_status(STATUS).expect("the payload parses");
@@ -509,14 +479,10 @@ fn a_status_payload_becomes_the_devices_that_can_carry_traffic() {
 
     // This machine is never its own exit.
     assert!(
-        !names.contains(&"nezopt"),
+        !names.contains(&"the build host"),
         "the tailnet's own device was listed as a peer"
     );
-}
 
-/// What the menu is really for: a tailnet that answers, and the three states of a payload that does not.
-#[test]
-fn a_status_that_says_nothing_about_peers_is_answered_with_nothing() {
     // Signed out, or a tailnet with only this machine on it: no `Peer` is a state, not a failure to read.
     for quiet in [
         r#"{"Version": "1.90.5", "BackendState": "NeedsLogin"}"#,
@@ -538,7 +504,8 @@ fn a_status_that_says_nothing_about_peers_is_answered_with_nothing() {
     assert!(list.contains("peers"), "{list}");
 }
 
-/// Only a name and an address, and nothing that could be read as another argument.
+/// Only a name and an address, and nothing that could be read as another argument: the target a menu hands over
+/// is vetted, and the CLI's argument list is what decides what `tailscale set` does to a machine.
 #[test]
 fn a_target_is_an_address_or_a_name_and_nothing_else() {
     for good in [
@@ -577,11 +544,8 @@ fn a_target_is_an_address_or_a_name_and_nothing_else() {
     let long = "a".repeat(253);
     assert!(is_safe_target(&long), "253 is a name");
     assert!(!is_safe_target(&format!("{long}a")), "254 is a paragraph");
-}
 
-/// The CLI's argument list, exactly: this is what decides what `tailscale set` does to a machine.
-#[test]
-fn the_exit_node_argument_is_one_flag_and_nothing_that_could_be_another() {
+    // The CLI's argument list, exactly: this is what decides what `tailscale set` does to a machine.
     assert_eq!(
         status_args(),
         vec!["status".to_string(), "--json".to_string()]
@@ -654,13 +618,20 @@ fn controller(port: u16) -> VpnController {
     )
 }
 
-/// The nine ways two of the three routes can be put together, and the order each one has to happen in.
+/// Every way two routes can be put together, and the order each one has to happen in: what is in use comes down
+/// before what is asked for goes up, and an exit node hands over to another in one step. Only the plan is tested
+/// here — carrying it out runs `ssh` against a box and `tailscale` against a daemon, which is not a unit test's
+/// business — and the plan is the whole of what decides whether a machine is left routed into a gateway that
+/// never stood up.
 #[test]
 fn every_route_change_names_its_steps_before_any_of_them_runs() {
+    use crate::IpType;
+
     let off = VpnTarget::Off;
     let lubmi = VpnTarget::LubmiMysterium;
     let raffa = device("raffa", "100.74.158.126");
     let oracle = device("oracle-p2", "100.115.15.36");
+    let gateway = VpnTarget::LubmiGateway { country: "DE".to_string(), ip_type: IpType::Residential };
     let use_raffa = RouteAction::UseExitNode {
         ip: "100.74.158.126".to_string(),
     };
@@ -680,6 +651,9 @@ fn every_route_change_names_its_steps_before_any_of_them_runs() {
         route_actions(&raffa, &raffa).is_empty(),
         "pressing the row that is marked changes nothing"
     );
+    // Pressing the gateway row that is marked is nothing to do: a second connect would drop a working exit for a
+    // replacement nobody asked for.
+    assert!(route_actions(&gateway, &gateway).is_empty(), "the gateway row already marked changes nothing");
 
     assert_eq!(route_actions(&off, &lubmi), vec![RouteAction::StartTunnel]);
     assert_eq!(route_actions(&lubmi, &off), vec![RouteAction::StopTunnel]);
@@ -702,28 +676,9 @@ fn every_route_change_names_its_steps_before_any_of_them_runs() {
     // One tailnet device to another is one `set`. A clear in between would be a moment with no exit at all,
     // and the pages that load in that moment go out direct.
     assert_eq!(route_actions(&raffa, &oracle), vec![use_oracle]);
-}
 
-/// The gateway is a route like any other, which means the same two rules hold for it: what is in use comes down
-/// before what is asked for goes up, and an exit node hands over to another in one step. Only the plan is tested
-/// here — carrying it out runs `ssh` against a box and `tailscale` against a daemon, which is not a unit test's
-/// business — and the plan is the whole of what decides whether a machine is left routed into a gateway that
-/// never stood up.
-#[test]
-fn the_gateway_is_taken_down_before_anything_else_comes_up() {
-    use crate::IpType;
-
-    let off = VpnTarget::Off;
-    let lubmi = VpnTarget::LubmiMysterium;
-    let raffa = device("raffa", "100.74.158.126");
-    let gateway = VpnTarget::LubmiGateway { country: "DE".to_string(), ip_type: IpType::Residential };
-
-    // Pressing the row that is marked is nothing to do: a second connect would drop a working exit for a
-    // replacement nobody asked for.
-    assert!(route_actions(&gateway, &gateway).is_empty(), "the gateway row already marked changes nothing");
-
-    // Going off, or back to the residential forward, stands the box down first: a `ClearExitNode` alone would
-    // leave a Mysterium session running on `lubmipc` that nobody owns any more.
+    // The gateway is a route like any other. Going off, or back to the residential forward, stands the box down
+    // first: a `ClearExitNode` alone would leave a Mysterium session running on `lubmipc` that nobody owns any more.
     assert_eq!(route_actions(&gateway, &off), vec![RouteAction::DisconnectGateway]);
     assert_eq!(
         route_actions(&gateway, &lubmi),
@@ -783,25 +738,43 @@ fn the_residential_route_is_the_one_that_hands_out_a_proxy() {
         asked().is_empty(),
         "the residential route has no business with the tailnet's CLI"
     );
+
+    // `disconnect` is the switch back to `Off`, and says so in the same words. Twice is the same statement twice.
+    assert_eq!(
+        switch.disconnect().expect("a forward this crate can stop"),
+        VpnTarget::Off
+    );
+    assert_eq!(switch.target(), &VpnTarget::Off);
+    assert!(!switch.connected());
+    assert_eq!(switch.name(), None);
+    assert_eq!(
+        switch.proxy_url(),
+        None,
+        "a route that is down hands out no exit"
+    );
+    assert!(
+        asked().is_empty(),
+        "the residential route never needed the CLI, going up or coming down"
+    );
+    assert_eq!(switch.disconnect().expect("already direct"), VpnTarget::Off);
     drop(held);
 }
 
-/// `LubmiMysterium` -> `TailscaleExit`: the forward is stopped, the exit is set, and the proxy goes with the
-/// forward it belonged to.
+/// What the controller actually asks of the tailnet, in order: leaving the residential forward for a device
+/// stops the forward and sets the exit, one device hands over to the next with no clear in between, and going
+/// back clears the exit before the forward is asked for.
 #[test]
-fn leaving_residential_for_a_tailnet_device_stops_the_forward_first() {
+fn the_tailnet_is_asked_in_the_order_that_leaves_no_gap() {
     let (held, port) = listening();
     let mut switch = controller(port);
-    switch.apply(VpnTarget::LubmiMysterium).expect("adopted");
-
     let raffa = device("raffa", "100.74.158.126");
+    let oracle = device("oracle-p2", "100.115.15.36");
+
+    switch.apply(VpnTarget::LubmiMysterium).expect("adopted");
     assert_eq!(
-        switch
-            .apply(raffa.clone())
-            .expect("the fake tailnet always agrees"),
+        switch.apply(raffa.clone()).expect("the fake tailnet always agrees"),
         raffa
     );
-
     assert_eq!(
         asked(),
         vec![vec![
@@ -828,19 +801,9 @@ fn leaving_residential_for_a_tailnet_device_stops_the_forward_first() {
         &VpnState::Off,
         "which is what the tunnel says it is"
     );
-    drop(held);
-}
 
-/// `TailscaleExit` -> another `TailscaleExit`: one command, so that the handover has no gap in it.
-#[test]
-fn one_tailnet_device_hands_over_to_the_next_without_a_gap() {
-    let (held, port) = listening();
-    let mut switch = controller(port);
-    let raffa = device("raffa", "100.74.158.126");
-    let oracle = device("oracle-p2", "100.115.15.36");
-    switch.apply(raffa.clone()).expect("raffa");
+    // One device to another is one command each, so that the handover has no gap in it.
     switch.apply(oracle.clone()).expect("oracle-p2");
-
     let args = asked();
     assert_eq!(
         args,
@@ -852,28 +815,18 @@ fn one_tailnet_device_hands_over_to_the_next_without_a_gap() {
     );
     assert_eq!(switch.target(), &oracle);
     assert!(switch.proxy_url().is_none(), "neither route is a proxy");
-    drop(held);
-}
 
-/// `TailscaleExit` -> `LubmiMysterium`: the exit is let go of before the forward is asked for.
-#[test]
-fn going_back_to_residential_clears_the_exit_before_it_opens_the_forward() {
-    let (held, port) = listening();
-    let mut switch = controller(port);
-    switch
-        .apply(device("raffa", "100.74.158.126"))
-        .expect("raffa");
+    // And back to the forward: the exit is let go of before it is asked for.
     switch.apply(VpnTarget::LubmiMysterium).expect("and back");
-
     let args = asked();
-    assert_eq!(args.len(), 2, "{args:?}");
+    assert_eq!(args.len(), 3, "{args:?}");
     assert_eq!(
-        exit_arg(&args[0]),
-        Some("100.74.158.126"),
+        exit_arg(&args[1]),
+        Some("100.115.15.36"),
         "the exit was set"
     );
     assert_eq!(
-        exit_arg(&args[1]),
+        exit_arg(&args[2]),
         Some(""),
         "and cleared with the flag and no value"
     );
@@ -885,9 +838,10 @@ fn going_back_to_residential_clears_the_exit_before_it_opens_the_forward() {
     drop(held);
 }
 
-/// Both halves of a switch are recorded only when they worked, which is what makes a failure say the truth.
+/// Both halves of a switch are recorded only when they worked, which is what makes a failure say the truth, and the
+/// one value that comes from a menu is vetted before any process is asked for it.
 #[test]
-fn a_refused_switch_leaves_only_what_actually_survived_it() {
+fn a_refused_or_unvetted_switch_leaves_only_what_actually_survived_it() {
     let (held, port) = listening();
     let mut switch = controller(port);
     let raffa = device("raffa", "100.74.158.126");
@@ -929,13 +883,9 @@ fn a_refused_switch_leaves_only_what_actually_survived_it() {
         "a switch that never started is not a route"
     );
     assert!(!fresh.connected());
-    drop(held);
-}
 
-/// The one value that comes from a menu is vetted before any process is asked for it.
-#[test]
-fn a_target_that_is_not_an_address_never_reaches_the_cli() {
-    let (held, port) = listening();
+    // And a target that is not an address never reaches the CLI at all.
+    forget();
     let mut switch = controller(port);
     for bad in [
         "100.1.2.3; shutdown",
@@ -957,35 +907,6 @@ fn a_target_that_is_not_an_address_never_reaches_the_cli() {
         "the refusal happened before a process could be started"
     );
     assert_eq!(switch.target(), &VpnTarget::Off, "and nothing was claimed");
-    drop(held);
-}
-
-/// `disconnect` is the switch to `Off`, and says so in the same words.
-#[test]
-fn disconnect_goes_back_to_direct() {
-    let (held, port) = listening();
-    let mut switch = controller(port);
-    switch.apply(VpnTarget::LubmiMysterium).expect("adopted");
-
-    assert_eq!(
-        switch.disconnect().expect("a forward this crate can stop"),
-        VpnTarget::Off
-    );
-    assert_eq!(switch.target(), &VpnTarget::Off);
-    assert!(!switch.connected());
-    assert_eq!(switch.name(), None);
-    assert_eq!(
-        switch.proxy_url(),
-        None,
-        "a route that is down hands out no exit"
-    );
-    assert!(
-        asked().is_empty(),
-        "the residential route never needed the CLI, going up or coming down"
-    );
-
-    // Twice is the same statement twice.
-    assert_eq!(switch.disconnect().expect("already direct"), VpnTarget::Off);
     drop(held);
 }
 

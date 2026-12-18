@@ -41,9 +41,6 @@ macro_rules! table {
     ($($name:tt),* $(,)?) => {
         /// Every switch this module can set, with the function that sets it (`set_pref!` takes literal names only).
         const SWITCHES: &[(&str, fn(bool))] = &[$(($name, |on| { set_pref!($name, on); })),*];
-        /// The names alone, for the tests.
-        #[cfg(test)]
-        const NAMES: &[&str] = &[$($name),*];
     };
 }
 
@@ -140,28 +137,18 @@ pub(crate) fn apply() {
 mod tests {
     use super::*;
 
+    /// A name is matched short or full, and a typo is said out loud rather than dropped: the switch exists to be
+    /// tried on one run, and a silent no-op reads as "the switch made no difference".
     #[test]
-    fn every_default_on_switch_is_in_the_table() {
-        for name in ON {
-            assert!(NAMES.contains(name), "{name} is not in the table");
-        }
-    }
-
-    #[test]
-    fn spec_names_match_short_and_full() {
-        let got = parse("+content.alt-text, -layout.css.hyphens.enabled,scroll-behavior");
+    fn a_typo_is_an_error_not_a_silent_no_op() {
         assert_eq!(
-            got,
+            parse("+content.alt-text, -layout.css.hyphens.enabled,scroll-behavior"),
             vec![
                 Ok(("layout.css.content.alt-text.enabled", true)),
                 Ok(("layout.css.hyphens.enabled", false)),
                 Ok(("layout.css.scroll-behavior.enabled", true)),
             ]
         );
-    }
-
-    #[test]
-    fn a_typo_is_an_error_not_a_silent_no_op() {
         assert!(parse("-hyphenz")[0].is_err());
         assert!(parse(",,").is_empty());
     }

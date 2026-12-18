@@ -38,7 +38,7 @@ pub(crate) const GATEWAY_HOST: &str = "lubmi@100.115.40.19";
 
 /// The same box by its LAN address, tried when the tailnet name does not answer — a machine that is on the LAN
 /// but whose Tailscale has gone quiet still reaches the gateway the short way round.
-pub(crate) const GATEWAY_LAN_HOST: &str = "lubmi@192.168.178.32";
+pub(crate) const GATEWAY_LAN_HOST: &str = "lubmi@192.168.1.32";
 
 /// The box by the name a person knows it by, which is what the menu's rows say. `GATEWAY_HOST` is what ssh is
 /// pointed at; this is the same machine in the word the reader recognises.
@@ -436,10 +436,12 @@ impl LubmiGateway {
 mod tests {
     use super::*;
 
-    /// A vetted country — two ASCII letters, already upper-cased by [`validate_country_upper`] — becomes exactly
-    /// the argument the gateway takes, in the argv shape that leaves nothing for a shell to interpret.
+    /// The whole of the vocabulary this crate may ask of `lubmipc`, as argv: five subcommands, the same host and the same
+    /// options, and only ever a vetted country and IP type after them. Nothing else can reach the box — a country that
+    /// would not pass [`validate_country_upper`] is refused as an error state before any process starts, so a shell
+    /// metacharacter is never handed to the remote shell.
     #[test]
-    fn connect_argv_is_built_from_vetted_values_only() {
+    fn only_vetted_values_reach_the_remote_shell() {
         let args = ssh_gateway_args(GATEWAY_HOST, "connect", Some("DE"), Some(IpType::Residential));
         assert_eq!(
             args,
@@ -458,12 +460,6 @@ mod tests {
                 "residential".to_string(),
             ]
         );
-    }
-
-    /// The status and disconnect calls carry no flags: there is nothing from outside to vet, so the argv ends at
-    /// the subcommand.
-    #[test]
-    fn status_and_disconnect_argv_carry_no_flags() {
         let status = ssh_gateway_args(GATEWAY_HOST, "status", None, None);
         assert_eq!(
             status,
@@ -478,31 +474,62 @@ mod tests {
                 "status".to_string(),
             ]
         );
-        let disconnect = ssh_gateway_args(GATEWAY_LAN_HOST, "disconnect", None, None);
         assert_eq!(
-            disconnect.last().map(String::as_str),
+            ssh_gateway_args(GATEWAY_LAN_HOST, "disconnect", None, None).last().map(String::as_str),
             Some("disconnect"),
             "the last argument is the subcommand, nothing after it"
         );
-    }
+        assert_eq!(
+            ssh_gateway_args(GATEWAY_HOST, "auth-start", None, None).last().map(String::as_str),
+            Some("auth-start"),
+            "the approval ask carries no argument at all"
+        );
+        assert_eq!(
+            ssh_gateway_args(GATEWAY_HOST, "countries", None, Some(IpType::Hosting)),
+            [
+                "-o".to_string(),
+                "BatchMode=yes".to_string(),
+                "-o".to_string(),
+                "ConnectTimeout=8".to_string(),
+                GATEWAY_HOST.to_string(),
+                "sudo".to_string(),
+                GATEWAY_BIN.to_string(),
+                "countries".to_string(),
+                "--ip-type".to_string(),
+                "hosting".to_string(),
+            ]
+        );
+        // The five, and only the five: a call is the subcommand the code named, never a word from a page.
+        for asked in ["status", "connect", "disconnect", "countries", "auth-start"] {
+            let args = ssh_gateway_args(GATEWAY_HOST, asked, None, None);
+            assert_eq!(args.get(4).map(String::as_str), Some(GATEWAY_HOST), "{asked}");
+            assert_eq!(args.get(5).map(String::as_str), Some("sudo"), "{asked}");
+            assert_eq!(args.get(6).map(String::as_str), Some(GATEWAY_BIN), "{asked}");
+            assert_eq!(args.get(7).map(String::as_str), Some(asked), "{asked}");
+            assert_eq!(args.len(), 8, "{asked} asks for nothing beyond its own name");
+        }
 
-    /// A country that would not pass [`validate_country_upper`] never reaches an argv: `connect_and_route` vetts
-    /// before any process starts, so a shell metacharacter or a three-letter word is refused as an error state,
-    /// not handed to the remote shell.
-    #[test]
-    fn connect_refuses_a_country_that_would_not_pass() {
         let gateway = LubmiGateway::new();
         for bad in ["", "d", "usa", "de ", "it; rm -rf", "--exit-node=evil"] {
             let state = gateway.connect_and_route(bad, IpType::Residential);
             assert!(matches!(state, GatewayState::Error { .. }), "'{bad}' must not become an argument");
         }
+        // `IpType` is the only spelling that reaches `--ip-type`: `residential` and `hosting`, nothing else.
+        assert_eq!(IpType::Residential.as_str(), "residential");
+        assert_eq!(IpType::Hosting.as_str(), "hosting");
+        assert_eq!(IpType::parse("residential"), Some(IpType::Residential));
+        assert_eq!(IpType::parse("hosting"), Some(IpType::Hosting));
+        for bad in ["", "RESIDENTIAL", "datacenter", "residential ", "host; rm -rf"] {
+            assert_eq!(IpType::parse(bad), None, "'{bad}' is not an ip-type");
+        }
     }
 
-    /// Every state the gateway can send is read back into the right variant — and only `connected_verified`
-    /// lights a pill. The parser is pure, so this is the whole of what a box's answer can claim about this
-    /// machine.
+    /// Every state the gateway can send is read back into the right variant, and only `connected_verified` lights a
+    /// pill. The parser is pure, so this is the whole of what a box's answer can claim about this machine: a state the
+    /// documentation does not name, output that is not JSON at all, and a login that has no url to offer are all answered
+    /// with something that never claims a connection.
     #[test]
-    fn every_gateway_state_is_parsed_to_its_variant() {
+    fn every_gateway_state_is_parsed_and_only_verified_lights_a_pill() {
         let host = GATEWAY_HOST;
 
         assert_eq!(parse_gateway_state(host, r#"{"state":"off"}"#), GatewayState::Off);
@@ -558,19 +585,7 @@ mod tests {
         );
         assert!(!login.is_connected_verified());
 
-        let error = parse_gateway_state(host, r#"{"state":"error","error":"mystvpn connect failed (exit 1): no"}"#);
-        assert_eq!(
-            error,
-            GatewayState::Error { gateway: host.to_string(), detail: "mystvpn connect failed (exit 1): no".to_string() }
-        );
-        assert!(!error.is_connected_verified());
-    }
-
-    /// A `login_required` with no url to offer keeps the state and drops the url — the note says it needs
-    /// approval, and there is simply no address to open.
-    #[test]
-    fn login_required_without_a_url_keeps_the_state() {
-        let host = GATEWAY_HOST;
+        // A `login_required` with no url to offer keeps the state and drops the url.
         let login = parse_gateway_state(host, r#"{"state":"login_required"}"#);
         assert_eq!(
             login,
@@ -580,12 +595,42 @@ mod tests {
                 detail: "mystvpn requires authentication".to_string(),
             }
         );
-    }
 
-    /// What the box wrote is not JSON it recognises: an error state naming the box, never a connected claim.
-    #[test]
-    fn unparseable_output_is_an_error_not_a_connection() {
-        let host = GATEWAY_HOST;
+        let error = parse_gateway_state(host, r#"{"state":"error","error":"mystvpn connect failed (exit 1): no"}"#);
+        assert_eq!(
+            error,
+            GatewayState::Error { gateway: host.to_string(), detail: "mystvpn connect failed (exit 1): no".to_string() }
+        );
+        assert!(!error.is_connected_verified());
+
+        // The states the gateway's own documentation names, none of which may light a pill.
+        for down in [
+            r#"{"state":"off","shared_exit_note":"x"}"#,
+            r#"{"state":"disconnected"}"#,
+            r#"{"state":"up"}"#,
+            r#"{"state":"down"}"#,
+            r#"{"state":"up_no_exit"}"#,
+            r#"{"state":"connected_unverified","requested_country":"DE","requested_ip_type":"residential"}"#,
+        ] {
+            let state = parse_gateway_state(host, down);
+            assert!(!state.is_connected_verified(), "'{down}' would light a pill");
+        }
+        // An exit that came up but could not be checked is re-checking, in the box's own words when it had any.
+        let unverified = parse_gateway_state(
+            host,
+            r#"{"state":"connected_unverified","requested_country":"DE","requested_ip_type":"hosting","note":"ipinfo.io did not answer"}"#,
+        );
+        assert_eq!(
+            unverified,
+            GatewayState::Reconnecting {
+                gateway: host.to_string(),
+                country: "DE".to_string(),
+                ip_type: IpType::Hosting,
+                reason: "ipinfo.io did not answer".to_string(),
+            }
+        );
+
+        // What the box wrote is not JSON it recognises: an error state naming the box, never a connected claim.
         for raw in ["", "not json at all", r#"{"state":"something-new"}"#] {
             let state = parse_gateway_state(host, raw);
             assert!(matches!(state, GatewayState::Error { .. }), "'{raw}' must not claim a connection");
@@ -642,67 +687,6 @@ mod tests {
         assert_eq!(unreachable.summary_line(), format!("gateway {host} unreachable: Connection refused"));
     }
 
-    /// `IpType` is the only spelling that reaches `--ip-type`: `residential` and `hosting`, nothing else.
-    #[test]
-    fn ip_type_round_trips_and_refuses_the_rest() {
-        assert_eq!(IpType::Residential.as_str(), "residential");
-        assert_eq!(IpType::Hosting.as_str(), "hosting");
-        assert_eq!(IpType::parse("residential"), Some(IpType::Residential));
-        assert_eq!(IpType::parse("hosting"), Some(IpType::Hosting));
-        for bad in ["", "RESIDENTIAL", "datacenter", "residential ", "host; rm -rf"] {
-            assert_eq!(IpType::parse(bad), None, "'{bad}' is not an ip-type");
-        }
-    }
-
-    /// The whole of the vocabulary this crate may ask of `lubmipc`, as argv: five subcommands, the same host and
-    /// the same options, and only ever a vetted country and IP type after them. Nothing else can reach the box.
-    #[test]
-    fn the_five_subcommands_are_the_whole_of_what_is_asked() {
-        let status = ssh_gateway_args(GATEWAY_HOST, "status", None, None);
-        assert_eq!(
-            status,
-            [
-                "-o".to_string(),
-                "BatchMode=yes".to_string(),
-                "-o".to_string(),
-                "ConnectTimeout=8".to_string(),
-                GATEWAY_HOST.to_string(),
-                "sudo".to_string(),
-                GATEWAY_BIN.to_string(),
-                "status".to_string(),
-            ]
-        );
-        assert_eq!(
-            ssh_gateway_args(GATEWAY_HOST, "auth-start", None, None).last().map(String::as_str),
-            Some("auth-start"),
-            "the approval ask carries no argument at all"
-        );
-        assert_eq!(
-            ssh_gateway_args(GATEWAY_HOST, "countries", None, Some(IpType::Hosting)),
-            [
-                "-o".to_string(),
-                "BatchMode=yes".to_string(),
-                "-o".to_string(),
-                "ConnectTimeout=8".to_string(),
-                GATEWAY_HOST.to_string(),
-                "sudo".to_string(),
-                GATEWAY_BIN.to_string(),
-                "countries".to_string(),
-                "--ip-type".to_string(),
-                "hosting".to_string(),
-            ]
-        );
-        // The five, and only the five: a call is the subcommand the code named, never a word from a page.
-        for asked in ["status", "connect", "disconnect", "countries", "auth-start"] {
-            let args = ssh_gateway_args(GATEWAY_HOST, asked, None, None);
-            assert_eq!(args.get(4).map(String::as_str), Some(GATEWAY_HOST), "{asked}");
-            assert_eq!(args.get(5).map(String::as_str), Some("sudo"), "{asked}");
-            assert_eq!(args.get(6).map(String::as_str), Some(GATEWAY_BIN), "{asked}");
-            assert_eq!(args.get(7).map(String::as_str), Some(asked), "{asked}");
-            assert_eq!(args.len(), 8, "{asked} asks for nothing beyond its own name");
-        }
-    }
-
     /// The exit node is the box's address, not the `user@address` ssh needs: handed to `tailscale set` as the
     /// one argument it takes, and the ssh host refused by the same check, which is why they are two constants.
     #[test]
@@ -720,38 +704,6 @@ mod tests {
         assert_eq!(
             exit_node_args(None).unwrap(),
             ["set".to_string(), "--exit-node=".to_string()]
-        );
-    }
-
-    /// The states the gateway's own documentation names, none of which may light a pill: only
-    /// `connected_verified` is a connection, and an exit whose public address was never seen is not one either.
-    #[test]
-    fn an_unverified_or_down_gateway_is_never_connected() {
-        let host = GATEWAY_HOST;
-        for down in [
-            r#"{"state":"off","shared_exit_note":"x"}"#,
-            r#"{"state":"disconnected"}"#,
-            r#"{"state":"up"}"#,
-            r#"{"state":"down"}"#,
-            r#"{"state":"up_no_exit"}"#,
-            r#"{"state":"connected_unverified","requested_country":"DE","requested_ip_type":"residential"}"#,
-        ] {
-            let state = parse_gateway_state(host, down);
-            assert!(!state.is_connected_verified(), "'{down}' would light a pill");
-        }
-        // An exit that came up but could not be checked is re-checking, in the box's own words when it had any.
-        let unverified = parse_gateway_state(
-            host,
-            r#"{"state":"connected_unverified","requested_country":"DE","requested_ip_type":"hosting","note":"ipinfo.io did not answer"}"#,
-        );
-        assert_eq!(
-            unverified,
-            GatewayState::Reconnecting {
-                gateway: host.to_string(),
-                country: "DE".to_string(),
-                ip_type: IpType::Hosting,
-                reason: "ipinfo.io did not answer".to_string(),
-            }
         );
     }
 

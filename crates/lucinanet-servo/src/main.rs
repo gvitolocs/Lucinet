@@ -9,6 +9,7 @@ mod engine;
 mod errlog_glue;
 mod gpu;
 mod home;
+mod lowmem;
 #[cfg(feature = "media")]
 mod media_images;
 mod marks;
@@ -31,14 +32,7 @@ mod zoom;
 /// One arena per core would hold memory for little gain. Freed pages go back to the OS after a second, not after
 /// three: a playing video allocates and frees a picture's worth every frame, and the three seconds of decay held
 /// that as resident memory (`REPORT-CPU.md`, RAM #2).
-///
-/// The name it must be exported under is the name the built library looks for, and on macOS that is not this one:
-/// `tikv-jemalloc-sys` forces `--with-jemalloc-prefix=_rjem_` on Apple targets (its `build.rs` takes the prefix for
-/// every target in `NO_UNPREFIXED_MALLOC_TARGETS`, which Apple is in even with `unprefixed_malloc_on_supported_platforms`
-/// asked for), and jemalloc then reads the global as `_rjem_malloc_conf`. Exported plainly the string was compiled and
-/// never read, so a Mac run decayed on the three second default whatever this said (LN-C175).
-#[cfg_attr(not(target_os = "macos"), unsafe(no_mangle))]
-#[cfg_attr(target_os = "macos", unsafe(export_name = "_rjem_malloc_conf"))]
+#[unsafe(no_mangle)]
 pub static malloc_conf: JemallocConf = JemallocConf(c"narenas:4,dirty_decay_ms:1000,muzzy_decay_ms:1000".as_ptr());
 
 #[repr(transparent)]
@@ -77,12 +71,7 @@ fn daily_digest() -> bool {
 
 fn main() {
     lucinanet_ui::phase("main");
-    // The decay, told to the running allocator as well as through the global above: a `malloc_conf` that reaches no
-    // jemalloc - the prefixed Mac build before LN-C175 - left jemalloc's own default standing with nothing to say
-    // about it, and the residency that cost is what `LinkedIn`/`Reddit`/`YouTube` measured. Before the content-process
-    // branch, so a child that runs script gets it too.
-    engine::set_jemalloc_decay();
-    // CO-C083: a content process is this same binary started by the browser as `--content-process <token>`. It runs script for
+    // a content process is this same binary started by the browser as `--content-process <token>`. It runs script for
     // the browser and nothing else, so it takes the line before the daily report, the crypto provider or a window.
     #[cfg(feature = "mp")]
     {
@@ -97,7 +86,7 @@ fn main() {
     if daily_digest() {
         return;
     }
-    // LN-C142: `--help` answers here, before the profile directory is read, before the crypto provider is installed and
+    // `--help` answers here, before the profile directory is read, before the crypto provider is installed and
     // before a probe can take the line - a measurement build asked for its usage starts nothing at all. A normal build has
     // no `--help` of its own (it refuses it as an unknown option), so this arm compiles only into a harness build.
     #[cfg(feature = "harness")]

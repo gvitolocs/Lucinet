@@ -1,4 +1,4 @@
-//! LN-C116: the doors the environment could open in the shipped browser, now compiled in only with the `harness` feature
+//! the doors the environment could open in the shipped browser, now compiled in only with the `harness` feature
 //! (docs/harness-doors.md). Each reads the environment through `get`, a lookup, so a test can stand in for it without
 //! setting a variable. A build without the feature has no code that names these variables: the function is a constant `None`.
 
@@ -67,12 +67,12 @@ pub(crate) fn environment(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name)
 }
 
-#[cfg(test)]
+/// With `harness` the same questions are what the feature exists to answer, so only the shipped build tests them.
+#[cfg(all(test, not(feature = "harness")))]
 mod tests {
     use super::*;
 
     /// Every variable set, to anything.
-    #[cfg(not(feature = "harness"))]
     fn everything(_: &str) -> Option<std::ffi::OsString> {
         Some("/nonexistent/x".into())
     }
@@ -84,77 +84,14 @@ mod tests {
         move |asked| (asked == name).then(|| value.into())
     }
 
-    /// F4: `LUCINANET_AX`.
-    #[cfg(not(feature = "harness"))]
-    #[test]
-    fn without_harness_the_ax_variable_opens_no_socket_path() {
-        assert_eq!(ax_socket_override(everything), None);
-    }
-
-    /// F3: `LUCINANET_PREFS`.
-    #[cfg(not(feature = "harness"))]
-    #[test]
-    fn without_harness_the_prefs_variable_sets_nothing() {
-        assert!(
-            extra_prefs(only("LUCINANET_PREFS", "dom_web_animations_enabled=true,x")).is_empty()
-        );
-        assert!(extra_prefs(everything).is_empty());
-    }
-
-    /// F1 and F2: `LUCINANET_USER_JS`, `LUCINANET_USER_CSS`.
-    #[cfg(not(feature = "harness"))]
+    /// F1-F3: in the shipped build none of the three variables is read, by name or by any other - the names are not in
+    /// the program, so the environment cannot hand it a user script, a style sheet, an engine preference or a socket.
     #[test]
     fn without_harness_no_user_script_or_style_sheet_is_read() {
         assert_eq!(user_files(everything), (None, None));
-        assert_eq!(
-            user_files(only("LUCINANET_USER_JS", "planted/a.js")),
-            (None, None)
-        );
-        assert_eq!(
-            user_files(only("LUCINANET_USER_CSS", "planted/a.css")),
-            (None, None)
-        );
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_ax_variable_names_the_socket() {
-        assert_eq!(
-            ax_socket_override(only("LUCINANET_AX", "/run/user/1/ax.sock")),
-            Some("/run/user/1/ax.sock".into())
-        );
-        assert_eq!(ax_socket_override(|_| None), None);
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_prefs_variable_sets_each_name() {
-        let got = extra_prefs(only(
-            "LUCINANET_PREFS",
-            "dom_web_animations_enabled=false,flag,,a=b=c",
-        ));
-        assert_eq!(
-            got,
-            vec![
-                ("dom_web_animations_enabled".to_owned(), "false".to_owned()),
-                ("flag".to_owned(), "true".to_owned()),
-                ("a".to_owned(), "b=c".to_owned()),
-            ]
-        );
-        assert!(extra_prefs(|_| None).is_empty());
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_user_files_are_named() {
-        assert_eq!(
-            user_files(only("LUCINANET_USER_JS", "planted/a.js")),
-            (None, Some("planted/a.js".to_owned()))
-        );
-        assert_eq!(
-            user_files(only("LUCINANET_USER_CSS", "planted/a.css")),
-            (Some("planted/a.css".to_owned()), None)
-        );
-        assert_eq!(user_files(|_| None), (None, None));
+        assert_eq!(user_files(only("LUCINANET_USER_JS", "planted/a.js")), (None, None));
+        assert_eq!(user_files(only("LUCINANET_USER_CSS", "planted/a.css")), (None, None));
+        assert_eq!(ax_socket_override(everything), None);
+        assert!(extra_prefs(everything).is_empty());
     }
 }

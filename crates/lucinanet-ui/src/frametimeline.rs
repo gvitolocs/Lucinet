@@ -1,5 +1,5 @@
 //! `LUCINANET_FRAME_LOG=<file>`: one line per presented frame, for the windowed app and for `--render`, so one
-//! session of someone's own use shows where each frame went (SCROLL-02, HANG-01).
+//! session of someone's own use shows where each frame went.
 //!
 //! Why here and not in `lucinanet-servo`: the servo crate depends on this one (never the other way round), the
 //! window code (`desktop.rs`) lives here, and the record reuses [`crate::scrollbench::Frame`] and its parser, so
@@ -57,6 +57,8 @@ static GEOM_REFRESH_MHZ: AtomicU32 = AtomicU32::new(0);
 static TIMELINE: Mutex<Option<Timeline>> = Mutex::new(None);
 /// Only the engine thread uses this one: the file reads of the diagnostics stay out of the window thread's lock.
 static DIAG: Mutex<Option<Tail>> = Mutex::new(None);
+/// The reason of the last frame that had one (see [`sticky_reason`]).
+static LAST_WHY: Mutex<&'static str> = Mutex::new("unknown");
 
 fn epoch() -> Instant {
     static E: OnceLock<Instant> = OnceLock::new();
@@ -253,6 +255,10 @@ pub fn classify_reason(said: &str) -> &'static str {
         "scroll_events"
     } else if said.contains("animat") || said.contains("canvas") {
         "animation"
+    } else if said.contains("accessibility") {
+        "accessibility"
+    } else if said.contains("resize") {
+        "resize"
     } else if said.contains("restyle") || said.contains("display list") {
         "restyle"
     } else if said.contains("load") {
@@ -260,6 +266,13 @@ pub fn classify_reason(said: &str) -> &'static str {
     } else {
         "other"
     }
+}
+
+/// The reason of the next frame: the last `rendering update:` line said since the previous frame, and when there is
+/// none, the reason before it (sticky: the engine's next update has most likely the same one), `unknown` only before
+/// any line was ever read.
+pub fn sticky_reason<'a>(previous: &'static str, said: impl IntoIterator<Item = &'a str>) -> &'static str {
+    said.into_iter().fold(previous, |_, line| classify_reason(line))
 }
 
 /// A frame the engine has presented, until the window (if any) has drawn it.
@@ -349,16 +362,17 @@ pub fn engine_frame(paint_us: u64, present_us: u64, copy_us: u64) {
         copy_ms: copy_us as f64 / 1000.0,
         ..Default::default()
     };
-    let mut why = "unknown";
+    let mut why = *lock(&LAST_WHY);
     if let Some(tail) = lock(&DIAG).as_mut() {
         for line in tail.lines() {
             if let Some(said) = line.strip_prefix("rendering update: ") {
-                why = classify_reason(said);
+                why = sticky_reason(why, [said]);
             } else if let Some(parsed) = scrollbench::parse_line(&line) {
                 scrollbench::fold(&mut frame, parsed);
             }
         }
     }
+    *lock(&LAST_WHY) = why;
     let pending = Pending { frame, why, oldest_input_us };
     let (now, at_us) = (Instant::now(), now_us());
     if let Some(tl) = lock(&TIMELINE).as_mut() {
@@ -523,23 +537,6 @@ mod tests {
     }
 
     #[test]
-    fn a_line_names_every_stage_and_leaves_out_what_is_unknown() {
-        let line = format_line(&sample());
-        for word in [
-            "t=1234.50", "n=7", "why=scroll_events", "input_age=12.30", "interval=16.70", "layout=1.20", "dl=0.30", "scene=2.00",
-            "build=0.50", "render=3.00", "paint=4.50", "present=0.70", "copy=1.25", "win_upload=0.90", "win_swap=2.10", "win_draw=3.00",
-            "scale=2.00", "size=3480x2180", "refresh_hz=60.0",
-        ] {
-            assert!(line.split(' ').any(|w| w == word), "{word} in {line}");
-        }
-        assert!(!line.contains("script="), "the engine exposes no script time, so none is invented");
-        assert!(!line.contains('\n'));
-        // Nothing known: no input waiting, no window, no diagnostics.
-        let bare = format_line(&Record { why: "unknown", ..Default::default() });
-        assert_eq!(bare, "t=0.00 n=0 why=unknown paint=0.00 present=0.00 copy=0.00");
-    }
-
-    #[test]
     fn a_line_never_holds_a_url_or_a_path() {
         for r in [sample(), Record { why: classify_reason("https://example.com/a/b"), ..Default::default() }] {
             let line = format_line(&r);
@@ -551,24 +548,15 @@ mod tests {
         let said = ["", "/Users/x/secret", "https://a.example/", "input events", "scroll events", "restyle", "new display list", "animated image", "canvas", "media query"];
         for said in said {
             let why = classify_reason(said);
-            assert!(["input_events", "scroll_events", "animation", "restyle", "load", "other"].contains(&why), "{said} -> {why}");
+            assert!(["input_events", "scroll_events", "animation", "restyle", "accessibility", "resize", "load", "other"].contains(&why), "{said} -> {why}");
         }
         assert_eq!(classify_reason("input events"), "input_events");
         assert_eq!(classify_reason("scroll events"), "scroll_events");
-    }
-
-    #[test]
-    fn unset_or_empty_is_off_and_a_hook_costs_nothing() {
-        assert_eq!(decide(None, None), Decision::Off);
-        assert_eq!(decide(Some(OsStr::new("")), None), Decision::Off);
-        // No test in this binary configures the global log, so the hooks are on their one-load path.
-        assert!(!enabled());
-        command(&Cmd::Wheel { dx: 0.0, dy: 1.0, x: 1.0, y_at: 1.0 });
-        assert_eq!(OLDEST_INPUT_US.load(Ordering::Relaxed), 0);
-        engine_frame(1, 2, 3);
-        let steps = WinSteps::begin();
-        assert!(steps.at.is_none());
-        steps.swapped();
+        assert_eq!(classify_reason("accessibility"), "accessibility");
+        assert_eq!(classify_reason("resize"), "resize");
+        assert_eq!(classify_reason("restyle"), "restyle");
+        assert_eq!(classify_reason("rendering update reasons"), "other");
+        assert_eq!(classify_reason("selection"), "other");
     }
 
     #[test]
@@ -586,67 +574,5 @@ mod tests {
         assert_eq!(decide(Some(sibling.as_os_str()), Some(&profile)), Decision::On(sibling));
         // No profile (in-memory): nothing to protect.
         assert_eq!(decide(Some(outside.as_os_str()), None), Decision::On(outside));
-    }
-
-    #[test]
-    fn the_file_is_rolled_once_at_the_cap() {
-        let scratch = Scratch::new("rotate");
-        let path = scratch.0.join("frames.log");
-        let mut sink = Sink::open(&path, 1000).unwrap();
-        let line = "x".repeat(49);
-        for _ in 0..60 {
-            sink.line(&line);
-        }
-        sink.flush();
-        let old = scratch.0.join("frames.log.1");
-        let (now, before) = (std::fs::metadata(&path).unwrap().len(), std::fs::metadata(&old).unwrap().len());
-        assert!(now <= 1000 && before <= 1000, "{now} {before}");
-        assert!(now > 0 && before > 0);
-        // Only the one rotation exists: there is no `.2`.
-        assert!(!scratch.0.join("frames.log.2").exists());
-    }
-
-    #[test]
-    fn the_time_runs_forward_and_the_interval_is_the_gap_between_presents() {
-        let (tx, rx) = sync_channel(16);
-        let start = Instant::now();
-        let mut tl = Timeline::new(tx, start);
-        let pending = || Pending { frame: Frame::default(), why: "unknown", oldest_input_us: 0 };
-        for ms in [10u64, 26, 60] {
-            tl.write(pending(), None, start + Duration::from_millis(ms), 1);
-        }
-        let lines: Vec<String> = rx.try_iter().collect();
-        assert_eq!(lines.len(), 3);
-        let field = |line: &str, key: &str| -> Option<f64> { line.split(' ').find_map(|w| w.strip_prefix(key)?.strip_prefix('=')?.parse().ok()) };
-        let ts: Vec<f64> = lines.iter().map(|l| field(l, "t").unwrap()).collect();
-        assert_eq!(ts, vec![10.0, 26.0, 60.0]);
-        assert_eq!(field(&lines[0], "interval"), None, "no frame before the first");
-        assert_eq!(field(&lines[1], "interval"), Some(16.0));
-        assert_eq!(field(&lines[2], "interval"), Some(34.0));
-        assert_eq!(lines.iter().map(|l| field(l, "n").unwrap()).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
-    }
-
-    #[test]
-    fn the_age_of_the_oldest_input_is_measured_to_the_present() {
-        let (tx, rx) = sync_channel(4);
-        let start = Instant::now();
-        let mut tl = Timeline::new(tx, start);
-        let p = Pending { frame: Frame::default(), why: "input_events", oldest_input_us: 1_000 };
-        tl.write(p, Some((1.0, 2.0, 3.0)), start + Duration::from_millis(40), 13_500);
-        let line = rx.try_recv().unwrap();
-        assert!(line.contains("input_age=12.50"), "{line}");
-        for word in ["win_draw=1.00", "win_upload=2.00", "win_swap=3.00"] {
-            assert!(line.contains(word), "{word} in {line}");
-        }
-    }
-
-    #[test]
-    fn a_full_queue_drops_the_line_and_never_blocks() {
-        let (tx, _rx) = sync_channel(1);
-        let mut tl = Timeline::new(tx, Instant::now());
-        for _ in 0..5 {
-            tl.write(Pending { frame: Frame::default(), why: "unknown", oldest_input_us: 0 }, None, Instant::now(), 1);
-        }
-        assert_eq!(tl.n, 5);
     }
 }

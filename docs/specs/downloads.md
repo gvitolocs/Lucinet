@@ -1,15 +1,15 @@
-# Spec: downloads in Lucinet (Servo fork + embedder)
+# Spec: downloads in LucinaNet (Servo fork + embedder)
 
 Two worktrees, both yours; commit in each, do not merge or push:
-- Servo fork: `/home/nez/Projects/.worktrees/LucinaNet-servo/downloads` (branch `downloads`, off `lucinanet` eec588925).
-- Lucinet: `/home/nez/Projects/.worktrees/LucinaNet/downloads` (branch `downloads`, Lucinet main). Point its
+- Servo fork: `/home/user/Projects/.worktrees/LucinaNet-servo/downloads` (branch `downloads`, off `lucinanet` eec588925).
+- LucinaNet: `/home/user/Projects/.worktrees/LucinaNet/downloads` (branch `downloads`, LucinaNet main). Point its
   `crates/lucinanet-servo/Cargo.toml` `servo` and `servo-allocator` paths at the fork worktree above for this branch only
   (say so in the commit; the merge will point them back).
-Never touch the main checkouts `/home/nez/Projects/Lucina/LucinaNet` or `/home/nez/Projects/Lucina/LucinaNet-servo`.
+Never touch the main checkouts `/home/user/Projects/Lucina/LucinaNet` or `/home/user/Projects/Lucina/LucinaNet-servo`.
 
 ## Why
 
-The owner wants Lucinet as his daily browser on Juno. Servo has no downloads: a link to a PDF, ZIP or any
+The owner wants LucinaNet as his daily browser on Juno. Servo has no downloads: a link to a PDF, ZIP or any
 `Content-Disposition: attachment` response is turned into a document (garbage text, or nothing). Chromium and Firefox save it.
 
 ## Behaviour (as Chromium's, the reference)
@@ -27,7 +27,7 @@ The owner wants Lucinet as his daily browser on Juno. Servo has no downloads: a 
    if the name exists add ` (1)`, ` (2)`... before the extension. Write to `<name>.part`, rename when complete; delete the `.part`
    on failure or cancel.
 4. Directory: `$LUCINANET_DOWNLOADS` if set, else `/data/home/Downloads` when it exists (Juno), else `$HOME/Downloads`
-   (nezopt desktop); create it if missing.
+   (the build host desktop); create it if missing.
 5. The embedder is told: started (id, file name, total size if known), progress (bytes, at most 4 times a second),
    finished (path) or failed (reason). The UI can cancel a download by id.
 
@@ -43,7 +43,7 @@ The owner wants Lucinet as his daily browser on Juno. Servo has no downloads: a 
 - Tests: unit tests for the decision (header/MIME table, `download` attribute) and for the file-name rules (filename*, utf-8,
   `../` attempts, collisions) in the crate where you put them; `cargo test -p <that crate>` must pass. Keep `cargo check -p servo` ok.
 
-## Lucinet side
+## LucinaNet side
 
 - `crates/lucinanet-servo/src/engine.rs`: implement the new delegate methods, forward as `News::Download { id, name, received,
   total, state }` (state: Running, Done(path), Failed(reason)); `Cmd::CancelDownload(id)`.
@@ -54,7 +54,7 @@ The owner wants Lucinet as his daily browser on Juno. Servo has no downloads: a 
 ## Constraints and checks
 
 - Rust only, no new C. Comments say why; no TODO/FIXME or stubs (diffgate refuses them).
-- `cargo test -p lucinanet-ui`, `cargo check -p lucinanet-servo`, `cargo check -p lucinanet-ui --features desktop` in the Lucinet
+- `cargo test -p lucinanet-ui`, `cargo check -p lucinanet-servo`, `cargo check -p lucinanet-ui --features desktop` in the LucinaNet
   worktree; the fork crate tests above.
 - A manual check you can run headless: `LUCINANET_DOWNLOADS=/tmp/dl cargo run --release -p lucinanet-servo --features desktop,harness --
   --render https://www.rfc-editor.org/rfc/rfc6266.txt /tmp/a.png` must NOT download (text is shown), and a page whose link points at

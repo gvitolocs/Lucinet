@@ -70,7 +70,7 @@ fn strict(build: &mut cc::Build) {
 }
 
 /// A C++ build that uses clang++ unless the environment names a compiler (CXX, CXX_<target>, HOST_CXX), so a plain
-/// `cargo test` (lagent's gate sets no CXX) builds the oracle with the compiler swgl itself uses.
+/// `cargo test` (the gate sets no CXX) builds the oracle with the compiler swgl itself uses.
 fn oracle_build() -> cc::Build {
     let mut build = cc::Build::new();
     let target = std::env::var("TARGET").unwrap_or_default();

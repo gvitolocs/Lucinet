@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Verus on the functions that ship, not on a model of them (D-011), as LucinaOS scripts/verify-shipped.sh: a shipped
+# Verus on the functions that ship, not on a model of them, as LucinaOS scripts/verify-shipped.sh: a shipped
 # file is plain Rust with its proof in `//@` lines, and what Verus reads is made by mechanical steps only, checked by
 # undoing them:
 #   `-> T //@ret`  becomes `-> (ret: T)`;   `... //@omit` is dropped;   `//@ proof` becomes `proof`.
-# Run on nezopt through verify-gate: verify-gate -- raster/verify.sh
+# Run on the build host through verify-gate: verify-gate -- raster/verify.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
+verus=${VERUS:-/home/user/tools/verus/verus-x86-linux/verus}
 read -r -a files <<< "${FILES:-raster/rules/src/lib.rs raster/rules/src/blit.rs raster/rules/src/span.rs}"
 work=$(mktemp -d "${TMPDIR:-/tmp}/raster-verify.XXXXXX")
 trap 'rm -rf "$work"' EXIT

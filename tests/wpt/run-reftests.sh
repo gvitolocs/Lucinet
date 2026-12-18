@@ -11,24 +11,24 @@
 #   tests/wpt/run-reftests.sh --include css/css-masking/ --include css/css-fonts/ --include svg/
 #
 # Everything after the wrapper's own env vars is passed straight to the tool; run it with --help for
-# the full flag list. Run it capped on nezopt:
+# the full flag list. Run it capped on the build host:
 #   systemd-run --user --scope -p CPUQuota=200% tests/wpt/run-reftests.sh --include css/css-masking/
 # The tool also pauses while k10temp Tctl >= MAX_C (default 90), like wpt.sh's cool().
 #
-# Only localhost: nezopt has no web-platform.test host entries, so cross-origin subtests fail here and
+# Only localhost: the build host has no web-platform.test host entries, so cross-origin subtests fail here and
 # must not be counted as engine bugs. http only, no https/h2/ws ports, check_subdomains off.
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-bin=${BIN:-/home/nez/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}
-servo=${SERVO:-/home/nez/Projects/Lucina/LucinaNet-servo}
-out=${OUT:-/home/nez/scratch/lucinanet/health/wpt-reftest}
+bin=${BIN:-/home/user/scratch/lucinanet/target-fullrust-x86/probe/lucinanet-servo}
+servo=${SERVO:-/home/user/Projects/Lucina/LucinaNet-servo}
+out=${OUT:-/home/user/scratch/lucinanet/health/wpt-reftest}
 port=${PORT:-8123}
-target=${CARGO_TARGET_DIR:-/home/nez/scratch/lucinanet/health/target-wpt}
+target=${CARGO_TARGET_DIR:-/home/user/scratch/lucinanet/health/target-wpt}
 tool=${TOOL:-$target/release/wpt-reftest}
 manifest=${MANIFEST:-$servo/tests/wpt/meta/MANIFEST.json}
-fonts=${FONT_DIRS:-/home/nez/scratch/lucinanet/fonts}
+fonts=${FONT_DIRS:-/home/user/scratch/lucinanet/fonts}
 
 [ -x "$bin" ] || { echo "run-reftests: $bin is not executable (set BIN)" >&2; exit 3; }
 [ -f "$manifest" ] || { echo "run-reftests: $manifest not found (set SERVO or MANIFEST)" >&2; exit 3; }
@@ -45,7 +45,7 @@ if [ ! -x "$tool" ] || [ "${BUILD:-0}" = 1 ]; then
     ) || { echo "run-reftests: build failed" >&2; exit 3; }
 fi
 
-# nezopt's owner limit: background CPU work waits while the CPU is at or above 90 C (k10temp Tctl).
+# the build host's owner limit: background CPU work waits while the CPU is at or above 90 C (k10temp Tctl).
 cool() {
     local h
     for h in /sys/class/hwmon/hwmon*; do

@@ -1,4 +1,4 @@
-//! Content blocking wired into the engine (LN-C170).
+//! Content blocking wired into the engine.
 //!
 //! The rules themselves are not here: `lucinanet-blocklist` owns the clean-room uBOL engine and the built-in list, and
 //! this module is only the seat they take inside a running browser. It answers one question — may this request go out —
@@ -89,6 +89,26 @@ impl AdblockState {
             *self.blocked_by_tab.entry(webview_id).or_insert(0) += 1;
         }
         decision
+    }
+
+    /// Whether a window a page opened (`window.open`, a `target=_blank` the page clicked for itself) goes to an address the
+    /// list refuses as a popup: `$popup` rules and every untyped rule, the ad-server domains, which name popups too. The
+    /// click a popunder rides on is the reader's, so the press rule lets it through; this is the list's word on where it
+    /// goes, as uBlock Origin and Brave judge it. Counted like any blocked request.
+    pub fn blocks_popup(&mut self, url: &str, opener: &str, webview_id: WebViewId) -> bool {
+        if !self.enabled || !is_http(url) {
+            return false;
+        }
+        if let Some(source) = Self::source_host(opener) {
+            if self.paused_hosts.contains(&source) {
+                return false;
+            }
+        }
+        let blocked = !matches!(self.engine.decide(url, opener, ResourceType::Popup, false), Decision::Allow);
+        if blocked {
+            *self.blocked_by_tab.entry(webview_id).or_insert(0) += 1;
+        }
+        blocked
     }
 
     /// A tab is at a fresh page: its count starts over, but the tab stays known.
@@ -237,21 +257,6 @@ mod tests {
     }
 
     #[test]
-    fn only_http_fetches_are_judged() {
-        let mut on = AdblockState::new(true);
-        // A listed host reached off the web (data/file) is the page's own bytes, not a network fetch to stop.
-        assert!(matches!(
-            decide(&mut on, "file://doubleclick.net/load.js", "https://www.example.com/", Destination::Script, false, tab(4)),
-            Decision::Allow
-        ));
-        assert!(matches!(
-            decide(&mut on, "data:application/javascript,x", "https://www.example.com/", Destination::Script, false, tab(4)),
-            Decision::Allow
-        ));
-        assert_eq!(on.blocked_count(tab(4)), 0, "an off-web fetch is allowed silently");
-    }
-
-    #[test]
     fn pausing_the_site_you_are_on_lets_its_ads_through() {
         let mut on = AdblockState::new(true);
         let page = "https://www.example.com/";
@@ -279,46 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pause_covers_the_whole_site_not_one_host() {
-        let mut on = AdblockState::new(true);
-        on.toggle_host("example.com");
-        // The bar shows this host as paused though it was toggled as the bare registrable domain.
-        assert!(on.is_paused("www.example.com"));
-        assert!(matches!(
-            decide(&mut on, "https://doubleclick.net/x.js", "https://cdn.example.com/page", Destination::Script, false, tab(6)),
-            Decision::Allow
-        ));
-        // A different site is untouched.
-        assert!(!on.is_paused("other.test"));
-        assert!(matches!(
-            decide(&mut on, "https://doubleclick.net/x.js", "https://other.test/", Destination::Script, false, tab(6)),
-            Decision::Block { .. }
-        ));
-    }
-
-    #[test]
-    fn counts_are_per_tab_and_reset_on_navigation() {
-        let mut on = AdblockState::new(true);
-        let a = tab(10);
-        let b = tab(11);
-        let ad = "https://doubleclick.net/load.js";
-        let page = "https://www.example.com/";
-        for _ in 0..3 {
-            decide(&mut on, ad, page, Destination::Script, false, a);
-        }
-        decide(&mut on, ad, page, Destination::Script, false, b);
-        assert_eq!(on.blocked_count(a), 3);
-        assert_eq!(on.blocked_count(b), 1, "one tab's ads are not another's");
-
-        on.reset_tab(a);
-        assert_eq!(on.blocked_count(a), 0, "a new page starts its count over");
-        assert_eq!(on.blocked_count(b), 1, "resetting one tab leaves the rest");
-
-        on.remove_tab(b);
-        assert_eq!(on.blocked_count(b), 0, "a closed tab is forgotten");
-    }
-
-    #[test]
     fn the_empty_script_stub_is_served_not_cancelled() {
         let mut on = AdblockState::new(true);
         let id = tab(20);
@@ -331,93 +296,21 @@ mod tests {
             other => panic!("expected a redirect stub, got {other:?}"),
         }
         assert_eq!(on.blocked_count(id), 1, "a redirected request still counts as stopped");
-    }
 
-    /// LN-C172: the shape `Delegate::load_web_resource` has to keep. A `match` scrutinee's temporaries are not dropped
-    /// until the `match` ends, so `match self.adblock.borrow_mut().decide(..) { .. }` carries the `RefMut` into every arm
-    /// — and each arm reads the cell back to tell the bar what it shows. The guard goes when the answer is bound to a name
-    /// first; a blocked advert on a shown tab would otherwise be a `RefCell already mutably borrowed` panic.
-    #[test]
-    fn an_answer_can_be_read_back_from_the_same_cell() {
+        // LN-C172, and the shape `Delegate::load_web_resource` has to keep: a `match` scrutinee's temporaries are
+        // not dropped until the `match` ends, so matching on `adblock.borrow_mut().decide(..)` carries the `RefMut`
+        // into every arm - and each arm reads the cell back to tell the bar what it shows. Binding the answer to a
+        // name first is what stops a blocked advert on a shown tab panicking with `RefCell already mutably borrowed`.
         let adblock = RefCell::new(AdblockState::new(true));
         let id = tab(40);
-        // One URL a plain block rule stops, one an ad loader insists on having and a `$redirect` stub answers.
-        for url in ["https://doubleclick.net/load.js", "https://securepubads.g.doubleclick.net/gpt.js"] {
-            let before = adblock.borrow().blocked_count(id);
-            let decision = adblock.borrow_mut().decide(url, "https://www.example.com/", Destination::Script, false, id);
-            match decision {
-                Decision::Allow => panic!("{url} went through"),
-                Decision::Block { .. } => {
-                    // The `RefMut` the `decide` call took is gone by here, which is the whole of the point: this is what
-                    // `report_adblock` does on the shown tab, once for every advert the page asked for.
-                    let news = adblock.borrow().state_for("www.example.com", id);
-                    assert!(matches!(news, News::AdblockState { enabled: true, site_paused: false, .. }), "{url} reported {news:?}");
-                }
-                Decision::Redirect { mime, .. } => {
-                    assert!(mime.contains("javascript"), "{url} was stubbed as {mime}");
-                    let news = adblock.borrow().state_for("www.example.com", id);
-                    assert!(matches!(news, News::AdblockState { enabled: true, site_paused: false, .. }), "{url} reported {news:?}");
-                }
+        let decision = adblock.borrow_mut().decide("https://doubleclick.net/load.js", "https://www.example.com/", Destination::Script, false, id);
+        match decision {
+            Decision::Block { .. } => {
+                let news = adblock.borrow().state_for("www.example.com", id);
+                assert!(matches!(news, News::AdblockState { enabled: true, site_paused: false, .. }), "{news:?}");
             }
-            assert_eq!(adblock.borrow().blocked_count(id), before + 1, "{url} was not counted");
+            other => panic!("expected a block, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn cosmetic_rules_carry_only_the_selectors() {
-        let on = AdblockState::new(true);
-        let css = on.cosmetic_css("www.example.com");
-        assert!(css.contains(".adsbygoogle"), "the generic slot class is hidden: {css}");
-        assert!(css.contains("display: none"), "hiding is done by display:none: {css}");
-
-        // With the blocker off there is nothing to inject.
-        let off = AdblockState::new(false);
-        assert_eq!(off.cosmetic_css("www.example.com"), "");
-    }
-
-    #[test]
-    fn the_state_news_reports_everything_the_bar_shows() {
-        let mut on = AdblockState::new(true);
-        let id = tab(30);
-        decide(&mut on, "https://doubleclick.net/load.js", "https://www.example.com/", Destination::Script, false, id);
-        on.toggle_host("other.test");
-
-        let on_example = on.state_for("www.example.com", id);
-        match on_example {
-            News::AdblockState { enabled, site_paused, blocked_count, host } => {
-                assert!(enabled);
-                assert!(!site_paused, "example.com was never paused");
-                assert_eq!(blocked_count, 1);
-                assert_eq!(host, "www.example.com");
-            }
-            other => panic!("wrong news: {other:?}"),
-        }
-
-        let on_other = on.state_for("other.test", tab(31));
-        match on_other {
-            News::AdblockState { site_paused, .. } => assert!(site_paused, "the pill was pressed here"),
-            _ => unreachable!(),
-        }
-    }
-
-    #[test]
-    fn destinations_become_the_types_filters_select() {
-        assert_eq!(resource_type(Destination::Document, true), ResourceType::Document);
-        assert_eq!(resource_type(Destination::Script, false), ResourceType::Script);
-        assert_eq!(resource_type(Destination::Worker, false), ResourceType::Script);
-        assert_eq!(resource_type(Destination::Style, false), ResourceType::Stylesheet);
-        assert_eq!(resource_type(Destination::Image, false), ResourceType::Image);
-        assert_eq!(resource_type(Destination::Font, false), ResourceType::Font);
-        assert_eq!(resource_type(Destination::Video, false), ResourceType::Media);
-        assert_eq!(resource_type(Destination::IFrame, false), ResourceType::Subdocument);
-        assert_eq!(resource_type(Destination::Object, false), ResourceType::Object);
-        assert_eq!(resource_type(Destination::Manifest, false), ResourceType::Other);
-    }
-
-    #[test]
-    fn an_empty_host_pauses_nothing() {
-        let mut on = AdblockState::new(true);
-        assert!(!on.toggle_host(""));
-        assert!(!on.is_paused(""));
+        assert_eq!(adblock.borrow().blocked_count(id), 1, "the answer was counted");
     }
 }

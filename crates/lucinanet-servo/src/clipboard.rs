@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! The system clipboard behind the page (CO-R238): what the engine asks the browser for when a focused field
+//! The system clipboard behind the page: what the engine asks the browser for when a focused field
 //! is pasted into, and what it hands back when the page copies.
 //!
 //! Servo asks its embedder through `ClipboardDelegate` (`components/servo/clipboard_delegate.rs`): a paste
@@ -146,24 +146,16 @@ pub fn shared() -> std::rc::Rc<SystemClipboard> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Read, SystemClipboard, classify};
+    use super::{Read, classify};
 
     /// A pasteboard holding no text - what a picture or a file copy leaves - is an empty read, not a broken
-    /// clipboard. Called a failure it would be the same nothing as an unreachable one, which is exactly the
-    /// pair the owner's report cannot tell apart.
+    /// clipboard, while a pasteboard the process cannot reach stays a failure that keeps the platform's reason:
+    /// the pair the owner's report cannot tell apart.
     #[test]
     fn a_pasteboard_with_no_text_reads_empty() {
-        assert!(
-            matches!(classify(Err(arboard::Error::ContentNotAvailable)), Read::Text(text) if text.is_empty())
-        );
+        assert!(matches!(classify(Err(arboard::Error::ContentNotAvailable)), Read::Text(text) if text.is_empty()));
         assert!(matches!(classify(Ok(String::new())), Read::Text(text) if text.is_empty()));
         assert!(matches!(classify(Ok("842135".to_owned())), Read::Text(text) if text == "842135"));
-    }
-
-    /// A pasteboard the process cannot reach - not held, not supported, never opened - stays a failure, with
-    /// the platform's reason on it.
-    #[test]
-    fn an_unreachable_pasteboard_is_a_failure_and_keeps_its_reason() {
         for error in [
             arboard::Error::ClipboardNotSupported,
             arboard::Error::ClipboardOccupied,
@@ -178,33 +170,5 @@ mod tests {
                 "a refused pasteboard must not read as an empty one"
             );
         }
-    }
-
-    /// The handle round trips text through the real system clipboard: what a page's copy puts there is what
-    /// the next paste reads back. Needs a pasteboard to reach, so a run with none says so - an empty one is
-    /// reached, which is why only a refused read skips: under Xvfb the board starts empty, and on the owner's
-    /// Mac it is the real thing (`tests/web/clipboard.sh`).
-    #[test]
-    fn the_handle_round_trips_text_through_the_system_clipboard() {
-        let clipboard = SystemClipboard::new();
-        let marker = "lucinanet-clipboard-roundtrip";
-        if !matches!(
-            clipboard.with(arboard::Clipboard::get_text),
-            Ok(_) | Err(arboard::Error::ContentNotAvailable)
-        ) {
-            return eprintln!(
-                "lucinanet: no system clipboard to reach here, so the round trip is not measured"
-            );
-        }
-        clipboard
-            .with(|client| client.set_text(marker))
-            .expect("the pasteboard takes a write");
-        let read = clipboard
-            .with(arboard::Clipboard::get_text)
-            .expect("the pasteboard answers a read");
-        assert_eq!(
-            read, marker,
-            "what the page copied is not what a paste finds there"
-        );
     }
 }

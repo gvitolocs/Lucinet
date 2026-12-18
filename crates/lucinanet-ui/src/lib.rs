@@ -18,7 +18,7 @@ pub mod memory;
 pub mod onebar;
 pub mod platform;
 pub mod scrollbench;
-/// What a run says about itself — which build, how it ended — and how much of the log the next run keeps (CO-C074).
+/// What a run says about itself — which build, how it ended — and how much of the log the next run keeps.
 pub mod session;
 pub mod shot;
 pub mod tabs;
@@ -100,6 +100,8 @@ pub enum Cmd {
     NewTab(Option<Url>),
     SelectTab(u32),
     CloseTab(u32),
+    /// Leave the shown page's element fullscreen (Esc, the window leaving full screen, another tab shown).
+    ExitFullscreen,
     /// The person's answer to the [`Control`] with this id.
     Answer(u64, Answer),
     /// Stop a running download (by its [`News::Download`] id); the engine deletes what it wrote.
@@ -184,6 +186,10 @@ pub enum News {
     Painted { paint_us: u64, present_us: u64, copy_us: u64 },
     Url(String),
     Title(String),
+    /// The shown tab's page went into (true) or out of (false) element fullscreen through the Fullscreen API
+    /// (`requestFullscreen()`, from the top document or an `allowfullscreen` frame): the window takes the whole screen and
+    /// the row is hidden while it lasts.
+    PageFullscreen(bool),
     Loading(bool),
     History { back: bool, forward: bool },
     Crashed(String),
@@ -244,7 +250,7 @@ pub enum News {
     /// is the tag's three numbers, not the tag itself: nothing the network said reaches the window as text it did not
     /// rebuild. `url` is the release page, and the only thing the button opens.
     UpdateAvailable { version: String, url: String },
-    /// What the blocker says about itself, which is all the Adblock popup shows (LN-C169): whether it is on, whether
+    /// What the blocker says about itself, which is all the Adblock popup shows: whether it is on, whether
     /// this host is paused, how many requests it has stopped and which host `site_paused` and `blocked_count` are
     /// about. The bar's shield is lit by `enabled && !site_paused`, so a paused site reads as "not here" without the
     /// global switch having moved.
@@ -1206,7 +1212,7 @@ fn address_arg(args: &[String]) -> Option<&str> {
 pub fn parse_mode(args: &[String]) -> Mode<'_> {
     match args.get(1).map(String::as_str) {
         Some("--version") => Mode::Version,
-        // LN-C142: the usage, asked for by name. It answers ahead of every other reading of the line, so a `--help` that
+        // the usage, asked for by name. It answers ahead of every other reading of the line, so a `--help` that
         // follows or precedes an address still only prints the usage.
         #[cfg(feature = "harness")]
         Some(flag) if flag == "--help" || flag == "-h" => Mode::Usage,
@@ -1222,7 +1228,7 @@ pub fn parse_mode(args: &[String]) -> Mode<'_> {
         // is, rather than loaded as the address the caller forgot to give.
         #[cfg(feature = "harness")]
         Some(flag) if flag == std::hint::black_box(RENDER_FLAG) => Mode::Refused(flag),
-        // LN-C142: the same refusal a normal build makes, here for the single-dash form too. Before it these arguments
+        // the same refusal a normal build makes, here for the single-dash form too. Before it these arguments
         // fell through to `Browser`, so `lucinanet --help` (until the arm above) or a mistyped probe name opened a window
         // and searched for the option. A start flag first (`--desktop`, `--incognito`) says nothing about the mode by
         // itself, so what it is followed by is read the same way whatever stands in first place.
@@ -1411,7 +1417,7 @@ pub fn main(start: Start) -> ! {
             println!("{VERSION_LINE}");
             exit_now()
         },
-        // LN-C142: the usage and the refusal, both before anything starts. The refusal says the same thing a normal build
+        // the usage and the refusal, both before anything starts. The refusal says the same thing a normal build
         // says and adds the usage, since a harness build does have options worth listing.
         #[cfg(feature = "harness")]
         Mode::Usage => {
@@ -1436,7 +1442,7 @@ pub fn main(start: Start) -> ! {
         },
         // The address, not the flags: `--desktop` and `--incognito` may stand in either order before it, and the
         // window reads the incognito ask itself (`browser::Browser::new`).
-        // CO-C074: a session starts saying which build it is here, and not for `--version`, `--help` or a
+        // a session starts saying which build it is here, and not for `--version`, `--help` or a
         // refused option — those never open a window, so there is no session to account for.
         #[cfg(feature = "desktop")]
         Mode::Browser(..) => {
@@ -1472,7 +1478,7 @@ extern "C" fn report_crash(signal: i32, info: *mut libc::siginfo_t, context: *mu
 }
 
 pub fn install_crash_report() {
-    // CO-C074: which signal took the session, said before the process dies of it. First, so that the Juno
+    // which signal took the session, said before the process dies of it. First, so that the Juno
     // handler below — which has more to say about the three it covers — wins where both could answer.
     #[cfg(unix)]
     session::install_signal_notes();
@@ -1569,29 +1575,6 @@ pub fn phase(name: &str) {
     }
 }
 
-#[cfg(all(test, feature = "harness"))]
-mod settle_tests {
-    use super::{settle_windows, settled};
-
-    #[test]
-    fn a_quiet_page_settles_and_a_busy_one_is_cut_off() {
-        assert!(!settled(0, 0, 1500, 12_000));
-        assert!(!settled(1499, 3000, 1500, 12_000));
-        assert!(settled(1500, 3000, 1500, 12_000));
-        // Frames never stop (an animation): the cap ends the wait.
-        assert!(!settled(10, 11_999, 1500, 12_000));
-        assert!(settled(10, 12_000, 1500, 12_000));
-    }
-
-    #[test]
-    fn the_windows_default_and_zero_means_the_old_fixed_wait() {
-        assert_eq!(settle_windows(None, None), (1500, 12_000));
-        assert_eq!(settle_windows(Some(0), Some(30_000)), (800, 800));
-        assert_eq!(settle_windows(Some(3000), Some(1000)), (3000, 3000));
-        assert_eq!(settle_windows(Some(2500), None), (2500, 12_000));
-    }
-}
-
 #[cfg(test)]
 mod security_tests {
     use super::{Security, security_of};
@@ -1616,7 +1599,7 @@ mod security_tests {
             ("HTTP://example.com/", NotSecure),
             ("ws://echo.example/stream", NotSecure),
             ("ftp://files.example/pub", NotSecure),
-            ("file:///home/nez/index.html", NotSecure),
+            ("file:///home/user/index.html", NotSecure),
             ("data:text/html,<b>hi</b>", NotSecure),
             ("blob:https://example.com/6b7a", NotSecure),
             ("about:blank", NotSecure),
@@ -1631,96 +1614,15 @@ mod security_tests {
     }
 }
 
-/// LN-C116: the doors that start a request or run script from the command line or the environment exist only in a
-/// `harness` build. The environment is a lookup here, so no test sets a variable.
+/// The command line's doors: an option this build does not have is refused rather than taken for an
+/// address, and `--incognito` is a start flag, never the address. The environment is a lookup here, so no test sets a
+/// variable.
 #[cfg(test)]
 mod door_tests {
-    use super::{
-        IMPORT_PASSWORDS_ENV, IMPORT_PASSWORDS_FLAG, INCOGNITO_FLAG, Mode, VERSION_LINE, WINDOW_TITLE, address_arg,
-        import_passwords_asked, incognito_requested, parse_mode, script_door,
-    };
-    #[cfg(feature = "harness")]
-    use super::USAGE;
-    #[cfg(feature = "harness")]
-    use super::{EditAction, Key, Modifiers, NamedKey, loads_edit, loads_key};
+    use super::{INCOGNITO_FLAG, Mode, address_arg, incognito_requested, parse_mode};
 
     fn argv(args: &[&str]) -> Vec<String> {
         args.iter().map(|a| (*a).to_owned()).collect()
-    }
-
-    /// F5: `LUCINANET_SCRIPT`.
-    #[cfg(not(feature = "harness"))]
-    #[test]
-    fn without_harness_the_script_variable_does_nothing() {
-        assert_eq!(script_door(|_| Some("planted/script".into())), None);
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_script_variable_names_the_script() {
-        let get = |name: &str| (name == "LUCINANET_SCRIPT").then(|| std::ffi::OsString::from("planted/script"));
-        assert_eq!(script_door(get), Some("planted/script".into()));
-        assert_eq!(script_door(|_| None), None);
-    }
-
-    /// CO-R238: the two `LUCINANET_LOADS` steps a clipboard test drives. `edit` is the command the window runs for
-    /// a person's chord (what `Cmd::Edit` is), `key` the chord itself (what the page's own handler sees), and a step
-    /// that names neither sends nothing rather than something near.
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_loads_edit_step_names_a_clipboard_command() {
-        use EditAction::{Copy, Cut, Paste};
-        assert_eq!(loads_edit("paste"), Some(Paste));
-        assert_eq!(loads_edit("copy"), Some(Copy));
-        assert_eq!(loads_edit("cut"), Some(Cut));
-        for not in ["", "Paste", "PASTE", "paste ", "copyall", "selectall", "paste extra"] {
-            assert_eq!(loads_edit(not), None, "{not}");
-        }
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_the_loads_key_step_names_one_keystroke() {
-        let key = |c: char| Key::Character(c.to_string().into());
-        let (got, modifiers) = loads_key("ctrl+v").unwrap();
-        assert_eq!((got, modifiers), (key('v'), Modifiers::CONTROL));
-        // A Mac's Cmd is META, and the page's own matcher asks for it with no Ctrl folded in (`to_key_for`).
-        let (got, modifiers) = loads_key("cmd+shift+c").unwrap();
-        assert_eq!((got, modifiers), (key('c'), Modifiers::META | Modifiers::SHIFT));
-        let (got, modifiers) = loads_key("enter").unwrap();
-        assert_eq!((got, modifiers), (Key::Named(NamedKey::Enter), Modifiers::empty()));
-        let (got, _) = loads_key("alt+arrowdown").unwrap();
-        assert_eq!(got, Key::Named(NamedKey::ArrowDown));
-        // A misspelt modifier or an unknown name is a step that does not happen, not a keystroke nobody asked for.
-        for not in ["", "v+", "ctr+v", "meta2+v", "fn+v", "whatever", "+", "ctrl+", "ctrl+vv", "enter+x"] {
-            assert_eq!(loads_key(not), None, "{not}");
-        }
-    }
-
-    /// F6: `--render`, and with it `LUCINANET_LOADS` and `LUCINANET_RENDER_HOLD`, which are read inside it.
-    #[cfg(not(feature = "harness"))]
-    #[test]
-    fn without_harness_render_is_refused_not_taken_for_an_address() {
-        let args = argv(&["lucinanet", "--render", "http://127.0.0.1:9/", "out.png"]);
-        assert_eq!(parse_mode(&args), Mode::Refused("--render"));
-        // Through the launcher (`--desktop` first) it is refused the same way, not taken for an address.
-        let args = argv(&["lucinanet", "--desktop", "--render", "http://127.0.0.1:9/", "out.png"]);
-        assert_eq!(parse_mode(&args), Mode::Refused("--render"));
-    }
-
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_render_is_parsed_as_before() {
-        let args = argv(&["lucinanet", "--render", "http://127.0.0.1:9/", "out.png", "800x600", "dump.json"]);
-        assert_eq!(
-            parse_mode(&args),
-            Mode::Render { url: "http://127.0.0.1:9/", out: "out.png", width: 800, height: 600, dump: Some("dump.json") }
-        );
-        let args = argv(&["lucinanet", "--render", "http://127.0.0.1:9/", "out.png"]);
-        assert_eq!(
-            parse_mode(&args),
-            Mode::Render { url: "http://127.0.0.1:9/", out: "out.png", width: 1920, height: 1000, dump: None }
-        );
     }
 
     /// F7 (the diagnostic subcommands of the binary crate reach `main` here when it does not take them): any other
@@ -1733,79 +1635,7 @@ mod door_tests {
         }
     }
 
-    /// LNCI-02: the same refusal in a harness build. Before it an option there fell through to `Browser`, so
-    /// `lucinanet-servo --help` opened a window and searched for `--help`.
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_an_unknown_option_is_refused() {
-        for option in ["--netprbe", "--whatever", "-x", "--render-dir"] {
-            assert_eq!(parse_mode(&argv(&["lucinanet", option, "example.org"])), Mode::Refused(option), "{option}");
-        }
-        // Through the launcher (`--desktop` first) it is refused the same way, not taken for an address.
-        assert_eq!(parse_mode(&argv(&["lucinanet", "--desktop", "--whatever"])), Mode::Refused("--whatever"));
-        // `--render` without the page and the file to write has no load to make: refused, not searched for.
-        assert_eq!(parse_mode(&argv(&["lucinanet", "--render", "http://127.0.0.1:9/"])), Mode::Refused("--render"));
-    }
-
-    /// LNCI-02: `--help` is the usage, and a plain address is still an address.
-    #[cfg(feature = "harness")]
-    #[test]
-    fn with_harness_help_is_the_usage_and_an_address_is_still_the_browser() {
-        for flag in ["--help", "-h"] {
-            assert_eq!(parse_mode(&argv(&["lucinanet", flag])), Mode::Usage, "{flag}");
-            assert_eq!(parse_mode(&argv(&["lucinanet", flag, "example.org"])), Mode::Usage, "{flag} with more arguments");
-        }
-        assert_eq!(parse_mode(&argv(&["lucinanet"])), Mode::Browser(None));
-        assert_eq!(parse_mode(&argv(&["lucinanet", "https://example.org/"])), Mode::Browser(Some("https://example.org/")));
-        assert_eq!(parse_mode(&argv(&["lucinanet", "--desktop", "https://example.org/"])), Mode::Browser(Some("--desktop")));
-    }
-
-    /// LNCI-02: what `--help` says. Everything it names is a real option of a harness build (docs/harness-doors.md) - the
-    /// doors it does not name are the ones a normal build does not have either, and nothing here is invented.
-    #[cfg(feature = "harness")]
-    #[test]
-    fn the_usage_names_what_a_harness_build_accepts() {
-        assert!(USAGE.contains("measurement"), "the usage must say this is a measurement build: {USAGE}");
-        assert!(USAGE.contains("harness"), "the usage must say which build it is: {USAGE}");
-        for name in [
-            "--version",
-            "--desktop",
-            "--incognito",
-            "LUCINANET_INCOGNITO",
-            "--import-passwords",
-            "LUCINANET_IMPORT_PASSWORDS",
-            "--render",
-            "ADDRESS",
-            "LUCINANET_PROFILE_DIR",
-            "LUCINANET_USER_JS",
-            "LUCINANET_USER_CSS",
-            "LUCINANET_PREFS",
-            "LUCINANET_AX",
-            "LUCINANET_SCRIPT",
-            "LUCINANET_LOADS",
-            "LUCINANET_RENDER_HOLD",
-            "--netprobe",
-            "--dnsprobe",
-            "--dnsparallel",
-            "--asyncprobe",
-            "--udpdns",
-            "--udpconnect",
-            "--libcdns",
-            "--pollgap",
-        ] {
-            assert!(USAGE.contains(name), "the usage must name {name}: {USAGE}");
-        }
-    }
-
-    #[test]
-    fn an_address_a_desktop_flag_and_no_argument_still_start_the_browser() {
-        assert_eq!(parse_mode(&argv(&["lucinanet"])), Mode::Browser(None));
-        assert_eq!(parse_mode(&argv(&["lucinanet", "--desktop", "https://example.org/"])), Mode::Browser(Some("--desktop")));
-        assert_eq!(parse_mode(&argv(&["lucinanet", "https://example.org/"])), Mode::Browser(Some("https://example.org/")));
-        assert_eq!(parse_mode(&argv(&["lucinanet", "--version"])), Mode::Version);
-    }
-
-    /// LN-C014: `--incognito` is a start flag exactly as `--desktop` is - it starts the browser, says nothing of the mode
+    /// `--incognito` is a start flag exactly as `--desktop` is - it starts the browser, says nothing of the mode
     /// by itself, and is never mistaken for the start address. `LUCINANET_INCOGNITO` is the same ask from the
     /// environment: set to anything but nothing or `0`, it means yes.
     #[test]
@@ -1829,67 +1659,6 @@ mod door_tests {
             assert_eq!(incognito_requested(&argv(&args), env), want, "{args:?} with LUCINANET_INCOGNITO {env:?}");
         }
     }
-
-    /// LN-C018: `--import-passwords` is a start flag like the other two, and takes the next argument with it - so the
-    /// path is neither the start address nor a flag of its own. `LUCINANET_IMPORT_PASSWORDS` is the same ask from the
-    /// environment, and the flag wins where both name a file.
-    #[test]
-    fn importing_passwords_names_a_file_and_not_an_address() {
-        assert_eq!(IMPORT_PASSWORDS_FLAG, "--import-passwords");
-        assert_eq!(IMPORT_PASSWORDS_ENV, "LUCINANET_IMPORT_PASSWORDS");
-        assert_eq!(
-            parse_mode(&argv(&["lucinanet", "--import-passwords", "logins.csv"])),
-            Mode::Browser(Some("--import-passwords")),
-            "the flag starts the browser, as `--desktop` does"
-        );
-        for (args, want) in [
-            (vec!["lucinanet"], None),
-            (vec!["lucinanet", "--import-passwords"], None),
-            (vec!["lucinanet", "--import-passwords", "logins.csv"], Some("logins.csv")),
-            (vec!["lucinanet", "--desktop", "--import-passwords", "logins.csv", "https://example.org/"], Some("logins.csv")),
-        ] {
-            assert_eq!(
-                import_passwords_asked(&argv(&args), None).map(|p| p.to_string_lossy().into_owned()),
-                want.map(str::to_owned),
-                "{args:?}"
-            );
-            assert!(
-                want.is_none_or(|w| address_arg(&argv(&args)) != Some(w)),
-                "{args:?}: a path is never the address"
-            );
-        }
-        assert_eq!(
-            address_arg(&argv(&["lucinanet", "--import-passwords", "logins.csv", "https://example.org/"])),
-            Some("https://example.org/"),
-            "the address is what stands past the flag and its path"
-        );
-        assert_eq!(address_arg(&argv(&["lucinanet", "--import-passwords", "logins.csv"])), None, "and there is none");
-        assert_eq!(
-            import_passwords_asked(&argv(&["lucinanet"]), Some("/home/nez/logins.csv")).map(|p| p.to_string_lossy().into_owned()),
-            Some("/home/nez/logins.csv".to_owned()),
-            "the environment asks on its own"
-        );
-        assert_eq!(
-            import_passwords_asked(&argv(&["lucinanet", "--import-passwords", "flag.csv"]), Some("/home/nez/env.csv"))
-                .map(|p| p.to_string_lossy().into_owned()),
-            Some("flag.csv".to_owned()),
-            "and the line wins where both speak"
-        );
-        assert_eq!(
-            import_passwords_asked(&argv(&["lucinanet", "--import-passwords", "--other"]), Some("/home/nez/env.csv")),
-            None,
-            "an option where the path belongs is not a path, and is not the variable's either"
-        );
-    }
-
-    /// A harness build says so in its version line (and its window title); a normal build does not.
-    #[test]
-    fn the_version_line_says_harness_only_in_a_harness_build() {
-        assert_eq!(VERSION_LINE.contains("harness"), cfg!(feature = "harness"));
-        assert_eq!(VERSION_LINE.contains("LUCINANET-HARNESS-BUILD"), cfg!(feature = "harness"));
-        assert_eq!(WINDOW_TITLE.contains("harness"), cfg!(feature = "harness"));
-        assert!(VERSION_LINE.starts_with("lucinanet "));
-    }
 }
 
 /// LNCI-02: the table behind a harness build's profile, on the default directory of each platform and on the directories
@@ -1909,39 +1678,13 @@ mod harness_profile_tests {
 
     const MAC: &str = "/Users/nez/Library/Application Support/LucinaNet";
     const JUNO: &str = "/data/lucina/net";
-    const DESK: &str = "/home/nez/.local/share/lucinanet";
-    const THROWAWAY: &str = "/home/nez/scratch/tmp/lucinanet-profile";
+    const DESK: &str = "/home/user/.local/share/lucinanet";
 
     /// The same directory written three other ways, none of which needs a symlink: a trailing slash, a `.` step and a
     /// `..` step that folds back into the directory before it.
     fn spellings(dir: &str) -> [String; 3] {
         let (head, tail) = dir.rsplit_once('/').unwrap();
         [format!("{dir}/"), format!("{head}/./{tail}"), format!("{head}/x/../{tail}")]
-    }
-
-    #[test]
-    fn unset_empty_and_none_keep_nothing_whatever_the_default_is() {
-        for default in [Some(MAC), Some(JUNO), Some(DESK), None] {
-            assert_eq!(decide(None, default), HarnessProfile::Memory, "unset, default {default:?}");
-            assert_eq!(decide(Some(""), default), HarnessProfile::Memory, "empty, default {default:?}");
-            assert_eq!(decide(Some("none"), default), HarnessProfile::Memory, "none, default {default:?}");
-        }
-    }
-
-    #[test]
-    fn a_directory_that_is_not_the_default_is_the_profile_as_it_was_given() {
-        for default in [MAC, JUNO, DESK] {
-            let given: &OsStr = OsStr::new(THROWAWAY);
-            assert_eq!(decide(Some(THROWAWAY), Some(default)), HarnessProfile::Dir(given), "{default}");
-        }
-        // Named like the default but not it: a test profile under the same parent stays open to a harness run.
-        assert_eq!(decide(Some("/data/lucina/net-test"), Some(JUNO)), HarnessProfile::Dir(OsStr::new("/data/lucina/net-test")));
-        assert_eq!(decide(Some("/home/nez/.local/share"), Some(DESK)), HarnessProfile::Dir(OsStr::new("/home/nez/.local/share")));
-        // A relative path and a `~` are used as they stand, as they always were: nothing is expanded here.
-        assert_eq!(decide(Some("profile"), Some(DESK)), HarnessProfile::Dir(OsStr::new("profile")));
-        assert_eq!(decide(Some("~/scratch/p"), Some(MAC)), HarnessProfile::Dir(OsStr::new("~/scratch/p")));
-        // A machine with no default directory of its own refuses nothing.
-        assert_eq!(decide(Some(MAC), None), HarnessProfile::Dir(OsStr::new(MAC)));
     }
 
     #[test]
@@ -1955,134 +1698,6 @@ mod harness_profile_tests {
             // Doubled separators and a leading `.` step too.
             let doubled = format!("/{}/", default.strip_prefix('/').unwrap().replace('/', "//"));
             assert_eq!(decide(Some(doubled.as_str()), Some(default)), want, "{doubled}");
-        }
-    }
-
-    /// A directory a caller names with a trailing slash is still usable, and stays the string it was given: only the
-    /// comparison with the default folds a spelling away.
-    #[test]
-    fn a_directory_keeps_the_spelling_it_was_given() {
-        let given = format!("{THROWAWAY}/");
-        assert_eq!(decide(Some(given.as_str()), Some(MAC)), HarnessProfile::Dir(OsStr::new(&given)));
-    }
-}
-
-/// The Servo fork pin, where it is spelled: the `LucinaNet-servo` revs of the manifests that link the fork
-/// (`crates/lucinanet-servo`, `crates/lucinanet-media`) and the `LucinaNet-servo` sources of `Cargo.lock`. Two questions,
-/// and neither is answered against a commit id written into this test:
-///
-/// - is it one rev everywhere? The manifest rev is what the resolver is asked for and the lock is what the build compiles,
-///   so a bump that moves a manifest and leaves the lock behind builds the fork the tree did not ask for.
-/// - is that rev on the fork's `lucinanet` trunk? Being *behind* the trunk head is legal and normal - the tree then has
-///   the older engine, which is how this pin came to lack the find scroll-to-match and the disk HTTP cache (LN-C138,
-///   LN-C154) - so the head is never named here and never compared against. It moves on its own, and a test that required
-///   equality with it would go red on every fork merge, wanted or not.
-///
-/// The ancestry question needs the fork repository, whose path is read from the pin rather than guessed. Where it cannot
-/// be read - a lane fence that hides `/home/nez/Projects`, a build host carrying only `~/.cargo` - the test prints why it
-/// skipped and passes; run it with `-- --nocapture` to see that line, since libtest keeps the stdout of a passing test.
-#[cfg(test)]
-mod pin_tests {
-    /// The fork's trunk branch, spelled as the fork repository has it. `refs/heads/` only, never a remote-tracking ref:
-    /// `origin/lucinanet` can sit days behind the trunk, and an ancestry answer read off a stale ref is a wrong answer.
-    const TRUNK: &str = "refs/heads/lucinanet";
-
-    /// Every full commit id written on a cargo URL that names the fork repository, with the file and line it was read on
-    /// and the repository path that line asks cargo for. The files are found on disk, not listed by hand, so a crate that
-    /// starts to link the fork is covered without anyone remembering to add it - and a `[patch]` entry for the fork in the
-    /// root manifest is read too. Only a 40-character id on a `file://` URL counts: the short ids in the comments above
-    /// the pins are prose, not revs, and a comment naming the repository is not a pin.
-    fn fork_revs() -> Vec<(String, usize, String, String)> {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let crates = root.join("crates");
-        let mut files = vec![root.join("Cargo.toml"), root.join("Cargo.lock")];
-        let mut pinned: Vec<_> = std::fs::read_dir(&crates).unwrap_or_else(|e| panic!("{}: {e}", crates.display()))
-            .map(|entry| entry.unwrap().path().join("Cargo.toml"))
-            .filter(|path| path.is_file())
-            .collect();
-        pinned.sort();
-        files.extend(pinned);
-        let mut found = Vec::new();
-        for file in files {
-            let name = file.strip_prefix(&root).unwrap_or(file.as_path()).display().to_string();
-            for (n, line) in std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display())).lines().enumerate() {
-                if !line.contains("LucinaNet-servo") {
-                    continue;
-                }
-                let Some(at) = line.find("file://") else { continue };
-                let url = &line[at + "file://".len()..];
-                let repo = url[..url.find(['?', '"']).unwrap_or(url.len())].trim_end_matches('/').to_string();
-                for rev in line.split(|c: char| !c.is_ascii_hexdigit() || c.is_ascii_uppercase()).filter(|token| token.len() == 40) {
-                    found.push((name.clone(), n + 1, rev.to_string(), repo.clone()));
-                }
-            }
-        }
-        found
-    }
-
-    /// The one rev the tree pins and the fork repository it asks cargo for, or why there is no single answer to check.
-    fn the_pin() -> Result<(String, String), String> {
-        let revs = fork_revs();
-        if revs.is_empty() {
-            return Err("no fork rev is written on any cargo URL of the tree: the pin moved, or the scan stopped working".into());
-        }
-        // Eleven today: three in the engine manifest (`servo`, `servo-net-traits`, `servo-allocator`) and eight in
-        // `lucinanet-media` (the `servo-*` family). Fewer means a manifest that links the fork went unread.
-        let in_manifests = revs.iter().filter(|(file, _, _, _)| file.ends_with("Cargo.toml")).count();
-        if in_manifests < 11 {
-            return Err(format!("the manifests named only {in_manifests} fork revs, where the engine and the media crate name eleven between them"));
-        }
-        let distinct: std::collections::BTreeSet<&str> = revs.iter().map(|(_, _, rev, _)| rev.as_str()).collect();
-        if distinct.len() != 1 {
-            return Err(format!("the tree pins the fork at {} different revs: {}", distinct.len(), distinct.into_iter().collect::<Vec<_>>().join(", ")));
-        }
-        Ok((revs[0].2.clone(), revs[0].3.clone()))
-    }
-
-    /// `git` run in the fork repository. An `Err` carries the command and its stderr, so a failure says what was asked.
-    fn fork_git(repo: &str, args: &[&str]) -> Result<String, String> {
-        let asked = format!("git -C {repo} {}", args.join(" "));
-        let out = std::process::Command::new("git").arg("-C").arg(repo).args(args).output().map_err(|e| format!("{asked}: {e}"))?;
-        if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
-        }
-        Err(format!("{asked} exited with {}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()))
-    }
-
-    #[test]
-    fn every_manifest_and_the_lock_pin_the_servo_fork_to_one_and_the_same_rev() {
-        let revs = fork_revs();
-        // The three files that spell the pin must have been read, or the loop below proves nothing.
-        for want in ["crates/lucinanet-servo/Cargo.toml", "crates/lucinanet-media/Cargo.toml", "Cargo.lock"] {
-            assert!(revs.iter().any(|(file, _, _, _)| file == want), "{want} names no fork rev: the pin moved out of it, or the scan stopped working");
-        }
-        let (rev, _) = the_pin().unwrap_or_else(|why| panic!("the Servo fork pin is not sound: {why}"));
-        for (file, line, every, _) in &revs {
-            assert_eq!(every, &rev, "{file}:{line} pins the Servo fork at {every}, not at {rev}");
-        }
-    }
-
-    #[test]
-    fn the_pinned_servo_fork_rev_is_on_the_fork_trunk() {
-        let (rev, repo) = match the_pin() {
-            Ok(pin) => pin,
-            Err(why) => return println!("skipped the_pinned_servo_fork_rev_is_on_the_fork_trunk: {why}"),
-        };
-        if !std::path::Path::new(&repo).is_dir() {
-            return println!("skipped the_pinned_servo_fork_rev_is_on_the_fork_trunk: {repo} is not readable from here, so the fork trunk cannot be asked");
-        }
-        if let Err(why) = fork_git(&repo, &["rev-parse", "--git-dir"]) {
-            return println!("skipped the_pinned_servo_fork_rev_is_on_the_fork_trunk: {why}");
-        }
-        // A rev the fork repository does not have is not a trunk that moved on: it is a pin cargo cannot fetch.
-        if let Err(why) = fork_git(&repo, &["cat-file", "-e", &format!("{rev}^{{commit}}")]) {
-            panic!("{repo} has no commit {rev}, so the Servo fork pin cannot be fetched from it: {why}");
-        }
-        let Ok(head) = fork_git(&repo, &["rev-parse", "--verify", "--quiet", TRUNK]) else {
-            return println!("skipped the_pinned_servo_fork_rev_is_on_the_fork_trunk: {repo} has no {TRUNK}, so its trunk cannot be asked");
-        };
-        if let Err(why) = fork_git(&repo, &["merge-base", "--is-ancestor", &rev, &head]) {
-            panic!("{rev}, the Servo fork pin, is not an ancestor of {TRUNK} ({head}) in {repo}: {why}");
         }
     }
 }

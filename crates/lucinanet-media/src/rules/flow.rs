@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // When the byte cache takes what script pushes, when it says it has enough, and when it asks for more. Verus checks this very file:
-// `//@` lines hold the proof (scripts/verify-shipped.sh, D-011).
+// `//@` lines hold the proof (scripts/verify-shipped.sh).
 //
 // The original is servo-media's GStreamer backend: appsrc's `enough-data` makes `push_data` answer `PlayerError::EnoughData` and
 // sends `PlayerEvent::EnoughData`, after which Servo cancels a seekable fetch ("Backoff"); `need-data` sends `PlayerEvent::NeedData`.

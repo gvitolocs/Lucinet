@@ -17,6 +17,9 @@
 //! - An action is checked by `Snapshot::plan` (Verus-proved `decide`) and then by Servo itself
 //!   against the live element (`accessibility_rules::check_action`, also proved). The reply comes
 //!   once the page has answered, with the tree as it is then.
+//! - Nothing waits on a clock. [`PageAx`] carries a [`Condvar`] that every change the embedder
+//!   mirrors into it notifies, so a `wait`, the quiet after an act or the page's first tree wakes on
+//!   the thing it asked for, and a request that goes unsatisfied costs the waiting, not the polling.
 //! - Beside stage B's `tree`, `act` and `intent`, the socket takes the requests a browsing agent
 //!   needs and her tools have no other way to ask: [`PageAx::viewport_snapshot`] (what is on screen
 //!   now, rather than the whole tree), `{"op":"find"}` (what the page says, wherever it is),
@@ -27,9 +30,17 @@
 //!   what only the engine knows and a tree never carries: `{"op":"eval"}` runs an expression in the
 //!   page, `{"op":"inspect"}` reports the hit-test stack at a point, the elements a selector matches
 //!   or the overlays covering the window — each with its rect and computed styles — and
-//!   `{"op":"click_at"}` drives a real point rather than a node id. All three are the engine's to
-//!   do and come back on a reply channel, as a screenshot does; `{"op":"console"}` needs neither
-//!   engine nor tree, because the embedder mirrors the page's console lines into [`PageAx`]. A
+//!   `{"op":"click_at"}` drives a real point rather than a node id. The three that act on an element
+//!   by its place in the DOM rather than its node id ask the page first whether it is clickable, the
+//!   way Playwright does: `{"op":"click_selector"}`, `{"op":"type"}` and `{"op":"fill"}` resolve the
+//!   selector, scroll it to the centre, wait for it to stop moving, refuse when something is painted
+//!   over it, and only then send real engine input — never a `.value` written from script.
+//!   `{"op":"wait","wait_for":"selector"}` is the same question without the click: it answers when the
+//!   element reaches the state asked for. Both are asked of the live page by one script, and asked again
+//!   only when the page has changed — the tree's own updates, its load and its scroll are what wake a
+//!   wait here, so no clock runs and nothing is polled. All of these are the engine's to do and come back on a reply
+//!   channel, as a screenshot does; `{"op":"console"}` needs neither engine nor tree, because the
+//!   embedder mirrors the page's console lines into [`PageAx`]. A
 //!   control that sends, pays, checks out, places an order, deletes or signs out is tagged
 //!   `guard: "jev_drive"`, so that the caller stops for the owner rather than reading a rule out of
 //!   the page's own text.
@@ -40,7 +51,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, Tree, TreeId, TreeUpdate};
@@ -69,9 +80,6 @@ pub const MAX_WAIT_MS: u64 = 60_000;
 /// How long the page must have said nothing for a `wait` to call it settled.
 pub const QUIET: Duration = Duration::from_millis(250);
 
-/// How often the socket's thread looks at the page while it waits.
-const POLL: Duration = Duration::from_millis(25);
-
 /// The headings a page summary lists: enough to steer by, small enough to ride along with a reply.
 const MAX_HEADINGS: usize = 32;
 
@@ -86,25 +94,50 @@ pub const CONSOLE_MAX: usize = 100;
 /// [`FIND_MAX`], which is what fits a reply.
 pub const INSPECT_DEFAULT_LIMIT: usize = 16;
 
-/// The keys a `press` may send, as the engine names them. Anything else is refused, so that a tool
-/// cannot drive a key combination the browser never meant to hand out.
-pub const PRESS_KEYS: [&str; 9] = [
+/// The named keys a `press` may send, as the engine names them. Beside these a `press` takes any
+/// single printable character (`lucinanet-ctl press é`) and any chord of the two with a modifier
+/// (`Control+a`, `Shift+Tab`, `Alt+ArrowLeft`, `Meta+c`) — see [`parse_chord`]. What it does not take
+/// is a chord of browser keys or anything that would spend the session's own state, so that a tool
+/// cannot drive `Cmd-S`, a keystroke into another app, or a reload the window never asked for.
+pub const PRESS_KEYS: [&str; 26] = [
     "Enter",
     "Escape",
     "Tab",
     "Backspace",
+    "Delete",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
     "ArrowUp",
     "ArrowDown",
     "ArrowLeft",
     "ArrowRight",
     "Space",
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
 ];
+
+/// The names a chord may lead with, in the order a page sees them.
+pub const PRESS_MODIFIERS: [&str; 4] = ["Control", "Alt", "Shift", "Meta"];
 
 /// How long a `screenshot` waits for the engine to write the file and report its size.
 const SCREENSHOT_WAIT: Duration = Duration::from_secs(10);
 
-/// How long an `eval` or an `inspect` waits for the engine to answer on its reply channel: the same
-/// budget a screenshot gets, since either is one question the engine may simply never answer.
+/// How long an `eval`, an `inspect` or one of the element tools (`click_selector`, `type`, `fill`,
+/// `wait` on a selector) waits for the engine to answer on its reply channel: the same budget a
+/// screenshot gets, since either is one question the engine may simply never answer. The page's own
+/// wait never runs longer than the `timeout_ms` that asked for it.
 const ENGINE_WAIT: Duration = Duration::from_secs(10);
 
 /// A request line is a line; nothing Lucina sends is longer (`lucina-ax`'s own bound).
@@ -178,14 +211,16 @@ pub struct PageAx {
     /// The WebView's own tree, which only grafts the document's in. Its updates are not the page.
     webview_tree: Option<TreeId>,
     document: Option<Document>,
-    /// Counts updates, so that a waiting reply knows the page answered.
+    /// Counts changes to the page, so that a waiting reply knows the page answered.
     changes: u64,
     origin: String,
     /// The address of the document the tree is, as the embedder last committed it.
     url: String,
     /// Where the embedder is in the page: `[x, y, width, height]` in the CSS pixels the tree's bounds
-    /// are in. The embedder is told the window's size, not how far the page scrolled, so `x` and `y`
-    /// are the document's own top left until Servo says otherwise.
+    /// are in — the document-space rectangle the window shows, so `x` and `y` are how far the page has
+    /// scrolled and `width` and `height` its own visible box. The engine mirrors the page's real
+    /// scroll here; a window that has not painted a frame yet says nothing, and a tool then reads the
+    /// page as if from its top.
     viewport: Option<[i32; 4]>,
     /// A load is in flight: `wait` and `navigate` answer when it ends.
     loading: bool,
@@ -201,6 +236,10 @@ pub struct PageAx {
     /// What the page logged, most recent last, capped at [`CONSOLE_MAX`]: what `console` answers from,
     /// for the errors and warnings a page leaves outside its tree.
     console_log: Vec<ConsoleEntry>,
+    /// Woken by every change to the page. The socket's thread waits on this rather than looking at a
+    /// clock: the embedder holds the page's lock whenever it mirrors into it, so a notify here cannot
+    /// be missed by a waiter that compared [`PageAx::changes`] before sleeping.
+    wake: Arc<Condvar>,
     /// The tree as Juno's adapter presents it, kept until `changes` moves: the agent's tools ask
     /// several questions of one tree, and building it walks the page.
     cached: std::cell::RefCell<Option<(u64, Arc<lucina_ax::Snapshot>)>>,
@@ -242,7 +281,7 @@ impl PageAx {
     /// The page's origin: every node's text is content from it.
     pub fn set_origin(&mut self, origin: String) {
         self.origin = origin;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The address of the document the tree is, as the embedder committed it.
@@ -251,17 +290,50 @@ impl PageAx {
             return;
         }
         self.url = url;
-        self.changes += 1;
+        self.bumped();
     }
 
-    /// Where the embedder is in the page: `[x, y, width, height]`, in the CSS pixels the tree's bounds
-    /// are in. What a viewport snapshot prunes against.
+    /// Where the embedder is in the page: `[x, y, width, height]` in the CSS pixels the tree's bounds
+    /// are in, so `x` and `y` are the document point in the top-left corner of the window — the page's
+    /// own `scrollX` and `scrollY`, and `innerWidth` and `innerHeight`. What a viewport snapshot prunes
+    /// against, and what makes an on-screen node read as on screen.
     pub fn set_viewport(&mut self, viewport: [i32; 4]) {
         if self.viewport == Some(viewport) {
             return;
         }
         self.viewport = Some(viewport);
+        self.bumped();
+    }
+
+    /// The document-space rectangle the window shows, as [`PageAx::set_viewport`] mirrored it.
+    pub fn viewport(&self) -> Option<[i32; 4]> {
+        self.viewport
+    }
+
+    /// The page's own document moved, as its armed `MutationObserver` reported it through
+    /// [`Control::Observe`]. No mirrored field differs — that is the point: a dialog the page puts up
+    /// changes nothing the embedder was told about, and a caller waiting for it would sleep to its
+    /// budget. This is the wake that turns such a wait into one look more, and it is the only way a
+    /// page-driven change reaches this side without a clock on it.
+    pub fn page_changed(&mut self) {
+        self.bumped();
+    }
+
+    /// The address of the document the tree is.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// The page's origin, as [`PageAx::set_origin`] mirrored it.
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    /// One change more, and everyone waiting on the page woken. Called with the page's lock held, so
+    /// a waiter that compared [`PageAx::changes`] before sleeping is woken by this and not by luck.
+    fn bumped(&mut self) {
         self.changes += 1;
+        self.wake.notify_all();
     }
 
     /// Whether a load is in flight, from Servo's `LoadStatus`.
@@ -270,7 +342,7 @@ impl PageAx {
             return;
         }
         self.loading = loading;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The tab strip, as the embedder sees it.
@@ -279,7 +351,7 @@ impl PageAx {
             return;
         }
         self.tabs = tabs;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The VPN a page is read through, as the embedder mirrors it. Empty when the page is not routed.
@@ -289,7 +361,7 @@ impl PageAx {
             return;
         }
         self.vpn = label;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The VPN label the embedder last mirrored.
@@ -305,7 +377,7 @@ impl PageAx {
             let excess = self.recent_errors.len() - MAX_RECENT_ERRORS;
             self.recent_errors.drain(..excess);
         }
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The recent errors, oldest first.
@@ -331,7 +403,7 @@ impl PageAx {
             let excess = self.console_log.len() - CONSOLE_MAX;
             self.console_log.drain(..excess);
         }
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The console lines, oldest first: the newest `limit` of them, or every kept line when `limit`
@@ -348,7 +420,7 @@ impl PageAx {
     /// not started. The address is the engine's to mirror back, so this one leaves it be.
     pub fn history_pending(&mut self) {
         self.loading = true;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// A navigation this socket asked for has begun: one step, so that a reply waiting on the page
@@ -356,7 +428,7 @@ impl PageAx {
     pub fn navigating(&mut self, url: String) {
         self.url = url;
         self.loading = true;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// Whether a load is in flight.
@@ -379,7 +451,7 @@ impl PageAx {
     pub fn clear(&mut self) {
         self.webview_tree = None;
         self.document = None;
-        self.changes += 1;
+        self.bumped();
     }
 
     /// Whether a page's tree has arrived.
@@ -387,9 +459,17 @@ impl PageAx {
         self.document.is_some()
     }
 
-    /// How many updates the page has had.
+    /// How many changes the page has had.
     pub fn changes(&self) -> u64 {
         self.changes
+    }
+
+    /// The node the document has focused, named the way a tree names it — what takes the next key, and
+    /// what a `press` or a `type` with no selector reaches. None before a page has arrived.
+    pub fn focused(&self) -> Option<String> {
+        self.document
+            .as_ref()
+            .map(|document| lucina_ax::tree::id_text(document.focus.0))
     }
 
     /// Apply one update from Servo. A full update for a new document tree (a navigation) replaces
@@ -426,7 +506,7 @@ impl PageAx {
         // AccessKit drops nodes no longer reachable from the root.
         let reachable = reachable(document);
         document.nodes.retain(|id, _| reachable.contains(id));
-        self.changes += 1;
+        self.bumped();
     }
 
     /// The page as one whole `TreeUpdate`, without what a screen reader skips: hidden subtrees,
@@ -523,10 +603,11 @@ impl PageAx {
     /// control whose own label says it sends, pays, orders, deletes or signs out carries
     /// `guard: "jev_drive"`: the caller stops and asks the owner before it reaches her.
     ///
-    /// `scroll_pct` is how far down the page's own extent the viewport sits. The embedder is told
-    /// the window's size and not how far the document scrolled — Servo gives the tree no scroll
-    /// offset — so until it does, this reads the top of the document: 0, with the nodes left below
-    /// counted in `offscreen_nodes` as what a scroll would bring.
+    /// `scroll_pct` is how far down the page's own extent the window sits, and `scroll` the document
+    /// point in its top-left corner: the engine mirrors what the page says about its own `scrollX`
+    /// and `scrollY`, so both answer where in the document the owner is looking rather than assuming
+    /// its top. `content_below` is how far the lowest node on the page sits past the bottom of the
+    /// window — what a scroll would bring up, named rather than guessed at.
     pub fn viewport_snapshot(&self, viewport: Option<[i32; 4]>, max_lines: usize) -> Value {
         let Some(snapshot) = self.snapshot() else {
             return refusal("no_page", "no page has loaded yet", None);
@@ -535,6 +616,7 @@ impl PageAx {
         let max_lines = if max_lines == 0 { MAX_LINES } else { max_lines };
         let buffer = viewport.map(|[_, _, _, h]| [0, h.max(0), 0, h.max(0)]);
         let provenance = self.provenance();
+        let parents = parents(&snapshot);
         let mut nodes = Vec::new();
         let mut headings: Vec<String> = Vec::new();
         let mut offscreen = 0usize;
@@ -575,9 +657,16 @@ impl PageAx {
                 offscreen += 1;
                 continue;
             }
-            nodes.push(self.node_value(&snapshot, id.0, node, &provenance));
+            let mut value = self.node_value(&snapshot, id.0, node, &provenance);
+            // A kept node is not necessarily a seen one: the buffer reaches a screen past the window,
+            // and `in_viewport` is the difference between the two, in the same rectangle as `bounds`.
+            if viewport.is_some() {
+                value["in_viewport"] = json!(on_screen(&snapshot, &parents, id, viewport)
+                    .unwrap_or(true));
+            }
+            nodes.push(value);
         }
-        let [_, vy, _, vh] = viewport.unwrap_or([0, 0, 0, 0]);
+        let [_vx, vy, _vw, vh] = viewport.unwrap_or([0, 0, 0, 0]);
         let top = i64::from(vy).min(top.unwrap_or(i64::from(vy)));
         let scrollable = (bottom - top - i64::from(vh.max(0))).max(0);
         let scrolled = (i64::from(vy) - top).max(0);
@@ -600,7 +689,14 @@ impl PageAx {
                 "headings": headings,
                 "total_nodes": snapshot.len(),
             },
+            // One pair of words for every place a reply gives: a node's `bounds`, this `viewport` and
+            // the `scroll` that starts it are all in the document's own CSS pixels, so a caller can
+            // subtract the two to get the window's, which is what `inspect`, `click-at` and a
+            // `getBoundingClientRect()` all speak.
+            "bounds_coordinate_space": "document_css",
+            "viewport_coordinate_space": "document_css",
             "viewport": viewport,
+            "scroll": viewport.map(|[x, y, _, _]| [x, y]),
             "content_below": below,
             "nodes": nodes,
             "offscreen_nodes": offscreen,
@@ -627,6 +723,7 @@ impl PageAx {
         };
         let viewport = self.viewport;
         let provenance = self.provenance();
+        let parents = parents(&snapshot);
         let mut out = Vec::new();
         for (id, node) in &snapshot.update.nodes {
             if role
@@ -639,11 +736,7 @@ impl PageAx {
                 continue;
             }
             let mut value = self.node_value(&snapshot, id.0, node, &provenance);
-            value["in_viewport"] = Value::Bool(match (viewport, bounds(node)) {
-                (Some(viewport), Some(bounds)) => touches(bounds, viewport, None),
-                (Some(_), None) => false,
-                (None, _) => true,
-            });
+            value["in_viewport"] = json!(on_screen(&snapshot, &parents, *id, viewport).unwrap_or(true));
             out.push(value);
             if out.len() >= limit {
                 break;
@@ -652,8 +745,40 @@ impl PageAx {
         out
     }
 
+    /// The states of one node, all of them, every time: a caller reading a tree should not have to
+    /// guess whether an absent `disabled` means off or unknown. They come from the node Servo laid
+    /// out, not from what the pruning kept, and `focused` is the document's own focus — AccessKit
+    /// carries no focused flag on a node, only the `TreeUpdate`'s one.
+    ///
+    /// `checked` is the one that is not a plain bool: `true` for a ticked box, `false` for an empty
+    /// one, `"mixed"` for the in-between state a tri-state checkbox shows, and `false` for anything
+    /// that was never checkable at all.
+    fn node_states(&self, id: u64) -> Value {
+        let document = self.document.as_ref();
+        let node = document.and_then(|document| document.nodes.get(&NodeId(id)));
+        let checked = match node.and_then(Node::toggled) {
+            Some(accesskit::Toggled::True) => json!(true),
+            Some(accesskit::Toggled::Mixed) => json!("mixed"),
+            _ => json!(false),
+        };
+        json!({
+            "focused": document.is_some_and(|document| document.focus == NodeId(id)),
+            "checked": checked,
+            "selected": node.is_some_and(|node| node.is_selected() == Some(true)),
+            "expanded": node.is_some_and(|node| node.is_expanded() == Some(true)),
+            "disabled": node.is_some_and(|node| node.is_disabled()),
+            "readonly": node.is_some_and(|node| node.is_read_only()),
+            "required": node.is_some_and(|node| node.is_required()),
+            "hidden": node.is_some_and(|node| node.is_hidden()),
+        })
+    }
+
     /// One node as the agent's tools report it: what it is, what it says, what may be done to it,
     /// where it is, and where its text came from.
+    ///
+    /// Every node also carries [`PageAx::node_states`] and a `node_ref`, so that a caller reading two
+    /// replies can tell a ticked box from an empty one, and which element a scroll would reach. The
+    /// bounds are in the document's own CSS pixels — see the `bounds_coordinate_space` a reply carries.
     fn node_value(
         &self,
         snapshot: &lucina_ax::Snapshot,
@@ -685,6 +810,26 @@ impl PageAx {
         if let Some(bounds) = bounds(node) {
             value["bounds"] = json!(bounds);
         }
+        value["states"] = self.node_states(id);
+        // The element's own identity, as far as AccessKit carries one: which tag was laid out, and
+        // the class the page styled it with. The `id` above is the node reference `act` takes.
+        if let Some(tag) = self
+            .document
+            .as_ref()
+            .and_then(|document| document.nodes.get(&NodeId(id)))
+            .and_then(Node::html_tag)
+        {
+            value["html_tag"] = json!(tag);
+        }
+        if let Some(class) = self
+            .document
+            .as_ref()
+            .and_then(|document| document.nodes.get(&NodeId(id)))
+            .and_then(Node::class_name)
+            .filter(|class| *class != "secret")
+        {
+            value["class_name"] = json!(class);
+        }
         let actions: Vec<&'static str> = snapshot
             .facts
             .get(&id)
@@ -714,6 +859,50 @@ impl PageAx {
         !text.trim().is_empty() && !self.find(text, None, 1).is_empty()
     }
 
+    /// The places and states a raw tree reply does not carry: the coordinate space its bounds are in,
+    /// the window it was read against, and each node's own [`PageAx::node_states`]. Written into stage
+    /// B's reply rather than replacing it, so a reader that only knew the old fields sees exactly what
+    /// it saw before, plus these.
+    ///
+    /// A reply holds its nodes three ways, and all three are tagged: the object list `find` and a pruned
+    /// snapshot answer with, AccessKit's pairs of id and node, and stage B's own `juno` map — which is
+    /// what a `tree --json` is keyed by, and the reason its states used to be missing.
+    fn annotate(&self, reply: &mut Value) {
+        let viewport = self.viewport;
+        reply["bounds_coordinate_space"] = json!("document_css");
+        reply["viewport"] = json!(viewport);
+        reply["scroll"] = json!(viewport.map(|[x, y, _, _]| [x, y]));
+        if let Some(nodes) = reply.get_mut("nodes").and_then(Value::as_array_mut) {
+            for node in nodes.iter_mut() {
+                let Some(id) = node_id(node) else { continue };
+                let states = self.node_states(id);
+                match node {
+                    Value::Object(_) => node["states"] = states,
+                    // AccessKit's own form for a node list is a pair of id and node.
+                    Value::Array(pair) if pair.len() == 2 && pair[1].is_object() => {
+                        pair[1]["states"] = states
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(map) = reply.get_mut("juno").and_then(Value::as_object_mut) {
+            for (key, node) in map.iter_mut() {
+                if let (true, Some(id)) = (node.is_object(), lucina_ax::tree::parse_id(key)) {
+                    node["states"] = self.node_states(id);
+                }
+            }
+        }
+    }
+
+    /// Stage B's own tree reply, with [`PageAx::annotate`] on it: what a `tree` request and the reply
+    /// after an act both answer with, so that both say where a node is and what state it is in.
+    pub fn tree_reply(&self, pid: u32) -> Option<Value> {
+        let mut reply = self.snapshot().map(|snapshot| snapshot.reply(pid))?;
+        self.annotate(&mut reply);
+        Some(reply)
+    }
+
     /// Answer one request of `lucina-ax`'s protocol. An admitted action goes to `forward`, as an
     /// `ActionRequest` for Servo.
     pub fn answer(
@@ -730,7 +919,10 @@ impl PageAx {
             return Answer::Reply(refusal("no_page", "no page has loaded yet", None));
         };
         match request {
-            AxRequest::Tree => Answer::Reply(snapshot.reply(pid)),
+            AxRequest::Tree => Answer::Reply(
+                self.tree_reply(pid)
+                    .unwrap_or_else(|| json!({ "ok": true })),
+            ),
             AxRequest::Act {
                 id,
                 action,
@@ -845,6 +1037,31 @@ fn snapshot_root(snapshot: &lucina_ax::Snapshot) -> PageId {
         .unwrap_or(PageId(0))
 }
 
+/// The id a tree reply gives a node by, in either form it may come in: an object with its own `id`, or
+/// AccessKit's pair of id and node.
+fn node_id(node: &Value) -> Option<u64> {
+    match node {
+        Value::Object(_) => node["id"].as_str().and_then(lucina_ax::tree::parse_id),
+        Value::Array(pair) if pair.len() == 2 => match &pair[0] {
+            Value::String(text) => lucina_ax::tree::parse_id(text),
+            other => other.as_u64(),
+        },
+        _ => None,
+    }
+}
+
+/// Each node's parent, from the tree a snapshot holds: what lets a text run be asked where it is by
+/// asking the first thing above it that knows.
+fn parents(snapshot: &lucina_ax::Snapshot) -> HashMap<PageId, PageId> {
+    let mut parents = HashMap::new();
+    for (id, node) in &snapshot.update.nodes {
+        for child in node.children() {
+            parents.insert(*child, *id);
+        }
+    }
+    parents
+}
+
 /// A node's place, as `[x, y, width, height]` in the CSS pixels the tree reports: the document's own
 /// origin, not the window's. A node Servo laid out nowhere has none, and is kept wherever a
 /// viewport is asked for.
@@ -872,6 +1089,47 @@ fn touches([x, y, w, h]: [i32; 4], [vx, vy, vw, vh]: [i32; 4], buffer: Option<[i
         vy.saturating_add(vh).saturating_add(by),
     );
     x < right && x.saturating_add(w) > left && y < bottom && y.saturating_add(h) > top
+}
+
+/// Whether a node sits where the owner can see it: its own box, or the nearest ancestor that carries
+/// one, against the window's rectangle in the document. A page's text runs have no place of their own
+/// and sit where their paragraph does, so a run is on screen when the block holding it is — which is
+/// the difference between an element the owner can point at and one a reader was told was off screen
+/// for no reason. With no window mirrored nothing is off screen, because nothing is known to be
+/// anywhere.
+fn on_screen(
+    snapshot: &lucina_ax::Snapshot,
+    parents: &HashMap<PageId, PageId>,
+    id: PageId,
+    viewport: Option<[i32; 4]>,
+) -> Option<bool> {
+    let viewport = viewport?;
+    let mut here = id;
+    // A page nests deeper than this only to hide something from every reader.
+    for _ in 0..64 {
+        let node = snapshot.node(here.0)?;
+        if let Some(bounds) = bounds(node) {
+            return Some(touches(bounds, viewport, None));
+        }
+        here = *parents.get(&here)?;
+    }
+    None
+}
+
+/// Whether a point is inside the window, in its own CSS pixels: what `click-at` takes, and what makes
+/// a point past the bottom of the window a refusal rather than a click on whatever is behind it. The
+/// window's size is the page's `innerWidth` and `innerHeight`, so this says nothing about how far the
+/// document has scrolled, and nothing about the scale factor the engine maps the point through.
+pub fn point_in_viewport(x: f64, y: f64, viewport: Option<[i32; 4]>) -> bool {
+    let Some([_, _, width, height]) = viewport else {
+        return x.is_finite() && y.is_finite() && x >= 0.0 && y >= 0.0;
+    };
+    x.is_finite()
+        && y.is_finite()
+        && x >= 0.0
+        && y >= 0.0
+        && x < f64::from(width.max(0))
+        && y < f64::from(height.max(0))
 }
 
 /// A role as the tools name it, in the tree's own snake_case (`"button"`, `"password_input"`).
@@ -988,14 +1246,109 @@ pub struct ScreenshotInfo {
 /// A screenshot's answer: the size of the PNG the engine wrote, or why it could not write one.
 pub type ScreenshotResult = Result<ScreenshotInfo, String>;
 
-/// A key a `press` may send, matched against [`PRESS_KEYS`]: the canonical name, or none. Matching
-/// ignores case and surrounding space so that `enter`, ` Enter ` and `Enter` all mean the same key.
+/// A named key, matched against [`PRESS_KEYS`]: the canonical name, or none. Matching ignores case and
+/// surrounding space so that `enter`, ` Enter ` and `Enter` all mean the same key, and takes the short
+/// names a keyboard prints on its own caps.
 fn press_key(key: &str) -> Option<&'static str> {
     let wanted = key.trim();
-    PRESS_KEYS
+    PRESS_KEYS.iter().copied().find(|name| {
+        name.eq_ignore_ascii_case(wanted)
+            || match *name {
+                "Escape" => wanted.eq_ignore_ascii_case("esc"),
+                "Enter" => wanted.eq_ignore_ascii_case("return"),
+                "Delete" => wanted.eq_ignore_ascii_case("del"),
+                "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" => {
+                    wanted.eq_ignore_ascii_case(&name[5..])
+                }
+                "PageUp" => wanted.eq_ignore_ascii_case("pgup"),
+                "PageDown" => wanted.eq_ignore_ascii_case("pgdn"),
+                _ => false,
+            }
+    })
+}
+
+/// A modifier a chord may lead with, as [`PRESS_MODIFIERS`] names it.
+fn press_modifier(name: &str) -> Option<&'static str> {
+    PRESS_MODIFIERS
         .iter()
         .copied()
-        .find(|name| name.eq_ignore_ascii_case(wanted))
+        .find(|modifier| {
+            modifier.eq_ignore_ascii_case(name)
+                || match *modifier {
+                    "Control" => name.eq_ignore_ascii_case("ctrl"),
+                    "Meta" => ["cmd", "command", "super", "win"].iter().any(|other| other.eq_ignore_ascii_case(name)),
+                    "Alt" => name.eq_ignore_ascii_case("option"),
+                    _ => false,
+                }
+        })
+}
+
+/// One key or chord a `press` names, as the page will see it: `Enter`, `é`, `Control+a`,
+/// `Shift+Tab`, `Meta+c`. Returns the canonical spelling — modifiers in the order
+/// [`PRESS_MODIFIERS`] gives them, then the key's own name from [`PRESS_KEYS`] or the character
+/// itself — and an explanation of what it did not recognise when it refuses.
+///
+/// A character carries its own case, except under `Shift`, which is how a real keyboard gives an
+/// upper case letter: `Shift+a` is `Shift+A`. A chord may hold each modifier once and one key, and a
+/// character is a key of its own — `Control+alt+delete` and `Control+alt` are both refused, the second
+/// because it names no key to press.
+pub fn parse_chord(text: &str) -> Result<String, String> {
+    let wanted = text.trim();
+    if wanted.is_empty() {
+        return Err("press names a key".to_string());
+    }
+    let mut parts = wanted.split('+');
+    let last = parts.next_back().ok_or_else(|| key_words())?;
+    let mut modifiers: Vec<&'static str> = Vec::new();
+    for part in parts {
+        let Some(modifier) = press_modifier(part) else {
+            return Err(format!(
+                "press \"{text}\": \"{}\" is not a modifier — say Control, Alt, Shift or Meta",
+                part.trim()
+            ));
+        };
+        if modifiers.contains(&modifier) {
+            return Err(format!("press \"{text}\": {modifier} named twice"));
+        }
+        modifiers.push(modifier);
+    }
+    modifiers.sort_by_key(|modifier| {
+        PRESS_MODIFIERS
+            .iter()
+            .position(|name| name == modifier)
+            .unwrap_or(usize::MAX)
+    });
+    let key = match press_key(last) {
+        Some(name) => name.to_owned(),
+        None => {
+            let name = last.trim();
+            let mut chars = name.chars();
+            match (chars.next(), chars.next()) {
+                (Some(ch), None) if !ch.is_control() && ch != '+' => {
+                    if modifiers.contains(&"Shift") {
+                        ch.to_uppercase().collect()
+                    } else {
+                        ch.to_string()
+                    }
+                }
+                _ => return Err(format!("press \"{text}\": {}", key_words())),
+            }
+        }
+    };
+    let canonical = if modifiers.is_empty() {
+        key
+    } else {
+        format!("{}+{}", modifiers.join("+"), key)
+    };
+    Ok(canonical)
+}
+
+/// What a `press` does take, in the words a refusal says.
+fn key_words() -> String {
+    format!(
+        "say one of {} or one character, with Control, Alt, Shift or Meta before it",
+        PRESS_KEYS.join(", ")
+    )
 }
 
 /// What an `{"op":"inspect"}` asks the live page about. This crate holds only the accessibility
@@ -1070,6 +1423,100 @@ fn inspect_mode(
     }
 }
 
+/// What an element must have become for a `wait` on a selector to answer, as the request names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ElementState {
+    /// The page has the element at all.
+    Attached,
+    /// It has a box the owner could see, and nothing hides it.
+    Visible,
+    /// It is visible and the page would take an edit to it.
+    Enabled,
+    /// The opposite of visible: gone from the page counts as gone from sight, which is what a caller
+    /// waiting for a spinner to stop wants.
+    Hidden,
+}
+
+impl ElementState {
+    pub fn parse(name: &str) -> Result<ElementState, String> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "" | "visible" | "shown" => Ok(ElementState::Visible),
+            "attached" | "present" | "exists" => Ok(ElementState::Attached),
+            "enabled" => Ok(ElementState::Enabled),
+            "hidden" | "gone" => Ok(ElementState::Hidden),
+            other => Err(format!(
+                "state \"{other}\": say attached, visible, enabled or hidden"
+            )),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ElementState::Attached => "attached",
+            ElementState::Visible => "visible",
+            ElementState::Enabled => "enabled",
+            ElementState::Hidden => "hidden",
+        }
+    }
+}
+
+/// What the engine did with a request that needed the page: whether it got there, why not when it did
+/// not, and what it saw when it did. `fields` is the page's own answer — the element it resolved, how
+/// many matched, the point it clicked, the url and focus before and after — and a reply carries it
+/// verbatim, so that the page's words are what the caller reads.
+///
+/// This is one type because every tool that acts needs the same three things said, and because a
+/// refusal has to be as structured as a success: `{"ok":false,"error":"blocked_by"}` is what lets a
+/// caller close a banner instead of clicking again.
+#[derive(Clone, Debug)]
+pub struct ActionOutcome {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub why: Option<String>,
+    pub fields: Value,
+}
+
+impl ActionOutcome {
+    pub fn done(fields: Value) -> ActionOutcome {
+        ActionOutcome {
+            ok: true,
+            error: None,
+            why: None,
+            fields,
+        }
+    }
+
+    pub fn refused(code: &str, why: impl Into<String>, fields: Value) -> ActionOutcome {
+        ActionOutcome {
+            ok: false,
+            error: Some(code.to_owned()),
+            why: Some(why.into()),
+            fields,
+        }
+    }
+
+    /// The engine could not ask the page at all: no script, no frame, no answer in time.
+    pub fn failed(why: impl Into<String>) -> ActionOutcome {
+        ActionOutcome::refused("engine_failed", why, json!({ "dispatched": false }))
+    }
+
+    /// Writes the outcome into a reply: whatever the page said, then the outcome's own three. The order is
+    /// the point — a page that could not read a selector says so in a field it calls `error`, and that is
+    /// the page's word for itself and not the code a caller branches the refusal on.
+    pub fn merge(&self, reply: &mut Value) {
+        if let Some(fields) = self.fields.as_object() {
+            for (key, value) in fields {
+                reply[key] = value.clone();
+            }
+        }
+        reply["ok"] = json!(self.ok);
+        if let (Some(error), Some(why)) = (self.error.as_deref(), self.why.as_deref()) {
+            reply["error"] = json!(error);
+            reply["why"] = json!(why);
+        }
+    }
+}
+
 /// What the socket's thread asks of the engine's.
 #[derive(Debug)]
 pub enum Control {
@@ -1109,8 +1556,9 @@ pub enum Control {
     /// A step through the session history: `back`, `forward` or `reload`. The engine drives it and
     /// mirrors the page; the socket waits for the result the way a `navigate` does.
     History { action: HistoryAction },
-    /// A single key from [`PRESS_KEYS`], sent to the focused element. The engine drives the press
-    /// and mirrors whatever the page did in answer.
+    /// One key or chord, canonicalised by [`parse_chord`]: a named key from [`PRESS_KEYS`], a single
+    /// character, or a modifier chord such as `Control+a`. Sent to whatever the page has focused; the
+    /// engine drives it and mirrors whatever the page did in answer.
     Press { key: String },
     /// Grab the window as a PNG written to `path` and report its size — or why it failed — on
     /// `reply`. The engine owns the pixels; this thread only waits for the answer.
@@ -1131,10 +1579,43 @@ pub enum Control {
         mode: InspectMode,
         reply: std::sync::mpsc::Sender<Result<Value, String>>,
     },
-    /// A real click at `[x, y]`, in the CSS pixels the tree's bounds are in, for the point a node id
-    /// does not reach. The engine drives it and mirrors whatever the page did in answer; the socket
-    /// waits the way a `press` does.
-    ClickAt { x: f32, y: f32 },
+    /// A real click at `[x, y]`, in the window's own CSS pixels — the space `inspect` reports a rect
+    /// in — for the point a node id does not reach. The engine maps the point through the page's
+    /// scroll and the window's scale factor, moves the pointer there, clicks, and answers on `reply`
+    /// with what it hit and what the page did after.
+    ClickAt {
+        x: f32,
+        y: f32,
+        reply: std::sync::mpsc::Sender<ActionOutcome>,
+    },
+    /// What the element a selector names is, as the live page says it right now: how many matched, which
+    /// one was taken, its box in the window's own CSS pixels, whether it is painted, enabled, focused,
+    /// and what is painted over it — plus whether that box moved since the previous probe. This is the
+    /// one question the three element tools and `wait --selector` are built from, and it costs the page
+    /// one script and no clock.
+    Probe {
+        selector: String,
+        nth: Option<usize>,
+        reply: std::sync::mpsc::Sender<ActionOutcome>,
+    },
+    /// `text` as keys to the focused element, or to the one a selector names once it has been focused.
+    /// Real keyboard events, character for character, in any script: a field's own `input` and
+    /// `change` handlers run, which is the only way a page's own script is in on what was typed.
+    /// `clear` takes the field's own content back out by keys first — select all, delete — so that the
+    /// field ends up saying exactly `text`, which is what makes a `fill` a `fill`.
+    TypeText {
+        text: String,
+        selector: Option<String>,
+        nth: Option<usize>,
+        clear: bool,
+        reply: std::sync::mpsc::Sender<ActionOutcome>,
+    },
+    /// Ask the page to say when its own document moves: the engine installs the page's
+    /// `MutationObserver` once and re-arms it here, and a movement wakes whoever is waiting on
+    /// [`PageAx`] the way an embedder's mirror push does. Nothing is answered on a channel and nothing
+    /// is read from the document — this is the reason a wait can notice an element the page reveals on
+    /// its own, which no mirrored state would ever mention.
+    Observe,
 }
 
 /// One of the agent's tool requests, as the socket reads it. Stage B's own `tree` and `act`
@@ -1152,10 +1633,18 @@ pub enum Tool {
         #[serde(default)]
         timeout_ms: u64,
     },
+    /// `{"op":"wait","wait_for":"load|idle|text|selector",…}`: the page, when it is loaded, quiet,
+    /// saying `text`, or holding the element a selector names in the state asked for.
     Wait {
         wait_for: String,
         #[serde(default)]
         text: Option<String>,
+        /// With `wait_for` `selector`: the element to watch.
+        #[serde(default)]
+        selector: Option<String>,
+        /// With `wait_for` `selector`: `visible` when the request names no other.
+        #[serde(default)]
+        state: Option<String>,
         #[serde(default)]
         timeout_ms: u64,
     },
@@ -1186,7 +1675,8 @@ pub enum Tool {
         #[serde(default)]
         timeout_ms: u64,
     },
-    /// `{"op":"press","key":"Enter"}`: one key on the focused element, from [`PRESS_KEYS`].
+    /// `{"op":"press","key":"Enter"}`: one key on the focused element — a name from [`PRESS_KEYS`], a
+    /// single character, or a chord such as `Control+a`. See [`parse_chord`].
     Press { key: String },
     /// `{"op":"screenshot","path":"/abs/out.png"}`: the engine writes the window out as a PNG.
     Screenshot { path: String },
@@ -1210,9 +1700,44 @@ pub enum Tool {
         #[serde(default)]
         overlays: bool,
     },
-    /// `{"op":"click_at","x":500,"y":350}`: a click at a point rather than at a node id.
+    /// `{"op":"click_at","x":500,"y":350}`: a click at a point rather than at a node id. `x` and `y`
+    /// are the window's own CSS pixels — the space an `inspect` rect is in, and a
+    /// `getBoundingClientRect()` answer — so a caller reads a place and clicks that place.
     #[serde(rename = "click_at")]
     ClickAt { x: f32, y: f32 },
+    /// `{"op":"click_selector","selector":"#go","nth":0}`: the element a selector matches, made
+    /// clickable and then clicked with real engine input. `nth` says which of several matches; without
+    /// it, more than one is a refusal rather than a guess.
+    #[serde(rename = "click_selector")]
+    ClickSelector {
+        selector: String,
+        #[serde(default)]
+        nth: Option<usize>,
+        #[serde(default)]
+        timeout_ms: u64,
+    },
+    /// `{"op":"type","text":"æøå","selector":"#name","nth":0}`: keys, not a `.value`. Without a
+    /// selector the page's own focused element takes them.
+    Type {
+        text: String,
+        #[serde(default)]
+        selector: Option<String>,
+        #[serde(default)]
+        nth: Option<usize>,
+        #[serde(default)]
+        timeout_ms: u64,
+    },
+    /// `{"op":"fill","text":"æøå","selector":"#name"}`: the field emptied by keys first, so that it
+    /// ends up saying exactly this.
+    Fill {
+        text: String,
+        #[serde(default)]
+        selector: Option<String>,
+        #[serde(default)]
+        nth: Option<usize>,
+        #[serde(default)]
+        timeout_ms: u64,
+    },
     /// `{"op":"console","limit":50}`: the page's own console lines, answered from the page alone.
     Console {
         #[serde(default)]
@@ -1237,6 +1762,9 @@ enum WaitFor {
     Idle,
     /// The page says `text`, wherever it says it.
     Text,
+    /// The page holds an element in the [`ElementState`] asked for. The live page is what answers this
+    /// one, so it is never waited for from the tree alone: see [`wait_element`].
+    Selector,
 }
 
 impl WaitFor {
@@ -1245,7 +1773,8 @@ impl WaitFor {
             "" | "load" | "loaded" | "complete" => Ok(WaitFor::Load),
             "idle" | "quiet" | "settle" | "settled" => Ok(WaitFor::Idle),
             "text" | "content" => Ok(WaitFor::Text),
-            other => Err(format!("wait_for \"{other}\": say load, idle or text")),
+            "selector" | "element" => Ok(WaitFor::Selector),
+            other => Err(format!("wait_for \"{other}\": say load, idle, text or selector")),
         }
     }
 
@@ -1254,6 +1783,7 @@ impl WaitFor {
             WaitFor::Load => "load",
             WaitFor::Idle => "idle",
             WaitFor::Text => "text",
+            WaitFor::Selector => "selector",
         }
     }
 }
@@ -1299,6 +1829,9 @@ fn parse_line(line: &str) -> Line {
             | "eval"
             | "inspect"
             | "click_at"
+            | "click_selector"
+            | "type"
+            | "fill"
             | "console"
     ) {
         return match serde_json::from_value::<Tool>(value) {
@@ -1322,77 +1855,523 @@ fn wait_ms(ms: u64) -> Duration {
     })
 }
 
+/// Sleeps until the page changes, or `for_` passes. The guard is the page as its caller checked it:
+/// every change the embedder mirrors is counted and announced under this same lock, so the change a
+/// caller waits for cannot arrive between its look and its sleep.
+fn wait_change(guard: MutexGuard<'_, PageAx>, for_: Duration) -> MutexGuard<'_, PageAx> {
+    let wake = guard.wake.clone();
+    let (guard, _) = wake
+        .wait_timeout(guard, for_)
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard
+}
+
 /// Whether the page says the strip looks like this within `budget`. The page is the only thing this
 /// thread and the engine's share, so what the page reports is all either of them can answer with.
 fn wait_strip(page: &Mutex<PageAx>, budget: Duration, wanted: impl Fn(&PageAx) -> bool) -> bool {
-    let started = Instant::now();
+    let until = Instant::now() + budget;
+    let mut guard = page.lock().unwrap();
     loop {
-        if wanted(&page.lock().unwrap()) {
+        if wanted(&guard) {
             return true;
         }
-        if started.elapsed() >= budget {
+        if Instant::now() >= until {
             return false;
         }
-        std::thread::sleep(POLL);
+        guard = wait_change(guard, until.saturating_duration_since(Instant::now()));
     }
 }
 
-/// Wait until the page has changed since `before` and then been quiet for [`QUIET`], or `budget`
-/// has passed.
+/// Wait until the page has changed since `before` and then been quiet for [`QUIET`], or `budget` has
+/// passed. Woken by the page rather than by a clock: a page that answers is read the moment it stops
+/// talking, and one that says nothing costs the budget and no walk of the tree.
 fn settle(page: &Mutex<PageAx>, before: u64, budget: Duration) {
-    let started = Instant::now();
-    let (mut seen, mut quiet) = (before, Instant::now());
-    while started.elapsed() < budget {
-        std::thread::sleep(POLL);
-        let now = page.lock().unwrap().changes();
-        if now != seen {
-            (seen, quiet) = (now, Instant::now());
-        } else if seen != before && quiet.elapsed() >= QUIET {
-            break;
+    let until = Instant::now() + budget;
+    let mut guard = page.lock().unwrap();
+    let (mut seen, mut quiet) = (guard.changes(), Instant::now());
+    while Instant::now() < until {
+        if guard.changes() != seen {
+            (seen, quiet) = (guard.changes(), Instant::now());
+            continue;
         }
+        if seen != before && quiet.elapsed() >= QUIET {
+            return;
+        }
+        // A page that has not moved yet is worth waking for at most as late as the quiet it owes.
+        let wake_at = if seen == before {
+            until
+        } else {
+            (quiet + QUIET).min(until)
+        };
+        guard = wait_change(guard, wake_at.saturating_duration_since(Instant::now()));
     }
 }
 
 /// Wait for the page to be loaded, quiet or saying `text`.
 fn wait_page(
     page: &Mutex<PageAx>,
+    control: &dyn Fn(Control),
     for_: WaitFor,
     text: Option<&str>,
     budget: Duration,
     before: u64,
 ) -> Waited {
     let started = Instant::now();
-    let (mut seen, mut quiet) = (before, Instant::now());
+    let until = started + budget;
+    let mut guard = page.lock().unwrap();
+    let (mut seen, mut quiet) = (guard.changes(), started);
     loop {
-        let met = {
-            let guard = page.lock().unwrap();
-            match for_ {
-                WaitFor::Load => !guard.loading,
-                WaitFor::Idle => guard.changes != before && quiet.elapsed() >= QUIET,
-                WaitFor::Text => text.is_some_and(|text| guard.contains(text)),
-            }
+        let met = match for_ {
+            WaitFor::Load => !guard.loading,
+            // Quiet for [`QUIET`], which a page that has nothing to say already is. Requiring a change
+            // first would make a settled page answer a `wait idle` with a timeout, and a settled page is
+            // exactly what the caller meant.
+            WaitFor::Idle => quiet.elapsed() >= QUIET,
+            WaitFor::Text => text.is_some_and(|text| guard.contains(text)),
+            // Not asked here: an element is a question for the live page, and [`wait_element`] asks it.
+            WaitFor::Selector => false,
         };
         if met {
+            let ms = started.elapsed().as_millis() as u64;
             if for_ == WaitFor::Load {
+                drop(guard);
                 settle(page, before, SETTLE);
             }
-            return Waited {
-                met: true,
-                ms: started.elapsed().as_millis() as u64,
-            };
+            return Waited { met: true, ms };
         }
-        let now = page.lock().unwrap().changes();
-        if now != seen {
-            (seen, quiet) = (now, Instant::now());
-        }
-        if started.elapsed() >= budget {
+        if Instant::now() >= until {
             return Waited {
                 met: false,
                 ms: started.elapsed().as_millis() as u64,
             };
         }
-        std::thread::sleep(POLL);
+        if guard.changes() != seen {
+            (seen, quiet) = (guard.changes(), Instant::now());
+            continue;
+        }
+        // A load is mirrored here by the engine, so only the two that read the document need the page to
+        // report its own movements: text that arrives and a page that goes quiet are both in the
+        // document, and nowhere in what the embedder was ever told.
+        if for_ != WaitFor::Load {
+            drop(guard);
+            control(Control::Observe);
+            guard = page.lock().unwrap();
+            if guard.changes() != seen {
+                (seen, quiet) = (guard.changes(), Instant::now());
+                continue;
+            }
+        }
+        // Waking later than the quiet would prove nothing: `idle` is met by an interval, not by an event.
+        let wake_at = match for_ {
+            WaitFor::Idle => (quiet + QUIET).min(until),
+            _ => until,
+        };
+        guard = wait_change(guard, wake_at.saturating_duration_since(Instant::now()));
     }
+}
+
+/// An element by its place in the page, as a request named it: trimmed, never empty. A selector is the
+/// only way an agent can name something the tree pruned away, so an absent one is a request error and
+/// not a guess at the whole page.
+fn element_selector(selector: String) -> Result<String, String> {
+    let selector = selector.trim();
+    if selector.is_empty() {
+        return Err("an element is named by a css selector".to_string());
+    }
+    Ok(selector.to_owned())
+}
+
+/// Where the page is, in the two words a caller needs after an act: its address, whether it is still
+/// loading, and what it has focused — the element that will take the next key. Mirrored from the page
+/// alone, so it costs no question to the engine and is in every reply.
+fn page_state(page: &PageAx) -> Value {
+    json!({
+        "url": page.url(),
+        "loading": page.loading(),
+        "focused": page.focused(),
+    })
+}
+
+/// The reply to a request the engine had to ask the page about: the page as it stands, with what the
+/// page said about the element merged in — the point it clicked, how many matched, what was painted
+/// over it. A refusal names its `error`, so a caller branches on that instead of reading a tree for a
+/// hint, and an answer that never came is a refusal too: the page may be there and the engine gone.
+fn outcome_reply(
+    page: &Mutex<PageAx>,
+    reply_rx: std::sync::mpsc::Receiver<ActionOutcome>,
+    budget: Duration,
+    tool: &str,
+    pid: u32,
+) -> Value {
+    let outcome = match reply_rx.recv_timeout(budget) {
+        Ok(outcome) => outcome,
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            ActionOutcome::failed(format!("the engine will not answer a {tool}"))
+        }
+        Err(_) => ActionOutcome::failed(format!(
+            "the engine gave no answer to the {tool} in time"
+        )),
+    };
+    let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
+    // The snapshot names this process; the reply answers for the one that was asked.
+    reply["pid"] = json!(pid);
+    reply["tool"] = json!(tool);
+    outcome.merge(&mut reply);
+    reply
+}
+
+/// What the live page says about one element ([`Control::Probe`]): how many a selector matched, which of
+/// them it took, its box in the window's own CSS pixels, and its states. A selector the page cannot parse
+/// is a refusal of its own rather than something to wait for, because waiting for it would wait forever.
+fn probe_element(control: &dyn Fn(Control), selector: &str, nth: Option<usize>) -> Result<Value, Value> {
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel::<ActionOutcome>();
+    control(Control::Probe {
+        selector: selector.to_owned(),
+        nth,
+        reply: reply_tx,
+    });
+    match reply_rx.recv_timeout(ENGINE_WAIT) {
+        Ok(outcome) if outcome.ok => Ok(outcome.fields),
+        Ok(outcome) => {
+            // The page's own words about a selector it could not read arrive in a field it calls `error`,
+            // and they are the refusal's `why`. Left in, they would ride along behind a code that a
+            // caller - and the exit status it is read from - has to be able to trust.
+            let mut fields = outcome.fields;
+            if let Some(object) = fields.as_object_mut() {
+                object.remove("error");
+            }
+            Err(refusal(
+                outcome.error.as_deref().unwrap_or("probe_failed"),
+                outcome
+                    .why
+                    .as_deref()
+                    .unwrap_or("the page would not say what the selector matched"),
+                fields.is_object().then_some(fields),
+            ))
+        }
+        Err(_) => Err(refusal(
+            "probe_failed",
+            "the engine gave no answer about the element",
+            None,
+        )),
+    }
+}
+
+/// Whether the page says the element is in `state`: it is there, it is painted, it can take an action, or
+/// it has gone back out again. `hidden` is the one that a missing element answers, since a page that has
+/// taken a dialog away leaves nothing for the selector to find.
+fn element_met(fields: &Value, state: ElementState) -> bool {
+    let (found, visible, enabled) = (
+        fields["found"].as_bool() == Some(true),
+        fields["visible"].as_bool() == Some(true),
+        fields["enabled"].as_bool() == Some(true),
+    );
+    match state {
+        ElementState::Attached => found,
+        ElementState::Visible => found && visible,
+        ElementState::Enabled => found && visible && enabled,
+        ElementState::Hidden => !found || !visible,
+    }
+}
+
+/// The point a click on this element goes to: the centre of the box the page reported, in the window's
+/// own CSS pixels — the same space `click-at` takes and `inspect` reports rects in.
+fn element_point(fields: &Value) -> Option<[f32; 2]> {
+    let centre = fields["center"].as_array()?;
+    let got = |axis: usize| Some(centre.get(axis)?.as_f64()? as f32);
+    Some([got(0)?, got(1)?])
+}
+
+/// Why an element the page has cannot be acted on yet, as the code a caller branches on and the line that
+/// says it — the list a browser's own automation works through, read off the page's answer: one match or
+/// none, painted, enabled, and taking the events at its own centre rather than having something else
+/// take them. `None` is the answer that means go: the element is actionable.
+fn element_block(selector: &str, nth: Option<usize>, fields: &Value) -> Option<(&'static str, String)> {
+    let matched = fields["matched"].as_u64().unwrap_or(0);
+    if matched == 0 {
+        return Some(("selector_not_found", format!("nothing on the page matches \"{selector}\"")));
+    }
+    if nth.is_none() && matched > 1 {
+        return Some((
+            "selector_ambiguous",
+            format!("\"{selector}\" matched {matched} elements; name one of them with nth"),
+        ));
+    }
+    if fields["found"].as_bool() != Some(true) {
+        return Some((
+            "selector_out_of_range",
+            format!("\"{selector}\" matched {matched} elements, so there is no element {}", nth.unwrap_or(0)),
+        ));
+    }
+    if fields["visible"].as_bool() != Some(true) {
+        return Some((
+            "not_visible",
+            "the element is not painted: hidden, display none, or a box of no size".to_string(),
+        ));
+    }
+    if fields["enabled"].as_bool() != Some(true) {
+        return Some(("disabled", "the element says it is disabled".to_string()));
+    }
+    if fields["receives"].as_bool() != Some(true) {
+        let over = match &fields["blocked_by"] {
+            Value::Object(blocker) => blocker
+                .get("described")
+                .and_then(Value::as_str)
+                .unwrap_or("another element")
+                .to_owned(),
+            _ => "another element".to_string(),
+        };
+        return Some(("blocked_by", format!("{over} is painted over the element")));
+    }
+    if fields["in_window"].as_bool() != Some(true) {
+        return Some((
+            "out_of_viewport",
+            "the element's centre is not inside the window, even after scrolling to it".to_string(),
+        ));
+    }
+    if fields["moved"].as_bool() == Some(true) {
+        return Some((
+            "not_stable",
+            "the element is still moving; its box changed between two looks".to_string(),
+        ));
+    }
+    None
+}
+
+/// The refusal that ended a wait for an element: the reason, and everything the page said about the
+/// element while it was being waited for.
+fn element_refusal(selector: &str, code: &str, why: &str, fields: &Value) -> Value {
+    let mut base = json!({ "selector": selector });
+    if let Some(object) = fields.as_object() {
+        for (key, value) in object {
+            base[key] = value.clone();
+        }
+    }
+    refusal(code, why, Some(base))
+}
+
+/// Ask the page about the element until it can be acted on and has stopped moving, and say the point to
+/// act at. Nothing here waits on a clock: the page is asked once, and asked again only when it has
+/// changed, so a consent wall that lifts is clicked in the moment it lifts and a page that never changes
+/// costs the caller's own budget. Two looks at the box are what "stopped moving" means, the way
+/// Playwright's actionability means it; a page still laying the element out answers `moved` and is asked
+/// again rather than clicked halfway.
+fn aim(
+    page: &Mutex<PageAx>,
+    control: &dyn Fn(Control),
+    selector: &str,
+    nth: Option<usize>,
+    budget: Duration,
+) -> Result<(Value, [f32; 2]), Value> {
+    let until = Instant::now() + budget;
+    let mut guard = page.lock().unwrap();
+    let mut seen = guard.changes();
+    loop {
+        drop(guard);
+        let fields = probe_element(control, selector, nth)?;
+        guard = page.lock().unwrap();
+        let block = match element_block(selector, nth, &fields) {
+            None => match element_point(&fields) {
+                Some(point) => return Ok((fields, point)),
+                // The page said the element is ready and did not say where it is, which is no point to
+                // click at: say so rather than pressing on whatever the window's corner holds.
+                None => {
+                    return Err(element_refusal(
+                        selector,
+                        "probe_failed",
+                        "the page did not say where the element is",
+                        &fields,
+                    ));
+                }
+            },
+            Some(block) => block,
+        };
+        // A selector that names more than one element means the same on every look: that is what the caller
+        // has to fix, not something the page is on its way out of. Everything else - painted over,
+        // disabled, still moving, not there yet - is a state, and is asked again when the page next
+        // changes. (Playwright's strict mode fails the same way.)
+        if block.0 == "selector_ambiguous" {
+            return Err(element_refusal(selector, block.0, &block.1, &fields));
+        }
+        // The page moving is the only reason to look again: an element that changed is an element whose
+        // box, states and overlays have to be read afresh, and one that has not changed says the same.
+        // The page's own document is not mirrored, so it is asked to watch itself: a wall that lifts or a
+        // dialog that appears is a wake from the page, and not a clock this thread wakes on.
+        drop(guard);
+        control(Control::Observe);
+        guard = page.lock().unwrap();
+        while guard.changes() == seen && Instant::now() < until {
+            guard = wait_change(guard, until.saturating_duration_since(Instant::now()));
+        }
+        seen = guard.changes();
+        // Out of budget while asleep, with the reason already in hand: this is the last look's answer, and
+        // asking the page again after the deadline is a look nobody is waiting for.
+        if Instant::now() >= until {
+            return Err(element_refusal(selector, block.0, &block.1, &fields));
+        }
+    }
+}
+
+/// The refusal a wait for an element answers when its budget ran out: the last look's own answer along
+/// with it, and how long the wait took — the number that says nothing was slept past the budget the caller
+/// set. The `ms` is the moment of that last look, not of the giving up, so that a caller can tell a page
+/// that answered slowly from one that never answered.
+fn wait_expired(
+    selector: &str,
+    state: ElementState,
+    budget: Duration,
+    fields: &Value,
+    ms: u64,
+) -> Value {
+    let mut refusal = element_refusal(
+        selector,
+        "wait_timeout",
+        &format!(
+            "no element matching \"{selector}\" became {} within {} ms",
+            state.name(),
+            budget.as_millis()
+        ),
+        fields,
+    );
+    refusal["tool"] = json!("wait");
+    refusal["waited"] = json!({
+        "for": "selector",
+        "selector": selector,
+        "state": state.name(),
+        "met": false,
+        "ms": ms,
+    });
+    refusal
+}
+
+/// `wait --selector`: the same asking as [`aim`], for an element that is only being watched. The state
+/// is the question and the page's own changes are the clock; a wait that runs out answers
+/// `wait_timeout` with what the last look said, so that the caller learns there is a dialog on the page
+/// rather than only that nothing happened.
+fn wait_element(
+    page: &Mutex<PageAx>,
+    control: &dyn Fn(Control),
+    selector: &str,
+    nth: Option<usize>,
+    state: ElementState,
+    budget: Duration,
+    pid: u32,
+) -> Value {
+    let started = Instant::now();
+    let until = started + budget;
+    let mut guard = page.lock().unwrap();
+    let mut seen = guard.changes();
+    loop {
+        drop(guard);
+        let fields = match probe_element(control, selector, nth) {
+            Ok(fields) => fields,
+            Err(mut refusal) => {
+                refusal["tool"] = json!("wait");
+                refusal["selector"] = json!(selector);
+                return refusal;
+            }
+        };
+        let met = element_met(&fields, state);
+        let ms = started.elapsed().as_millis() as u64;
+        guard = page.lock().unwrap();
+        if met {
+            let mut reply = guard.viewport_snapshot(None, MAX_LINES);
+            reply["pid"] = json!(pid);
+            reply["tool"] = json!("wait");
+            reply["selector"] = json!(selector);
+            reply["waited"] = json!({
+                "for": "selector",
+                "selector": selector,
+                "state": state.name(),
+                "met": true,
+                "ms": ms,
+            });
+            for key in ["matched", "index", "rect", "center", "tag", "id", "described"] {
+                if !fields[key].is_null() {
+                    reply[key] = fields[key].clone();
+                }
+            }
+            return reply;
+        }
+        if Instant::now() >= until {
+            return wait_expired(selector, state, budget, &fields, ms);
+        }
+        // The same asking as [`aim`], and for the same reason: the state was not met, and only the page
+        // can say when it has become worth asking again.
+        drop(guard);
+        control(Control::Observe);
+        guard = page.lock().unwrap();
+        while guard.changes() == seen && Instant::now() < until {
+            guard = wait_change(guard, until.saturating_duration_since(Instant::now()));
+        }
+        seen = guard.changes();
+        // Out of budget while asleep: the last look is the answer, and asking the page once more after the
+        // deadline is a look nobody is waiting for.
+        if Instant::now() >= until {
+            return wait_expired(selector, state, budget, &fields, ms);
+        }
+    }
+}
+
+/// `type` and `fill`: the element that is to take the keys, waited for and found the way [`aim`] finds one,
+/// and then real keyboard events ([`Control::TypeText`]) — never a `.value` written from script, which the
+/// page's own `input` handler would never see. With no selector the element the page already has focused
+/// takes them, which is what a person typing does. `clear` is what makes a `fill`: the field's own content
+/// taken back out by keys, so that it ends up saying exactly this.
+fn answer_text(
+    page: &Mutex<PageAx>,
+    control: &dyn Fn(Control),
+    tool: &str,
+    text: String,
+    selector: Option<String>,
+    nth: Option<usize>,
+    clear: bool,
+    timeout_ms: u64,
+    pid: u32,
+) -> Value {
+    let selector = match selector {
+        Some(selector) => match element_selector(selector) {
+            Ok(selector) => Some(selector),
+            Err(why) => return refusal("bad_request", &why, None),
+        },
+        None => None,
+    };
+    // Empty keys are no keys: a caller that means a space writes one, and one that means nothing should
+    // hear that it sent nothing rather than watch a page take a focus for no reason.
+    if text.is_empty() {
+        return refusal("bad_request", &format!("{tool} sends some text"), None);
+    }
+    let budget = wait_ms(timeout_ms);
+    // A key goes to whatever the page has focused, so a field that was named has to be made ready and
+    // taken the focus before the first one: an element behind a dialog would otherwise type into the
+    // dialog, and a page would answer as though nothing was wrong.
+    if let Some(selector) = selector.as_ref() {
+        if let Err(mut refusal) = aim(page, control, selector, nth, budget).map(|aimed| aimed.1) {
+            refusal["tool"] = json!(tool);
+            return refusal;
+        }
+    }
+    let (seen, before) = {
+        let guard = page.lock().unwrap();
+        (guard.changes(), page_state(&guard))
+    };
+    let (reply_tx, reply_rx) = std::sync::mpsc::channel::<ActionOutcome>();
+    control(Control::TypeText {
+        text: text.clone(),
+        selector: selector.clone(),
+        nth,
+        clear,
+        reply: reply_tx,
+    });
+    let mut reply = outcome_reply(page, reply_rx, budget + ENGINE_WAIT, tool, pid);
+    settle(page, seen, SETTLE);
+    reply[if clear { "filled" } else { "typed" }] = json!(text);
+    if let Some(selector) = selector {
+        reply["selector"] = json!(selector);
+    }
+    reply["before"] = before;
+    reply["after"] = page_state(&page.lock().unwrap());
+    reply
 }
 
 /// Answer one of the tools. Every reply carries the page as it is now, so that one round trip gives
@@ -1406,8 +2385,23 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
             text,
             timeout_ms,
         } => {
-            if url.trim().is_empty() {
+            let trimmed = url.trim();
+            if trimmed.is_empty() {
                 return refusal("bad_request", "navigate needs a url", None);
+            }
+            let valid_scheme = trimmed.split_once(':').is_some_and(|(scheme, rest)| {
+                let mut chars = scheme.chars();
+                chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+                    && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+                    && !rest.is_empty()
+                    && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+            });
+            if !valid_scheme {
+                return refusal(
+                    "bad_request",
+                    "navigate url must be an absolute URL with a scheme (e.g. https://...)",
+                    None,
+                );
             }
             let for_ = match WaitFor::parse(wait_for.as_deref().unwrap_or("load")) {
                 Ok(for_) => for_,
@@ -1415,6 +2409,13 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
             };
             if for_ == WaitFor::Text && text.as_deref().is_none_or(|text| text.trim().is_empty()) {
                 return refusal("bad_request", "waiting for text needs the text", None);
+            }
+            if for_ == WaitFor::Selector {
+                return refusal(
+                    "bad_request",
+                    "navigate waits for load, idle or text; a selector is a wait of its own",
+                    None,
+                );
             }
             let budget = wait_ms(timeout_ms);
             let before = {
@@ -1428,32 +2429,65 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 text: text.clone(),
                 timeout_ms: budget.as_millis() as u64,
             });
-            let waited = wait_page(page, for_, text.as_deref(), budget, before);
+            let waited = wait_page(page, control, for_, text.as_deref(), budget, before);
             let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
             reply["tool"] = json!("navigate");
             reply["navigated"] = json!({ "url": url, "waited_for": for_.name(), "met": waited.met, "ms": waited.ms });
+            if !waited.met {
+                reply["ok"] = Value::Bool(false);
+                reply["error"] = json!("wait_timeout");
+                reply["why"] = json!(format!(
+                    "the page did not reach \"{}\" within {} ms",
+                    for_.name(),
+                    budget.as_millis()
+                ));
+            }
             reply
         }
         Tool::Wait {
             wait_for,
             text,
+            selector,
+            state,
             timeout_ms,
         } => {
             let for_ = match WaitFor::parse(&wait_for) {
                 Ok(for_) => for_,
                 Err(why) => return refusal("bad_request", &why, None),
             };
+            let budget = wait_ms(timeout_ms);
+            if for_ == WaitFor::Selector {
+                let Some(selector) = selector
+                    .map(|selector| selector.trim().to_owned())
+                    .filter(|selector| !selector.is_empty())
+                else {
+                    return refusal(
+                        "bad_request",
+                        "waiting for an element names it: pass selector",
+                        None,
+                    );
+                };
+                let state = match state.as_deref() {
+                    Some(state) => match ElementState::parse(state) {
+                        Ok(state) => state,
+                        Err(why) => return refusal("bad_request", &why, None),
+                    },
+                    None => ElementState::Visible,
+                };
+                // The same shape a wait on the page's own state answers with, so that one reader of
+                // `waited` covers both: `met` is the answer, and the page says how long it took.
+                return wait_element(page, control, &selector, None, state, budget, pid);
+            }
             if for_ == WaitFor::Text && text.as_deref().is_none_or(|text| text.trim().is_empty()) {
                 return refusal("bad_request", "waiting for text needs the text", None);
             }
-            let budget = wait_ms(timeout_ms);
             let before = page.lock().unwrap().changes();
             control(Control::Wait {
                 wait_for: for_.name().to_owned(),
                 text: text.clone(),
                 timeout_ms: budget.as_millis() as u64,
             });
-            let waited = wait_page(page, for_, text.as_deref(), budget, before);
+            let waited = wait_page(page, control, for_, text.as_deref(), budget, before);
             let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
             reply["tool"] = json!("wait");
             reply["waited"] = json!({
@@ -1462,6 +2496,25 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 "met": waited.met,
                 "ms": waited.ms,
             });
+            // A wait that timed out is a refusal, not a success with a note on it: the caller asked the
+            // page to be somewhere and it is not there. The tree still rides along, because what the
+            // page says instead is the thing a caller reads next.
+            if !waited.met {
+                reply["ok"] = Value::Bool(false);
+                reply["error"] = json!("wait_timeout");
+                reply["why"] = json!(match for_ {
+                    WaitFor::Text => format!(
+                        "the page never said \"{}\" within {} ms",
+                        text.unwrap_or_default(),
+                        budget.as_millis()
+                    ),
+                    other => format!(
+                        "the page was not {} within {} ms",
+                        other.name(),
+                        budget.as_millis()
+                    ),
+                });
+            }
             reply
         }
         Tool::Tabs { op, id, url } => {
@@ -1516,15 +2569,30 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                     !page.tabs.iter().any(|tab| Some(tab.id) == target)
                 }),
             };
-            json!({
-                "ok": true,
+            let reply = json!({
+                "ok": done,
                 "app": APP,
                 "pid": pid,
                 "tool": "tabs",
                 "op": op,
                 "done": done,
                 "tabs": page.lock().unwrap().tab_values(),
-            })
+            });
+            // A strip that never moved is a refusal, not a success with a note on it: `done` stays for
+            // a caller that only read it, and `error` is what an exit status is taken from.
+            if done {
+                return reply;
+            }
+            let mut refused = refusal(
+                "tab_unchanged",
+                &format!("the strip never showed the {op} it was asked for"),
+                None,
+            );
+            refused["tool"] = json!("tabs");
+            refused["done"] = json!(false);
+            refused["tabs"] = reply["tabs"].clone();
+            refused["op"] = json!(op);
+            refused
         }
         Tool::Find { query, role, limit } => {
             if query.trim().is_empty() {
@@ -1540,6 +2608,8 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 limit,
             });
             let nodes = page.lock().unwrap().find(&query, role.as_deref(), limit);
+            let guard = page.lock().unwrap();
+            let viewport = guard.viewport();
             json!({
                 "ok": true,
                 "app": APP,
@@ -1548,6 +2618,12 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 "query": query,
                 "role": role,
                 "matched": nodes.len(),
+                // A hit off the window carries `in_viewport: false` and a `scroll_into_view` action:
+                // these two say what `in_viewport` was measured against, in the same units as the
+                // nodes' own `bounds`.
+                "bounds_coordinate_space": "document_css",
+                "viewport": viewport,
+                "scroll": viewport.map(|[x, y, _, _]| [x, y]),
                 "nodes": nodes,
             })
         }
@@ -1564,6 +2640,13 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
             if for_ == WaitFor::Text && text.as_deref().is_none_or(|text| text.trim().is_empty()) {
                 return refusal("bad_request", "waiting for text needs the text", None);
             }
+            if for_ == WaitFor::Selector {
+                return refusal(
+                    "bad_request",
+                    "a history step waits for load, idle or text; a selector is a wait of its own",
+                    None,
+                );
+            }
             let budget = wait_ms(timeout_ms);
             // Mark the load in flight before the ask, so that a reply waiting for `load` is not
             // satisfied by the previous page already settled: this is `navigate` without a new url.
@@ -1573,7 +2656,7 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 guard.changes()
             };
             control(Control::History { action });
-            let waited = wait_page(page, for_, text.as_deref(), budget, before);
+            let waited = wait_page(page, control, for_, text.as_deref(), budget, before);
             let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
             reply["tool"] = json!("history");
             reply["history"] = json!({
@@ -1582,26 +2665,35 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
                 "met": waited.met,
                 "ms": waited.ms,
             });
+            if !waited.met {
+                reply["ok"] = Value::Bool(false);
+                reply["error"] = json!("wait_timeout");
+                reply["why"] = json!(format!(
+                    "the page did not reach \"{}\" after {} within {} ms",
+                    for_.name(),
+                    action.name(),
+                    budget.as_millis()
+                ));
+            }
             reply
         }
         Tool::Press { key } => {
-            let Some(canonical) = press_key(&key) else {
-                return refusal(
-                    "bad_request",
-                    "press: Enter, Escape, Tab, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight or Space",
-                    None,
-                );
+            let canonical = match parse_chord(&key) {
+                Ok(canonical) => canonical,
+                Err(why) => return refusal("bad_request", &why, None),
             };
             // A key is acted on and then waited for the way an `act` is: the page answers with an
             // update, then a quarter second without one, at most three seconds.
             let before = page.lock().unwrap().changes();
             control(Control::Press {
-                key: canonical.to_string(),
+                key: canonical.clone(),
             });
             settle(page, before, SETTLE);
             let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
             reply["tool"] = json!("press");
             reply["pressed"] = json!(canonical);
+            // What the press landed on, so a caller knows whether the page moved focus to answer it.
+            reply["page"] = page_state(&page.lock().unwrap());
             reply
         }
         Tool::Screenshot { path } => {
@@ -1752,20 +2844,105 @@ fn answer_tool(page: &Mutex<PageAx>, control: &dyn Fn(Control), tool: Tool, pid:
             // A point is the whole request, so a nonsense one is refused before the engine moves the
             // page: negative and non-finite coordinates are not on any document.
             if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
-                return refusal("bad_request", "click_at takes non-negative x and y", None);
+                return refusal(
+                    "bad_request",
+                    "click_at takes the window's own non-negative CSS pixels",
+                    None,
+                );
             }
-            // A click is acted on and waited for exactly as a `press` is: the page answers with an
-            // update, then a quarter second without one, at most three seconds.
-            let before = page.lock().unwrap().changes();
-            control(Control::ClickAt { x, y });
-            settle(page, before, SETTLE);
-            let mut reply = page.lock().unwrap().viewport_snapshot(None, MAX_LINES);
-            // The snapshot names this process; the reply answers for the one that was asked.
-            reply["pid"] = json!(pid);
-            reply["tool"] = json!("click_at");
+            // The window's size is the page's, mirrored: a point past its right or bottom edge is not
+            // in the page the owner sees, and the engine would click whatever else is there.
+            let viewport = page.lock().unwrap().viewport();
+            if !point_in_viewport(f64::from(x), f64::from(y), viewport) {
+                let mut refused = refusal(
+                    "out_of_viewport",
+                    &format!(
+                        "{} by {} is past the window{}",
+                        x,
+                        y,
+                        viewport.map_or(String::new(), |[_, _, w, h]| format!(
+                            ", which is {w} by {h} CSS pixels"
+                        ))
+                    ),
+                    None,
+                );
+                refused["tool"] = json!("click_at");
+                refused["clicked_at"] = json!([x, y]);
+                return refused;
+            }
+            let (seen, before) = {
+                let guard = page.lock().unwrap();
+                (guard.changes(), page_state(&guard))
+            };
+            let (reply_tx, reply_rx) = std::sync::mpsc::channel::<ActionOutcome>();
+            control(Control::ClickAt {
+                x,
+                y,
+                reply: reply_tx,
+            });
+            let mut reply = outcome_reply(page, reply_rx, ENGINE_WAIT, "click_at", pid);
             reply["clicked_at"] = json!([x, y]);
+            // The click is acted on and then waited for exactly as a `press` is: the page answers with
+            // an update, then a quarter second without one, at most three seconds.
+            settle(page, seen, SETTLE);
+            // Where the page was and where it got to: a click that navigated, opened a dialog or moved
+            // the focus says so here, which is the whole reason a driver reads a reply instead of hoping.
+            reply["before"] = before;
+            reply["after"] = page_state(&page.lock().unwrap());
             reply
         }
+        Tool::ClickSelector {
+            selector,
+            nth,
+            timeout_ms,
+        } => {
+            let selector = match element_selector(selector) {
+                Ok(selector) => selector,
+                Err(why) => return refusal("bad_request", &why, None),
+            };
+            let budget = wait_ms(timeout_ms);
+            // The element is waited for the way a browser's own automation waits for it, and the point its
+            // own box ends up giving is what gets the real input.
+            let (fields, [x, y]) = match aim(page, control, &selector, nth, budget) {
+                Ok(got) => got,
+                Err(mut refusal) => {
+                    refusal["tool"] = json!("click");
+                    return refusal;
+                }
+            };
+            let (seen, before) = {
+                let guard = page.lock().unwrap();
+                (guard.changes(), page_state(&guard))
+            };
+            let (reply_tx, reply_rx) = std::sync::mpsc::channel::<ActionOutcome>();
+            control(Control::ClickAt { x, y, reply: reply_tx });
+            let mut reply = outcome_reply(page, reply_rx, ENGINE_WAIT, "click", pid);
+            settle(page, seen, SETTLE);
+            reply["selector"] = json!(selector);
+            reply["matched"] = fields["matched"].clone();
+            reply["index"] = fields["index"].clone();
+            if let Some(tag) = fields.get("tag").filter(|v| !v.is_null()) {
+                reply["tag"] = tag.clone();
+            }
+            if let Some(described) = fields.get("described").filter(|v| !v.is_null()) {
+                reply["described"] = described.clone();
+            }
+            reply["before"] = before;
+            reply["after"] = page_state(&page.lock().unwrap());
+            reply
+        }
+        Tool::Type {
+            text,
+            selector,
+            nth,
+            timeout_ms,
+        } => answer_text(page, control, "type", text, selector, nth, false, timeout_ms, pid),
+        Tool::Fill {
+            text,
+            selector,
+            nth,
+            timeout_ms,
+        } => answer_text(page, control, "fill", text, selector, nth, true, timeout_ms, pid),
         Tool::Console { limit } => {
             // No engine and no tree walk: the embedder mirrored these lines as the page logged them.
             let entries = page.lock().unwrap().console_entries(limit);
@@ -1865,7 +3042,8 @@ pub fn serve(
                     continue;
                 }
                 let Ok((stream, _)) = listener.accept() else {
-                    std::thread::sleep(POLL);
+                    // A descriptor briefly at its limit: the poll above paces the next try, so this
+                    // costs no CPU and sleeps for nothing.
                     continue;
                 };
                 let Some(line) = read_line(&stream) else {
@@ -1875,10 +3053,14 @@ pub fn serve(
                 if last_request.is_none() {
                     let before = page.lock().unwrap().changes();
                     control(Control::On);
-                    let started = Instant::now();
-                    while !page.lock().unwrap().has_page() && started.elapsed() < FIRST_TREE_WAIT {
-                        std::thread::sleep(POLL);
+                    // The page's first tree is waited for on the page, not on a clock: a small page is
+                    // readable in milliseconds, and a large one as soon as its tree has arrived.
+                    let until = Instant::now() + FIRST_TREE_WAIT;
+                    let mut guard = page.lock().unwrap();
+                    while !guard.has_page() && Instant::now() < until {
+                        guard = wait_change(guard, until.saturating_duration_since(Instant::now()));
                     }
+                    drop(guard);
                     settle(&page, before, SETTLE);
                 }
                 last_request = Some(Instant::now());
@@ -1897,12 +3079,17 @@ pub fn serve(
                             Answer::Reply(reply) => reply,
                             Answer::Forwarded { action } => {
                                 settle(&page, before, SETTLE);
-                                let mut reply = page
-                                    .lock()
-                                    .unwrap()
-                                    .snapshot()
-                                    .map(|snapshot| snapshot.reply(pid))
-                                    .unwrap_or_else(|| json!({ "ok": true }));
+                                let mut reply = {
+                                    let guard = page.lock().unwrap();
+                                    // The tree as it is after the act, and where the page landed: an
+                                    // agent reads one reply and knows both what it did and what came of
+                                    // it, without a second round trip to ask.
+                                    let mut reply = guard
+                                        .tree_reply(pid)
+                                        .unwrap_or_else(|| json!({ "ok": true }));
+                                    reply["page"] = page_state(&guard);
+                                    reply
+                                };
                                 reply["done"] = Value::String(action);
                                 reply
                             }
@@ -1954,7 +3141,7 @@ mod webview_tree_tests {
         }
     }
 
-    /// LN-C164: `WebView::set_accessibility_active(true)` answers the embedder with the wrapper's root
+    /// `WebView::set_accessibility_active(true)` answers the embedder with the wrapper's root
     /// node *before* it returns the id that names it, so the update arrives while the tree is still
     /// unknown and `apply` takes it for a document. Naming the tree afterwards takes the page back.
     #[test]

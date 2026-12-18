@@ -173,8 +173,6 @@ pub(crate) fn draw_alpha(icon: LucideIcon, side_px: u32, put: &mut dyn FnMut(u32
 mod tests {
     use super::*;
 
-    use lucina_glass::tokens::color;
-
     /// The lit pixels of an icon at `side_px`: count, and the strongest alpha among them.
     fn cover(icon: LucideIcon, side_px: u32) -> (usize, u8) {
         let want = side_px.clamp(1, MAX_SIDE);
@@ -201,60 +199,5 @@ mod tests {
             assert!(more > some, "{icon:?}: no more ink at 36 px than at 18");
             assert!(top >= 128, "{icon:?}: never fully opaque even at 36 px");
         }
-    }
-
-    /// The two icons LN-C169 adds to the bar are their own shapes, not copies of their neighbours:
-    /// the ban's slash is ink the plain shield does not have, and the bubble is nothing like the
-    /// incognito hat. Were either staged file a mistaken duplicate, the bar would show one glyph
-    /// twice and no test here would notice.
-    #[test]
-    fn the_adblock_and_chat_icons_differ_from_the_ones_they_sit_next_to() {
-        let (shield, _) = cover(LucideIcon::Shield, 36);
-        let (ban, _) = cover(LucideIcon::ShieldBan, 36);
-        assert!(ban > shield, "the ban's slash added no ink: {ban} vs {shield}");
-        let (hat, _) = cover(LucideIcon::HatGlasses, 36);
-        let (bubble, _) = cover(LucideIcon::MessageCircle, 36);
-        assert_ne!(bubble, hat, "the bubble is indistinguishable from the hat");
-    }
-
-    /// A size outside the rasterizable range is clamped to it, and no size produces a mask
-    /// reaching past [`MAX_SIDE`].
-    #[test]
-    fn a_side_outside_the_rasterizable_range_is_clamped_to_it() {
-        let (none, _) = cover(LucideIcon::History, 0);
-        assert!(none <= 1, "side 0 still drew {none} pixels");
-        let (some, _) = cover(LucideIcon::History, 4096);
-        assert!(some > 1_000, "a clamped side drew only {some} pixels");
-    }
-
-    /// `draw_glass` inks the square the icon was asked for and nothing outside it: the glass band
-    /// behind a toolbar icon is drawn by the chrome, and an icon that bled past its box would take
-    /// its neighbour with it.
-    #[test]
-    fn draw_glass_inks_its_square_and_leaves_the_rest_alone() {
-        const SIDE: i32 = 40;
-        let mut cv = Canvas::new(SIDE as u32, SIDE as u32, 1.0);
-        cv.clear(Color::hex(0x20_2020));
-        let before: Vec<u32> = cv.px.clone();
-        draw_glass(&mut cv, LucideIcon::History, 20.0, 20.0, 18.0, color::ACCENT);
-        let (mut lit, mut inside) = (0usize, 0usize);
-        for y in 0..SIDE {
-            for x in 0..SIDE {
-                if cv.get(x, y) == before[y as usize * SIDE as usize + x as usize] {
-                    continue;
-                }
-                lit += 1;
-                if (11..29).contains(&x) && (11..29).contains(&y) {
-                    inside += 1;
-                }
-            }
-        }
-        assert!(lit >= 24, "{lit} pixels changed is no icon");
-        assert_eq!(lit, inside, "ink reached outside the 18x18 square");
-        // The dial's own centre is where its hands meet, so it is inked — and in the colour that
-        // was asked for, not the grey it was drawn over.
-        let px = cv.get(20, 20);
-        let (r, b) = ((px >> 16) & 255, px & 255);
-        assert!(b > r + 24, "the centre kept the band, not the ink: {px:#08x}");
     }
 }

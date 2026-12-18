@@ -1,9 +1,9 @@
 #!/bin/bash
 # Stage F on a real site: Wikipedia's search, by node id through LucinaNet's accessibility socket.
 set -u
-dir=/home/nez/scratch/stage-f/proof
-bin=/home/nez/scratch/stage-f/target-net/probe/lucinanet-servo
-axctl=/home/nez/scratch/stage-f/target-axtest/debug/examples/axctl
+dir=/home/user/scratch/stage-f/proof
+bin=/home/user/scratch/stage-f/target-net/probe/lucinanet-servo
+axctl=/home/user/scratch/stage-f/target-axtest/debug/examples/axctl
 sock=/run/user/$(id -u)/stage-f/lucinanet-ax.sock
 mkdir -p "$(dirname "$sock")" "$dir/out"
 LUCINANET_AX=$sock xvfb-run -a -s "-screen 0 1280x900x24" nice -n 5 "$bin" --desktop https://en.wikipedia.org/wiki/Main_Page > "$dir/out/wiki-lucinanet.log" 2>&1 &

@@ -408,48 +408,30 @@ mod tests {
 
     const BLOCK0: Verdict = Verdict::Block { rule: 0 };
 
+    /// The anchors: `||` matches the host and its subdomains and nothing inside another host, a path or userinfo;
+    /// `^` matches a slash, a query, a port, an `=` or the end, never a letter or a dot; `|` pins an end; and a fragment
+    /// is not part of the URL a pattern sees.
     #[test]
-    fn domain_anchor_matches_host_and_subdomains() {
+    fn the_anchors_and_separators_of_a_pattern() {
         let e = eng(&["||ads.com^"]);
         assert_eq!(url(&e, "https://ads.com/"), BLOCK0);
         assert_eq!(url(&e, "https://x.ads.com/y?z=1"), BLOCK0);
         assert_eq!(url(&e, "http://ADS.com"), BLOCK0);
         assert_eq!(url(&e, "https://a.b.ads.com:8080/x"), BLOCK0);
-    }
-
-    #[test]
-    fn domain_anchor_does_not_match_inside_other_host() {
-        let e = eng(&["||ads.com^"]);
         assert_eq!(url(&e, "https://badads.com/"), Verdict::Allow);
         assert_eq!(url(&e, "https://ads.community/"), Verdict::Allow);
-    }
-
-    #[test]
-    fn domain_anchor_does_not_match_in_path() {
-        let e = eng(&["||ads.com^"]);
         assert_eq!(url(&e, "https://example.org/?u=ads.com"), Verdict::Allow);
         assert_eq!(url(&e, "https://example.org/ads.com/x"), Verdict::Allow);
         assert_eq!(url(&e, "https://user:ads.com@example.org/"), Verdict::Allow);
-    }
 
-    #[test]
-    fn separator_matches_slash_query_and_end() {
         let e = eng(&["x.test/ads^"]);
         for u in ["https://x.test/ads/", "https://x.test/ads?q=1", "https://x.test/ads", "https://x.test/ads:80", "https://x.test/ads="] {
             assert_eq!(url(&e, u), BLOCK0, "{u}");
         }
-    }
-
-    #[test]
-    fn separator_does_not_match_letters_or_dot() {
-        let e = eng(&["x.test/ads^"]);
         for u in ["https://x.test/adsx", "https://x.test/ads.js", "https://x.test/ads-1", "https://x.test/ads_1", "https://x.test/ads%41", "https://x.test/ads7"] {
             assert_eq!(url(&e, u), Verdict::Allow, "{u}");
         }
-    }
 
-    #[test]
-    fn start_and_end_anchors() {
         let e = eng(&["|https://a.test/x|", "swf|"]);
         assert_eq!(url(&e, "https://a.test/x"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/x?1"), Verdict::Allow);
@@ -459,28 +441,28 @@ mod tests {
         let s = eng(&["|http://"]);
         assert_eq!(url(&s, "http://a.test/"), BLOCK0);
         assert_eq!(url(&s, "https://a.test/?u=http://b"), Verdict::Allow);
+
+        let e = eng(&["/ads|", "/frag"]);
+        assert_eq!(url(&e, "https://a.test/ads#x"), BLOCK0);
+        assert_eq!(url(&e, "https://a.test/#/frag"), Verdict::Allow);
     }
 
+    /// A `*` matches anything, including nothing, and the matcher does not blow up on a long input; a pattern with no
+    /// anchor is a plain substring that matches anywhere.
     #[test]
-    fn wildcard_in_middle() {
+    fn wildcards_and_plain_substrings() {
         let e = eng(&["/ban*ner.gif"]);
         assert_eq!(url(&e, "https://a.test/ban/zz/ner.gif"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/banner.gif"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/banner.png"), Verdict::Allow);
         assert_eq!(url(&e, "https://a.test/ner.gif/ban"), Verdict::Allow);
-    }
 
-    #[test]
-    fn wildcards_do_not_blow_up_on_long_input() {
         let e = eng(&["*a*a*a*a*b", "||a.test/*a*a*a*a*a*b|"]);
         let long = format!("https://a.test/{}", "a".repeat(10_000));
         assert_eq!(url(&e, &long), Verdict::Allow);
         let ending_b = format!("{long}b");
         assert_eq!(url(&e, &ending_b), BLOCK0);
-    }
 
-    #[test]
-    fn plain_substring_matches_anywhere() {
         let e = eng(&["/ads/banner"]);
         assert_eq!(url(&e, "https://a.test/x/ads/banner/1"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/?p=/ads/banner"), BLOCK0);
@@ -488,50 +470,39 @@ mod tests {
     }
 
     #[test]
-    fn case_insensitive_by_default() {
+    fn case_is_folded_unless_the_filter_says_otherwise() {
         let e = eng(&["/AdBanner", "||Ads.Test^"]);
         assert_eq!(url(&e, "https://a.test/adbanner"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/ADBANNER"), BLOCK0);
         assert_eq!(url(&e, "https://ADS.test/"), Verdict::Block { rule: 1 });
-    }
 
-    #[test]
-    fn match_case_is_case_sensitive() {
         let e = eng(&["/AdBanner$match-case"]);
         assert_eq!(url(&e, "https://a.test/AdBanner"), BLOCK0);
         assert_eq!(url(&e, "https://a.test/adbanner"), Verdict::Allow);
         assert_eq!(url(&e, "https://a.test/ADBANNER"), Verdict::Allow);
     }
 
+    /// The party options. `$third-party`/`$3p` folds both hosts to their registrable domain; the `strict` ones compare
+    /// whole hosts; and the page load itself has no source, so it is first party.
     #[test]
-    fn third_party_option_with_given_flag() {
+    fn the_party_options() {
         let e = eng(&["||a.test^$third-party"]);
         let q = |tp| Request { url: "https://a.test/", source_host: Some("a.test"), resource: T::Script, third_party: Some(tp) };
         assert_eq!(e.check(&q(true)), BLOCK0);
         assert_eq!(e.check(&q(false)), Verdict::Allow);
-    }
 
-    #[test]
-    fn third_party_decided_by_hosts() {
         let e = eng(&["||example.com^$third-party", "||other.co.uk^$3p"]);
         assert_eq!(chk(&e, "https://example.com/x", Some("cdn.example.com"), T::Script), Verdict::Allow);
         assert_eq!(chk(&e, "https://example.com/x", Some("elsewhere.org"), T::Script), BLOCK0);
         assert_eq!(chk(&e, "https://other.co.uk/x", Some("example.co.uk"), T::Script), Verdict::Block { rule: 1 });
         assert_eq!(chk(&e, "https://www.other.co.uk/x", Some("other.co.uk"), T::Script), Verdict::Allow);
-        // The page load itself has no source: first party.
         assert_eq!(chk(&e, "https://example.com/", None, T::Script), Verdict::Allow);
-    }
 
-    #[test]
-    fn first_party_option() {
         let e = eng(&["||a.test^$~third-party"]);
         assert_eq!(chk(&e, "https://a.test/", Some("www.a.test"), T::Image), BLOCK0);
         assert_eq!(chk(&e, "https://a.test/", Some("b.test"), T::Image), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", None, T::Image), BLOCK0);
-    }
 
-    #[test]
-    fn strict_party_options_compare_whole_hosts() {
         let e = eng(&["||a.test^$strict1p", "||b.test^$strict3p"]);
         // Same registrable domain, different host: the folded compare calls it first party, the strict one does not.
         assert_eq!(chk(&e, "https://cdn.a.test/", Some("www.a.test"), T::Script), Verdict::Allow);
@@ -540,48 +511,40 @@ mod tests {
         assert_eq!(chk(&e, "https://x.b.test/", Some("b.test"), T::Script), Verdict::Block { rule: 1 });
     }
 
+    /// The type options: a named type matches only itself, `~` excludes, no option at all excludes `$document`, `$all`
+    /// covers every type including `$document`, and `$popup` is its own type.
     #[test]
-    fn type_option_script_only() {
+    fn the_type_options() {
         let e = eng(&["||a.test^$script"]);
         assert_eq!(chk(&e, "https://a.test/", None, T::Script), BLOCK0);
         assert_eq!(chk(&e, "https://a.test/", None, T::Image), Verdict::Allow);
-    }
 
-    #[test]
-    fn negated_type_excludes() {
         let e = eng(&["||a.test^$~script"]);
         assert_eq!(chk(&e, "https://a.test/", None, T::Script), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", None, T::Image), BLOCK0);
         assert_eq!(chk(&e, "https://a.test/", None, T::Document), Verdict::Allow);
-    }
 
-    #[test]
-    fn default_types_exclude_document() {
         let e = eng(&["||a.test^", "||b.test^$document"]);
         assert_eq!(chk(&e, "https://a.test/", None, T::Document), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", None, T::Subdocument), BLOCK0);
         assert_eq!(chk(&e, "https://b.test/", None, T::Document), Verdict::Block { rule: 1 });
         assert_eq!(chk(&e, "https://b.test/", None, T::Script), Verdict::Allow);
-    }
 
-    #[test]
-    fn all_option_covers_every_type_including_document() {
         let e = eng(&["||a.test^$all"]);
         for t in [T::Document, T::Subdocument, T::Script, T::Popup, T::WebSocket, T::Other] {
             assert_eq!(chk(&e, "https://a.test/", None, t), BLOCK0, "{t:?}");
         }
-    }
 
-    #[test]
-    fn popup_is_a_type_of_its_own() {
         let e = eng(&["||a.test^$popup"]);
         assert_eq!(chk(&e, "https://a.test/", None, T::Popup), BLOCK0);
         assert_eq!(chk(&e, "https://a.test/", None, T::Document), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", None, T::Script), Verdict::Allow);
     }
 
+    /// `$domain=` applies to the page host and its parents, with `~` excluding, and a request with no page can only
+    /// satisfy an exclude-only list.
     #[test]
-    fn domain_option_applies_to_source_host_and_parents() {
+    fn the_domain_option() {
         let e = eng(&["||a.test^$domain=pub.com|~sub.pub.com"]);
         assert_eq!(chk(&e, "https://a.test/", Some("pub.com"), T::Script), BLOCK0);
         assert_eq!(chk(&e, "https://a.test/", Some("www.pub.com"), T::Script), BLOCK0);
@@ -590,10 +553,7 @@ mod tests {
         assert_eq!(chk(&e, "https://a.test/", Some("x.sub.pub.com"), T::Script), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", Some("other.com"), T::Script), Verdict::Allow);
         assert_eq!(chk(&e, "https://a.test/", Some("xpub.com"), T::Script), Verdict::Allow);
-    }
 
-    #[test]
-    fn domain_option_none_source_host() {
         let inc = eng(&["||a.test^$domain=pub.com"]);
         assert_eq!(chk(&inc, "https://a.test/", None, T::Script), Verdict::Allow);
         let exc = eng(&["||a.test^$domain=~pub.com"]);
@@ -601,39 +561,27 @@ mod tests {
         assert_eq!(chk(&exc, "https://a.test/", Some("pub.com"), T::Script), Verdict::Allow);
     }
 
+    /// An exception overrides the block filter it covers and is reported as such; `$important` wins over both; the rule
+    /// reported is the first one listed, not the first one matched; and an `@@...$document` exemption carries over to
+    /// everything the exempted page loads.
     #[test]
-    fn exception_overrides_block() {
+    fn exceptions_important_and_which_rule_is_reported() {
         let e = eng(&["||a.test^", "@@||a.test/ok^"]);
         assert_eq!(url(&e, "https://a.test/ok/1"), Verdict::Exception { rule: 1, overridden: 0 });
         assert_eq!(url(&e, "https://a.test/bad"), BLOCK0);
-    }
+        assert_eq!(url(&eng(&["@@||a.test^"]), "https://a.test/"), Verdict::Allow);
 
-    #[test]
-    fn exception_alone_is_allow() {
-        let e = eng(&["@@||a.test^"]);
-        assert_eq!(url(&e, "https://a.test/"), Verdict::Allow);
-    }
-
-    #[test]
-    fn important_beats_exception() {
-        let e = eng(&["||a.test^$important", "@@||a.test^"]);
-        assert_eq!(url(&e, "https://a.test/"), BLOCK0);
+        assert_eq!(url(&eng(&["||a.test^$important", "@@||a.test^"]), "https://a.test/"), BLOCK0);
         let both = eng(&["||a.test^", "||a.test^$important", "@@||a.test^"]);
         assert_eq!(url(&both, "https://a.test/"), Verdict::Block { rule: 1 });
-    }
 
-    #[test]
-    fn first_listed_rule_is_reported() {
         let e = eng(&["||a.test/x", "||a.test^", "/x"]);
         assert_eq!(url(&e, "https://a.test/x"), BLOCK0);
         let e = eng(&["/x", "||a.test^", "||a.test/x"]);
         assert_eq!(url(&e, "https://a.test/x"), BLOCK0);
         let e = eng(&["||a.test^", "@@/x", "@@||a.test/x", "||a.test/x"]);
         assert_eq!(url(&e, "https://a.test/x"), Verdict::Exception { rule: 1, overridden: 0 });
-    }
 
-    #[test]
-    fn document_exception_exempts_page() {
         let e = eng(&["||ads.test^", "@@||pub.com^$document"]);
         let ex = Verdict::Exception { rule: 1, overridden: 0 };
         assert_eq!(chk(&e, "https://ads.test/a.js", Some("pub.com"), T::Script), ex);
@@ -648,6 +596,8 @@ mod tests {
         assert_eq!(chk(&d, "https://ads.test/a.js", Some("pub.com"), T::Script), BLOCK0);
     }
 
+    /// The accepted filters are listed in order, trimmed, with the cosmetic and comment lines left out; an empty engine
+    /// is empty.
     #[test]
     fn rules_returns_filter_text_in_order() {
         let (e, _) = Engine::from_text("! c\n  ||a.test^$script  \r\n\n@@||b.test^\n##.x\n/c/*");
@@ -657,6 +607,7 @@ mod tests {
         assert!(Engine::empty().is_empty());
     }
 
+    /// Fifty thousand rules must not mean fifty thousand candidates per request: the index narrows it to a handful.
     #[test]
     fn index_examines_few_candidates() {
         let lines: Vec<String> = (0..50_000).map(|i| format!("||{i}.example.com^")).collect();

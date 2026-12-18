@@ -97,35 +97,17 @@ mod tests {
         }
     }
 
+    /// The pacer keeps to the fastest video: the shortest interval any live player published, and a new interval from the
+    /// same player replaces its own, so a seek to a faster rendition moves the floor rather than leaving the first guess.
+    /// Publishing nothing forgets the player, and forgetting one that never published is not an error.
     #[test]
-    fn the_fastest_video_is_the_one_the_pacer_keeps_to() {
+    fn the_pacer_keeps_to_the_fastest_video_and_a_new_interval_replaces_the_own() {
         let mut r = held(&[(1, 40_000, 1000), (2, 33_333, 1000), (3, 16_666, 1000)]);
         assert_eq!(r.shortest(2000), 16_666);
         // One player alone: its own interval.
         let mut one = held(&[(7, 33_333, 0)]);
         assert_eq!(one.shortest(1000), 33_333);
-    }
 
-    #[test]
-    fn a_player_that_stopped_publishing_releases_the_pacer() {
-        let mut r = held(&[(1, 33_333, 0)]);
-        assert_eq!(r.shortest(FRESH_US - 1), 33_333);
-        // The last picture was `FRESH_US` ago: paused, ended or gone, and the page is the pacer's business again.
-        assert_eq!(r.shortest(FRESH_US), 0);
-        assert_eq!(r.shortest(FRESH_US * 4), 0);
-        // And it is not merely ignored: the entry goes, so nothing accumulates over a long session.
-        assert!(r.held.is_empty());
-    }
-
-    #[test]
-    fn one_player_going_stale_leaves_the_others() {
-        let mut r = held(&[(1, 33_333, 0), (2, 20_000, FRESH_US - 1)]);
-        assert_eq!(r.shortest(FRESH_US), 20_000);
-        assert_eq!(r.held.keys().copied().collect::<Vec<_>>(), vec![2]);
-    }
-
-    #[test]
-    fn publishing_a_new_interval_replaces_the_players_own() {
         let mut r = Rates::default();
         r.publish(4, 41_666, 0);
         assert_eq!(r.shortest(10), 41_666);
@@ -133,10 +115,7 @@ mod tests {
         r.publish(4, 16_666, 20);
         assert_eq!(r.shortest(30), 16_666);
         assert_eq!(r.held.len(), 1);
-    }
 
-    #[test]
-    fn publishing_nothing_forgets_the_player_and_so_does_forgetting_it() {
         let mut r = Rates::default();
         r.publish(4, 33_333, 0);
         r.publish(4, 0, 10);
@@ -149,9 +128,23 @@ mod tests {
         r.forget(9);
     }
 
+    /// A player that stopped publishing releases the pacer: once its last picture is `FRESH_US` old the page is the pacer's
+    /// business again, and the entry goes rather than accumulating over a long session. One player going stale leaves the
+    /// others alone, and a clock that went backwards cannot underflow an age away and count a stale entry forever.
     #[test]
-    fn a_clock_that_went_backwards_keeps_the_entries() {
-        // `now_us` cannot go back, but a stale entry must not be able to underflow the age away and count forever.
+    fn a_player_that_stopped_publishing_releases_the_pacer() {
+        let mut r = held(&[(1, 33_333, 0)]);
+        assert_eq!(r.shortest(FRESH_US - 1), 33_333);
+        // The last picture was `FRESH_US` ago: paused, ended or gone, and the page is the pacer's business again.
+        assert_eq!(r.shortest(FRESH_US), 0);
+        assert_eq!(r.shortest(FRESH_US * 4), 0);
+        // And it is not merely ignored: the entry goes, so nothing accumulates over a long session.
+        assert!(r.held.is_empty());
+
+        let mut r = held(&[(1, 33_333, 0), (2, 20_000, FRESH_US - 1)]);
+        assert_eq!(r.shortest(FRESH_US), 20_000);
+        assert_eq!(r.held.keys().copied().collect::<Vec<_>>(), vec![2]);
+
         let mut r = held(&[(1, 33_333, 5000)]);
         assert_eq!(r.shortest(4000), 33_333);
     }

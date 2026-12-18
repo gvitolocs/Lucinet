@@ -101,19 +101,18 @@ mod tests {
         Engine::from_lines(lines.iter().copied()).0
     }
 
-    /// The classes a `$redirect` and an exception belong to are decided once, in this order, and a page that mixes them
-    /// has to land on the answer the filter syntax documents rather than on whichever line was written first.
+    /// The classes a `$redirect`, an exception, an `important` rule and a `$badfilter` belong to are decided once, in
+    /// this order, and a page that mixes them has to land on the answer the filter syntax documents rather than on
+    /// whichever line was written first. A verdict names the rule that matched.
     #[test]
-    fn an_important_rule_beats_the_exception_that_covers_it() {
+    fn rule_classes_are_decided_once_and_in_one_order() {
         let e = eng(&["@@||cdn.ads.test/x.js$script", "||cdn.ads.test/x.js$script,important"]);
         assert_eq!(e.decide("https://cdn.ads.test/x.js", "https://news.test/", T::Script, false), Decision::Block { rule_id: 1 });
         // Same two lines the other way round: order in the file is not what decides.
         let e = eng(&["||cdn.ads.test/x.js$script,important", "@@||cdn.ads.test/x.js$script"]);
         assert_eq!(e.decide("https://cdn.ads.test/x.js", "https://news.test/", T::Script, false), Decision::Block { rule_id: 0 });
-    }
 
-    #[test]
-    fn a_badfilter_line_takes_the_rule_it_names_out_of_the_engine() {
+        // A `$badfilter` takes the rule it names out of the engine.
         let e = eng(&["||ads.test^$script", "||ads.test^$badfilter"]);
         assert_eq!(e.decide("https://x.ads.test/a.js", "https://p.test/", T::Script, false), Decision::Allow);
         assert_eq!(e.len(), 0, "the cancelled rule is still listed: {:?}", e.rules());
@@ -128,10 +127,21 @@ mod tests {
         // A badfilter written with `@@` cancels an exception, which is how a list takes back a hole it opened.
         let e = eng(&["@@||ads.test^", "@@||ads.test^$badfilter", "||ads.test^"]);
         assert!(matches!(e.decide("https://x.ads.test/a.js", "https://p.test/", T::Script, false), Decision::Block { .. }));
+
+        let e = eng(&["||a.test^", "||b.test^", "||c.test/marker/"]);
+        for (url, want) in [("https://a.test/x", "||a.test^"), ("https://b.test/x", "||b.test^"), ("https://c.test/marker/y", "||c.test/marker/")] {
+            match e.decide(url, "https://p.test/", T::Script, false) {
+                Decision::Block { rule_id } => assert_eq!(e.rules()[rule_id], want, "{url}"),
+                other => panic!("{url} gave {other:?}"),
+            }
+        }
     }
 
+    /// A `$redirect` cancels the request and serves a constant payload in its place, answered with the kind of thing it
+    /// replaces; `$redirect-rule` is the timid spelling that steps aside for an exception; a payload this crate does not
+    /// carry becomes a block rather than a guess.
     #[test]
-    fn a_redirect_replaces_a_request_an_exception_would_have_passed() {
+    fn a_redirect_replaces_the_request_and_an_unknown_payload_becomes_a_block() {
         let e = eng(&["||ads.test/x.js$redirect=noopjs", "@@||ads.test/x.js"]);
         match e.decide("https://ads.test/x.js", "https://p.test/", T::Script, false) {
             Decision::Redirect { mime, body, rule_id } => {
@@ -145,10 +155,7 @@ mod tests {
         // With no exception to step aside for, `$redirect-rule` gives the same answer as `$redirect`.
         let e = eng(&["||ads.test/x.js$redirect-rule=noopjs"]);
         assert!(matches!(e.decide("https://ads.test/x.js", "https://p.test/", T::Script, false), Decision::Redirect { .. }));
-    }
 
-    #[test]
-    fn each_redirect_option_answers_with_the_kind_of_thing_it_replaces() {
         let e = eng(&[
             "||beacon.test^$empty",
             "||pixel.test^$redirect=1x1.gif,image",
@@ -169,18 +176,18 @@ mod tests {
                 other => panic!("{url} gave {other:?}"),
             }
         }
-    }
 
-    #[test]
-    fn a_redirect_to_a_resource_this_crate_has_not_becomes_a_block() {
         let e = eng(&["||ads.test/x.js$redirect=frobnicate"]);
         assert!(matches!(e.decide("https://ads.test/x.js", "https://p.test/", T::Script, false), Decision::Block { rule_id: 0 }));
         // The list asked for no network request either way, so refusing to guess the payload is the safe half-answer.
         assert_eq!(e.check(&crate::Request { url: "https://ads.test/x.js", source_host: None, resource: T::Script, third_party: None }), Verdict::Block { rule: 0 });
     }
 
+    /// The options a rule carries decide what it matches: `$3p`/`$1p`/`$strict1p`/`$strict3p` against the page behind the
+    /// request, `$document`/`$subdocument` against whether the reader typed the address, `$popup` as its own type, and a
+    /// page-level `$document` exception carrying over to what that page loads.
     #[test]
-    fn party_options_are_decided_from_the_page_behind_the_request() {
+    fn the_options_a_rule_carries_decide_what_it_matches() {
         let e = eng(&["||cdn.test/x.js$3p"]);
         assert_eq!(e.decide("https://cdn.test/x.js", "https://www.cdn.test/page", T::Script, false), Decision::Allow, "same site is first party");
         assert!(matches!(e.decide("https://cdn.test/x.js", "https://news.test/", T::Script, false), Decision::Block { .. }));
@@ -198,28 +205,19 @@ mod tests {
         let e = eng(&["||cdn.test/y.js$strict3p"]);
         assert!(matches!(e.decide("https://cdn.test/y.js", "https://a.cdn.test/", T::Script, false), Decision::Block { .. }), "different host, same site");
         assert_eq!(e.decide("https://cdn.test/y.js", "https://cdn.test/", T::Script, false), Decision::Allow);
-    }
 
-    #[test]
-    fn a_document_type_option_means_a_frame_unless_the_reader_typed_it() {
         let e = eng(&["||ads.test^$document"]);
         assert!(matches!(e.decide("https://ads.test/", "", T::Document, true), Decision::Block { .. }), "top-level");
         assert_eq!(e.decide("https://ads.test/", "https://p.test/", T::Document, false), Decision::Allow, "a frame is not a document");
         let e = eng(&["||ads.test^$subdocument"]);
         assert_eq!(e.decide("https://ads.test/", "", T::Document, true), Decision::Allow);
         assert!(matches!(e.decide("https://ads.test/", "https://p.test/", T::Document, false), Decision::Block { .. }));
-    }
 
-    #[test]
-    fn a_popunder_window_is_a_type_of_its_own() {
         let e = eng(&["||pop.test^$popup"]);
         assert!(matches!(e.decide("https://pop.test/entry", "https://p.test/", T::Popup, false), Decision::Block { rule_id: 0 }));
         assert_eq!(e.decide("https://pop.test/entry", "https://p.test/", T::Script, false), Decision::Allow);
         assert_eq!(e.decide("https://pop.test/entry", "https://p.test/", T::Subdocument, false), Decision::Allow);
-    }
 
-    #[test]
-    fn the_page_level_exception_carries_over_to_what_the_page_loads() {
         let e = eng(&["@@||p.test^$document", "||p.test/static/x.js"]);
         assert_eq!(e.decide("https://p.test/static/x.js", "https://p.test/", T::Script, false), Decision::Allow);
         // Without the exemption the same request is stopped by its own rule.
@@ -242,20 +240,10 @@ mod tests {
         assert!(matches!(e.decide("https://x.test/a.js", "https://news.test/", T::Script, false), Decision::Block { .. }));
     }
 
+    /// `decide` is a wrapper over the same pass `check` makes, so the two cannot disagree about whether a request lives;
+    /// and nothing about a request is assumed to be well formed, whatever the caller passes.
     #[test]
-    fn a_verdict_names_the_rule_that_matched() {
-        let e = eng(&["||a.test^", "||b.test^", "||c.test/marker/"]);
-        for (url, want) in [("https://a.test/x", "||a.test^"), ("https://b.test/x", "||b.test^"), ("https://c.test/marker/y", "||c.test/marker/")] {
-            match e.decide(url, "https://p.test/", T::Script, false) {
-                Decision::Block { rule_id } => assert_eq!(e.rules()[rule_id], want, "{url}"),
-                other => panic!("{url} gave {other:?}"),
-            }
-        }
-    }
-
-    /// `decide` is a wrapper over the same pass `check` makes, so the two cannot disagree about whether a request lives.
-    #[test]
-    fn check_and_decide_agree_on_every_verdict() {
+    fn check_and_decide_agree_and_nothing_is_assumed_to_be_well_formed() {
         let e = eng(&["||a.test^$script", "||a.test/ok", "@@||a.test/ok", "||b.test^$redirect=noopjs", "||c.test^$image"]);
         for url in ["https://a.test/x.js", "https://a.test/ok", "https://b.test/p.js", "https://c.test/i.png", "https://d.test/"] {
             let r = crate::Request { url, source_host: Some("p.test"), resource: T::Script, third_party: None };
@@ -263,10 +251,7 @@ mod tests {
             let decided = !matches!(e.decide(url, "https://p.test/", T::Script, false), Decision::Allow);
             assert_eq!(blocked, decided, "{url}");
         }
-    }
 
-    #[test]
-    fn nothing_about_a_request_is_assumed_to_be_well_formed() {
         let e = eng(&["||a.test^", "@@||a.test/keep", "##.x", "||b.test^$document,popup,important"]);
         for url in ["", "https://", "not a url", "https://a.test", "https://a.test/keep", "ftp://a.test/x", "https://\u{0}a.test/"] {
             for referrer in ["", "https://p.test/", "not a url", "https://a.test/"] {

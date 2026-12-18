@@ -1,4 +1,4 @@
-# Lucinet on iPhone: the glass design
+# LucinaNet on iPhone: the glass design
 
 The desktop's glass look (`docs/design/browser-glass.md`, tokens from the `lucina-glass` kit) on iPhone conventions.
 Swift draws it; every decision (what an address opens, what is recorded, the Incognito switch, the VPN state) is still

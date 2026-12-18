@@ -2060,7 +2060,7 @@ index 000000000..2046fcf13
 @@ -0,0 +1,76 @@
 +#!/usr/bin/env bash
 +# Shows that Verus can fail on the connector rules: each line plants one bug in a copy of dns.rs or slots.rs, and Verus must refuse it.
-+# Run on nezopt from the Servo checkout root, under verify-gate: verify-gate -- components/net_policy/mutants.sh
++# Run on the build host from the Servo checkout root, under verify-gate: verify-gate -- components/net_policy/mutants.sh
 +set -uo pipefail
 +root=$(cd "$(dirname "$0")/../.." && pwd)
 +work=$(mktemp -d "${TMPDIR:-/tmp}/netpolicy-mutants.XXXXXX")
@@ -2519,10 +2519,10 @@ index 000000000..dea071ab2
 +# Verus on the functions that ship, not on a model of them (as LucinaNet raster/verify.sh and LucinaOS scripts/verify-shipped.sh):
 +# a shipped file is plain Rust with its proof in `//@` lines, and what Verus reads is made by mechanical steps only, checked by
 +# undoing them:  `-> T //@ret` becomes `-> (ret: T)`;  `... //@omit` is dropped;  `//@ proof` becomes `proof`.
-+# Run on nezopt through verify-gate, from the Servo checkout root: verify-gate -- components/net_policy/verify.sh
++# Run on the build host through verify-gate, from the Servo checkout root: verify-gate -- components/net_policy/verify.sh
 +set -euo pipefail
 +root=${ROOT_OVERRIDE:-$(cd "$(dirname "$0")/../.." && pwd)}
-+verus=${VERUS:-/home/nez/tools/verus/verus-x86-linux/verus}
++verus=${VERUS:-/home/user/tools/verus/verus-x86-linux/verus}
 +read -r -a files <<< "${FILES:-components/net_policy/src/dns.rs components/net_policy/src/slots.rs}"
 +work=$(mktemp -d "${TMPDIR:-/tmp}/netpolicy-verify.XXXXXX")
 +trap 'rm -rf "$work"' EXIT

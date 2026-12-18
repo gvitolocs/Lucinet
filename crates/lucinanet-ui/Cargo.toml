@@ -7,7 +7,7 @@ publish = false
 license = "MPL-2.0"
 
 [features]
-# A window on a Linux desktop (`--desktop`), for nezopt; Juno builds go without it.
+# A window on a Linux desktop (`--desktop`), for the build host; Juno builds go without it.
 desktop = ["dep:winit", "dep:softbuffer"]
 # Test and measurement doors: `--render`, the scripted session, and the other ways the environment or the command line can
 # start a request or run script (docs/harness-doors.md). OFF by default and in every build that can reach a user; a build
@@ -16,11 +16,10 @@ harness = []
 
 [dependencies]
 keyboard-types = "0.8"
-# LucinaOS main: the Mac preview needs lucina-app with macOS support (66742c78a4)
-# and lucina-glass with the browser widgets (b76584ac31), both merged into this tip.
-# This tip also has 008c7b99a, which takes lucina-app's input_watch off Linux.
-lucina-app = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }
-lucina-glass = { git = "file:///home/nez/Projects/Lucina/LucinaOS", rev = "bf7a783939eaf51b8ab76b3ca4b0852a4660d8cf" }
+# LucinaOS, pinned at `Core::resize`, the macOS lucina-app support (66742c78a4),
+# and the lucina-glass browser widgets (b76584ac31) that the Mac preview needs.
+lucina-app = { git = "file:///home/user/Projects/Lucina/LucinaOS", rev = "46de4bef3257d231f890a38fa18cdf7cd7a72a43" }
+lucina-glass = { git = "file:///home/user/Projects/Lucina/LucinaOS", rev = "46de4bef3257d231f890a38fa18cdf7cd7a72a43" }
 libc = "0.2"
 # Only for the paste trace: `log::info!` on the `paste-trace` target, the same facility `lucinanet-servo`
 # uses and the same one `lucinanet-media` reaches stderr with (`engine.rs` defaults `RUST_LOG` for it).

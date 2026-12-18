@@ -13,7 +13,7 @@ diff against the previous build. It answers "which pages fail" without asking an
 
 Categories (about ten each): search, social, video, news, shopping, reference, developer, finance,
 gov-edu-health, travel-maps, vendor-docs, forums-blogs. Pages in CJK, Arabic, Cyrillic and Devanagari
-(`script=` in the note) also exercise the font fallback (FONT-01).
+(`script=` in the note) also exercise the font fallback.
 
 ## The rules (never broken)
 
@@ -30,12 +30,12 @@ null sink. On macOS the runner also runs `tests/media/sink-check.sh` first.
 
 ## Run it
 
-On nezopt (the normal place):
+On the build host (the normal place):
 
 ```sh
-cd /home/nez/Projects/.worktrees/LucinaNet/<worktree>
+cd /home/user/Projects/.worktrees/LucinaNet/<worktree>
 cargo build --release --manifest-path tools/sweep-score/Cargo.toml     # through bq
-bq run --class long --who site-sweep -- \
+\
   tests/sweep/sweep.sh <engine binary> ~/scratch/lucinanet/site-sweep/run-$(date -u +%Y%m%d) \
     --build-id <commit> --scorer tools/sweep-score/target/release/sweep-score
 ```

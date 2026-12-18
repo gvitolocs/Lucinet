@@ -99,7 +99,7 @@ check "--decide writes no log" test ! -s "$LOG"
 # fakes are honoured ONLY with BUILD_AGENT_TEST=1: each provider, with and without. The values are ones the real
 # provider cannot produce on this Linux host (no pmset/ioreg: AC 0, idle 0, display 0, lid open).
 prov() { HOME=$H "$@"; }
-for pair in ac:1 idle_s:123456 display_asleep:1 lid:closed free_kb:7; do
+for pair in ac:1 idle_s:123456 display_asleep:1 display_held:4 lid:closed free_kb:7; do
     p=${pair%%:*}; v=${pair#*:}
     up=$(echo "$p" | tr 'a-z' 'A-Z')
     withtest=$(env HOME="$H" BUILD_AGENT_TEST=1 "BUILD_AGENT_FAKE_$up=$v" "$AGENT_SH" "$A" --provider "$p")
@@ -113,9 +113,59 @@ done
 echo 5 > "$E/f5"
 eq "fake @file" 5 "$(env HOME="$H" BUILD_AGENT_TEST=1 BUILD_AGENT_FAKE_IDLE_S=@$E/f5 "$AGENT_SH" "$A" --provider idle_s)"
 
-# the fake() branch is dead without BUILD_AGENT_TEST=1 (change 5, no eval): with ALL five fakes set and the switch off,
+# --- C2: presence = idle over the limit but the display held awake (PreventUserIdleDisplaySleep > 0), or unreadable
+decide_with() { # ARGS: IDLE HELD -> the decision line (HELD "-" leaves the fake unset: the real provider runs)
+    if [ "$2" = - ]; then
+        env -u BUILD_AGENT_FAKE_DISPLAY_HELD HOME="$H" BUILD_AGENT_FAKE_IDLE_S="$1" "$AGENT_SH" "$A" --decide
+    else
+        env HOME="$H" BUILD_AGENT_FAKE_IDLE_S="$1" BUILD_AGENT_FAKE_DISPLAY_HELD="$2" "$AGENT_SH" "$A" --decide
+    fi
+}
+printf '%s\n' "$COMMIT" > "$UPD/eligible-commit"; rm -f "$UPD/build-agent-state.json" "$UPD/build-agent.paused"
+printf 'x\n  resolved: %s\n' "$COMMIT" > "$SRC/MANIFEST.txt"
+eq "C2 idle 3600, display held 0: build" "build $COMMIT" "$(decide_with 3600 0)"
+eq "C2 idle 3600, display held 1: present" "skip: user present (display held awake)" "$(decide_with 3600 1)"
+eq "C2 idle 600 (the limit), display held 2: present" "skip: user present (display held awake)" "$(decide_with 600 2)"
+eq "C2 idle 3600, held unreadable (text): present" "skip: user present (display held awake)" "$(decide_with 3600 unreadable)"
+eq "C2 idle 3600, held empty: present" "skip: user present (display held awake)" "$(decide_with 3600 '')"
+eq "C2 idle 599, held 0: still user active" "skip: user active" "$(decide_with 599 0)"
+eq "C2 idle 599, held 3: user active comes first" "skip: user active" "$(decide_with 599 3)"
+# the real provider against the real macOS 27.0.1 output (tests/fixtures/macos-27.0.1/), through a fake pmset the agent finds first on its PATH
+FX=$AGENT_DIR/tests/fixtures/macos-27.0.1
+fake_pmset() { printf '#!/bin/sh\nif [ "$1 $2" = "-g assertions" ]; then %s; else exit 3; fi\n' "$1" > "$H/.cargo/bin/pmset"; chmod +x "$H/.cargo/bin/pmset"; }
+held() { env -u BUILD_AGENT_FAKE_DISPLAY_HELD HOME="$H" BUILD_AGENT_TEST=1 "$AGENT_SH" "$A" --provider display_held; }
+fake_pmset "cat '$FX/pmset-g-assertions.txt'"
+eq "C2 fixture (macOS 27.0.1, PreventUserIdleDisplaySleep 0): count 0" 0 "$(held)"
+eq "C2 fixture: the whole decision builds" "build $COMMIT" "$(decide_with 3600 -)"
+sed 's/^\( *PreventUserIdleDisplaySleep *\)0 *$/\12/' "$FX/pmset-g-assertions.txt" > "$E/assert-held.txt"
+check "C2 the edited fixture really holds the display" grep -q 'PreventUserIdleDisplaySleep *2' "$E/assert-held.txt"
+fake_pmset "cat '$E/assert-held.txt'"
+eq "C2 fixture with the count 2: count 2" 2 "$(held)"
+eq "C2 fixture with the count 2: present" "skip: user present (display held awake)" "$(decide_with 3600 -)"
+grep -v 'PreventUserIdleDisplaySleep' "$FX/pmset-g-assertions.txt" > "$E/assert-noline.txt"
+fake_pmset "cat '$E/assert-noline.txt'"
+eq "C2 no PreventUserIdleDisplaySleep line: unreadable" unreadable "$(held)"
+eq "C2 no line: present" "skip: user present (display held awake)" "$(decide_with 3600 -)"
+fake_pmset "exit 1"
+eq "C2 pmset fails: unreadable" unreadable "$(held)"
+rm -f "$H/.cargo/bin/pmset"
+eq "C2 no pmset at all: unreadable" unreadable "$(held)"
+# the other assertion kinds are not the display's: PreventUserIdleSystemSleep 1 alone is NOT presence
+check "C2 fixture: only PreventUserIdleSystemSleep is held (1), the display line is 0" sh -c "grep -q '^ *PreventUserIdleSystemSleep *1' '$FX/pmset-g-assertions.txt' && grep -q '^ *PreventUserIdleDisplaySleep *0' '$FX/pmset-g-assertions.txt'"
+
+# --- C8: the display-asleep provider is absent on Apple silicon: the real macOS 27.0.1 output is its test
+NOTE=$FX/ioreg-n-IODisplayWrapper.note.txt
+check "C8 fixture: the real ioreg -n IODisplayWrapper output says ZERO lines name the class or its keys" grep -q 'ZERO lines contain IODisplayWrapper, CurrentPowerState or MaxPowerState' "$NOTE"
+eq "C8 fixture: no output line (comments aside) has IODisplayWrapper, CurrentPowerState or MaxPowerState" 0 "$(grep -v '^#' "$NOTE" | grep -Ec 'IODisplayWrapper|CurrentPowerState|MaxPowerState')"
+printf '#!/bin/sh\ncase "$*" in "-n IODisplayWrapper") grep -v "^#" "%s" ;; *) exit 1 ;; esac\n' "$NOTE" > "$H/.cargo/bin/ioreg"; chmod +x "$H/.cargo/bin/ioreg"
+eq "C8 the provider answers 0 (not asleep) on the real macOS output" 0 "$(env -u BUILD_AGENT_FAKE_DISPLAY_ASLEEP HOME="$H" BUILD_AGENT_TEST=1 "$AGENT_SH" "$A" --provider display_asleep)"
+rm -f "$H/.cargo/bin/ioreg"
+eq "C8 the provider answers 0 with no ioreg at all" 0 "$(env -u BUILD_AGENT_FAKE_DISPLAY_ASLEEP HOME="$H" BUILD_AGENT_TEST=1 "$AGENT_SH" "$A" --provider display_asleep)"
+
+
+# the fake() branch is dead without BUILD_AGENT_TEST=1 (change 5, no eval): with ALL six fakes set and the switch off,
 # a whole --decide ignores them and decides from the real providers (no pmset here: not on AC power)
-dead=$(env -u BUILD_AGENT_TEST HOME="$H" BUILD_AGENT_FAKE_AC=1 BUILD_AGENT_FAKE_IDLE_S=3600 BUILD_AGENT_FAKE_DISPLAY_ASLEEP=1 BUILD_AGENT_FAKE_LID=open BUILD_AGENT_FAKE_FREE_KB=99999999 "$AGENT_SH" "$A" --decide)
-eq "all five fakes set, no BUILD_AGENT_TEST: ignored" "skip: not on AC power" "$dead"
+dead=$(env -u BUILD_AGENT_TEST HOME="$H" BUILD_AGENT_FAKE_AC=1 BUILD_AGENT_FAKE_IDLE_S=3600 BUILD_AGENT_FAKE_DISPLAY_ASLEEP=1 BUILD_AGENT_FAKE_DISPLAY_HELD=0 BUILD_AGENT_FAKE_LID=open BUILD_AGENT_FAKE_FREE_KB=99999999 "$AGENT_SH" "$A" --decide)
+eq "all six fakes set, no BUILD_AGENT_TEST: ignored" "skip: not on AC power" "$dead"
 
 summary

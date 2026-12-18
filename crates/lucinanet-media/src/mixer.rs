@@ -14,7 +14,7 @@
 //! clock a `<video>` follows.
 //!
 //! The device is opened when something plays and let go 2 s after the last sound, so the Video app or the music player can have it.
-//! Where there is no device (nezopt, QEMU, the device taken by another program) a stand-in plays at real time to nowhere, so the clock
+//! Where there is no device (the build host, QEMU, the device taken by another program) a stand-in plays at real time to nowhere, so the clock
 //! and everything that follows it behave the same; `LUCINANET_MEDIA_WAV=<path>` also writes what is mixed to a WAV file, for tests.
 //! `LUCINANET_MEDIA_SINK=none` takes that stand-in from the start, without asking any device for a stream, which is how a headless run
 //! of a page with sound keeps the room quiet.
@@ -36,8 +36,17 @@ const BLOCK: usize = 480;
 const LEAD: u64 = 4_800;
 /// What a stream holds before `push` waits: 1 s.
 pub const STREAM_CAP: usize = RATE as usize * 2;
-/// The device's own level when LucinaNet opens it, as the Video app and the music player start; a page's volume scales under it.
-const DEVICE_DB: i32 = -24;
+/// The level of Juno's own audio device when LucinaNet opens it, as the Video app and the music player start; a page's
+/// volume scales under it. Juno has no system volume above this device, so the level is set here.
+const JUNO_DEVICE_DB: i32 = -24;
+
+/// The level the mixer sets on a device it has just opened. Where CoreAudio is the output (macOS) it is 0 dB: the OS and
+/// the user's volume keys own the level there, and a page at volume 1.0 is full-scale PCM, as in every other browser.
+/// Holding it 24 dB down (gain 0.063, about a sixteenth of the amplitude) made LucinaNet much quieter than Chrome at the
+/// same system volume.
+fn device_db(macos: bool) -> i32 {
+    if macos { 0 } else { JUNO_DEVICE_DB }
+}
 /// Let go of the device after this much silence.
 const IDLE_CLOSE: Duration = Duration::from_secs(2);
 
@@ -219,7 +228,7 @@ impl Stream {
             // A resume releases the latch whether or not the flag changed. `playing` is written from two places (the player's
             // thread and the sound thread, each with its own copy), so a resume can arrive with `held` still set from a pause
             // and the flag already true: the mixer would go on draining the ring while `position_us` answered the pause-time
-            // frame for ever (NAV-05 face F4).
+            // frame for ever (case F4).
             let latched = if playing { st.held.take() } else { None };
             if let Some(h) = latched {
                 // Frames mixed but not heard before the pause are lost with the device's queue only if it drained; count from what
@@ -375,7 +384,7 @@ fn run(shared: Arc<Shared>, open: Box<dyn Fn() -> Box<dyn Sink> + Send>) {
         }
         if sink.is_none() {
             let mut d = open();
-            d.set_volume(DEVICE_DB);
+            d.set_volume(device_db(cfg!(target_os = "macos")));
             sink = Some(d);
             s.written = 0;
             s.played = 0;
@@ -674,8 +683,33 @@ mod tests {
         }
     }
 
+    /// The Mac's output is not attenuated by the mixer (the quiet-next-to-Chrome bug was a fixed -24 dB there); Juno's own
+    /// device keeps its opening level. And the sink is chosen from the value, never from the process: `none` and `null` in
+    /// any casing ask for the stand-in, and anything else is unknown and kept as it was for the warning.
     #[test]
-    fn two_streams_sum_and_each_knows_its_position() {
+    fn the_device_level_and_the_sink_choice_are_read_from_values() {
+        assert_eq!(device_db(true), 0);
+        assert_eq!(device_db(false), -24);
+        let full = 10f32.powf(device_db(true) as f32 / 20.0).min(1.0);
+        assert_eq!(full, 1.0, "a page at volume 1.0 is full-scale PCM");
+
+        assert_eq!(sink_choice(None), SinkChoice::Device, "unset plays as it always did");
+        assert_eq!(sink_choice(Some(OsStr::new(""))), SinkChoice::Device, "empty asks for nothing");
+        assert_eq!(sink_choice(Some(OsStr::new("none"))), SinkChoice::Nowhere);
+        assert_eq!(sink_choice(Some(OsStr::new("null"))), SinkChoice::Nowhere);
+        assert_eq!(sink_choice(Some(OsStr::new("NONE"))), SinkChoice::Nowhere, "a capital must not turn the sound back on");
+        for garbage in ["off", "0", "false", "nod", " none"] {
+            match sink_choice(Some(OsStr::new(garbage))) {
+                SinkChoice::Unknown(v) => assert_eq!(v, garbage, "kept for the warning"),
+                other => panic!("{garbage:?} is not unknown to it: {other:?}"),
+            }
+        }
+    }
+
+    /// Two streams sum into the one device and each knows where it is; a pause holds the position it was at while the
+    /// device carries on, and the gain scales what the device hears.
+    #[test]
+    fn two_streams_sum_and_each_knows_its_position_and_a_pause_holds_it() {
         let fake = Fake::default();
         let f2 = fake.clone();
         let mixer = Mixer::start(Box::new(move || Box::new(f2.clone())));
@@ -700,10 +734,7 @@ mod tests {
         fake.0.lock().unwrap().1 = 960;
         wait_until(|| a.position_us() == Some(1_020_000));
         assert_eq!(b.position_us(), Some(10_000), "b stops at its last frame");
-    }
 
-    #[test]
-    fn a_pause_holds_the_position_and_volume_scales() {
         let fake = Fake::default();
         let f2 = fake.clone();
         let mixer = Mixer::start(Box::new(move || Box::new(f2.clone())));
@@ -722,7 +753,7 @@ mod tests {
         assert_eq!(a.position_us(), Some(10_000));
     }
 
-    /// NAV-05 face F4: the position latch outliving the pause it was set for. `playing` has two writers — the player's thread
+    /// case F4: the position latch outliving the pause it was set for. `playing` has two writers — the player's thread
     /// writes it directly, the sound thread writes it from its own copy of the truth — so a resume can arrive with the flag
     /// already true and `held` still set. The mixer then goes on draining the ring while `position_us` answers the pause-time
     /// frame, and the page's clock stands still for as long as it is asked. A resume releases the latch, flag changed or not.
@@ -778,28 +809,9 @@ mod tests {
         assert_eq!(n.played_frames(), 14_880);
         pass(5);
         assert_eq!(n.played_frames(), 14_880, "and no further");
-    }
 
-    #[test]
-    fn the_sink_choice_reads_a_value_and_not_the_process() {
-        assert_eq!(sink_choice(None), SinkChoice::Device, "unset plays as it always did");
-        assert_eq!(sink_choice(Some(OsStr::new(""))), SinkChoice::Device, "empty asks for nothing");
-        assert_eq!(sink_choice(Some(OsStr::new("none"))), SinkChoice::Nowhere);
-        assert_eq!(sink_choice(Some(OsStr::new("null"))), SinkChoice::Nowhere);
-        assert_eq!(sink_choice(Some(OsStr::new("NONE"))), SinkChoice::Nowhere, "a capital must not turn the sound back on");
-        for garbage in ["off", "0", "false", "nod", " none"] {
-            match sink_choice(Some(OsStr::new(garbage))) {
-                SinkChoice::Unknown(v) => assert_eq!(v, garbage, "kept for the warning"),
-                other => panic!("{garbage:?} is not unknown to it: {other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn none_is_the_stand_in_and_a_whole_ring_is_heard_without_a_device() {
-        // What the `none` choice opens. `base_sink` is not called, so this says nothing about a device and plays
-        // nothing anywhere, on any OS: the point of the choice is that no device is ever asked.
-        assert_eq!(sink_choice(Some(OsStr::new("none"))), SinkChoice::Nowhere);
+        // The `none` choice opens this stand-in: `base_sink` is not called, so no device is ever asked and nothing is
+        // played anywhere, on any OS. A whole ring is still heard through it, at real time.
         let mixer = Mixer::start(Box::new(|| Box::new(Nowhere::default())));
         let a = mixer.stream();
         a.flush(0);

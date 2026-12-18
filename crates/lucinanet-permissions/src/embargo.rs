@@ -61,8 +61,10 @@ impl Counters {
 mod tests {
     use super::*;
 
+    /// Chromium's limits: three dismissals or four ignores start a seven-day embargo, and neither count is reset
+    /// when it does. A counter already at the top of its type saturates rather than wrapping.
     #[test]
-    fn counters_start_embargo_at_the_limits() {
+    fn counters_start_embargo_at_the_limits_and_saturate_at_the_end_of_time() {
         let mut c = Counters::default();
         c.dismissed(10);
         c.dismissed(20);
@@ -76,14 +78,22 @@ mod tests {
         assert!(i.until.is_none());
         i.ignored(3);
         assert_eq!(i.until, Some(3 + 7 * DAY_US));
-    }
 
-    #[test]
-    fn counters_saturate_at_the_end_of_time() {
+        // Two causes at once: the embargo in force is the later end.
+        let mut both = Counters::default();
+        for _ in 0..3 {
+            both.dismissed(100);
+        }
+        for _ in 0..4 {
+            both.ignored(200);
+        }
+        assert_eq!(both.active_until(201), Some(200 + 7 * DAY_US));
+
         let mut c = Counters { dismissals: u32::MAX, ignores: u32::MAX, until: None };
         c.dismissed(i64::MAX);
         c.ignored(i64::MAX);
         assert_eq!(c.until, Some(i64::MAX));
         assert_eq!(c.dismissals, u32::MAX);
+        assert!(!c.is_empty());
     }
 }

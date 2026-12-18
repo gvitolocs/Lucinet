@@ -1,8 +1,8 @@
 #!/bin/bash
 # Read the tree after the page has settled, in --render mode (no window, as the laptop test runs).
-bin=${BIN:-/home/nez/scratch/stage-f/target-net/probe/lucinanet-servo}
-axctl=/home/nez/scratch/stage-f/target-axtest/debug/examples/axctl
-out=/home/nez/scratch/stage-f/proof/out; sock=/run/user/$(id -u)/stage-f/render-ax.sock; rm -f $sock
+bin=${BIN:-/home/user/scratch/stage-f/target-net/probe/lucinanet-servo}
+axctl=/home/user/scratch/stage-f/target-axtest/debug/examples/axctl
+out=/home/user/scratch/stage-f/proof/out; sock=/run/user/$(id -u)/stage-f/render-ax.sock; rm -f $sock
 U='https://en.wikipedia.org/wiki/Rust_(programming_language)'
 LUCINANET_AX=$sock LUCINANET_IDLE_TEST=25 timeout 90 "$bin" --render "$U" /tmp/stagef-r.png 1280x700 > $out/render-read.log 2>&1 &
 p=$!

@@ -141,91 +141,51 @@ pub fn write(records: &[Vec<String>]) -> String {
 mod tests {
     use super::*;
 
+    /// Every shape a password export arrives in: plain rows, CRLF and bare CR record ends, quoted fields holding
+    /// commas and newlines, a doubled quote as one quote, empty fields kept rather than dropped, a byte order
+    /// mark that is not part of the first header, and a file of nothing.
     #[test]
-    fn plain_rows() {
+    fn parse_reads_the_shapes_an_export_writes() {
         assert_eq!(parse("a,b,c\nd,e").unwrap(), vec![vec!["a", "b", "c"], vec!["d", "e"]]);
-    }
-
-    #[test]
-    fn crlf_and_bare_cr_end_a_record() {
         assert_eq!(parse("a,b\r\nc,d\r\n").unwrap(), vec![vec!["a", "b"], vec!["c", "d"]]);
         assert_eq!(parse("a,b\rc,d").unwrap(), vec![vec!["a", "b"], vec!["c", "d"]]);
-    }
+        // A record ending the file is still a record.
+        assert_eq!(parse("a,b\r\n").unwrap(), vec![vec!["a", "b"]]);
+        assert_eq!(parse("").unwrap(), Vec::<Vec<String>>::new());
+        assert_eq!(parse("\r\n").unwrap(), vec![vec![""]]);
 
-    #[test]
-    fn quoted_fields_hold_commas_and_newlines() {
         let rows = parse("GitHub,https://github.com,\"a,b\",\"line1\nline2\"").unwrap();
         assert_eq!(rows[0][2], "a,b");
         assert_eq!(rows[0][3], "line1\nline2");
-    }
-
-    #[test]
-    fn doubled_quote_is_one_quote() {
         assert_eq!(parse("\"say \"\"hi\"\"\"").unwrap(), vec![vec!["say \"hi\""]]);
-    }
-
-    #[test]
-    fn empty_fields_survive_and_are_not_dropped() {
         // ",,," is four empty fields, not three: separators count, not the values between them.
         assert_eq!(
             parse("a,,c,,\n,,,").unwrap(),
             vec![vec!["a", "", "c", "", ""], vec!["", "", "", ""]]
         );
-    }
-
-    #[test]
-    fn quoted_empty_field_is_still_a_field() {
         assert_eq!(parse("\"\"").unwrap(), vec![vec![""]]);
         assert_eq!(parse("a,\"\",b").unwrap(), vec![vec!["a", "", "b"]]);
-    }
-
-    #[test]
-    fn byte_order_mark_is_not_part_of_the_first_header() {
         assert_eq!(parse("\u{feff}name,url\nGitHub,x").unwrap(), vec![vec!["name", "url"], vec!["GitHub", "x"]]);
+        assert_eq!(parse("note\r\n\"two\nlines\"\r\nlast").unwrap(), vec![vec!["note"], vec!["two\nlines"], vec!["last"]]);
+        // A stray quote outside a quoted field is kept, not swallowed.
+        assert_eq!(parse("a\"b,c").unwrap(), vec![vec!["a\"b", "c"]]);
+        assert_eq!(parse("\"ab\"cd,e").unwrap(), vec![vec!["abcd", "e"]]);
+        assert_eq!(parse("münchen,café").unwrap(), vec![vec!["münchen", "café"]]);
     }
 
-    #[test]
-    fn a_file_of_nothing_has_no_rows() {
-        assert_eq!(parse("").unwrap(), Vec::<Vec<String>>::new());
-        assert_eq!(parse("\r\n").unwrap(), vec![vec![""]]);
-    }
-
-    #[test]
-    fn a_record_ending_the_file_is_still_a_record() {
-        assert_eq!(parse("a,b\r\n").unwrap(), vec![vec!["a", "b"]]);
-    }
-
+    /// An unterminated quote is an error naming the row, not a hang and not a short read.
     #[test]
     fn unterminated_quote_is_an_error_not_a_hang() {
         assert_eq!(parse("a,\"b,c").unwrap_err(), Error::UnterminatedQuote { row: 1 });
         assert_eq!(parse("x\ny\n\"oops").unwrap_err(), Error::UnterminatedQuote { row: 3 });
     }
 
-    #[test]
-    fn a_stray_quote_outside_a_quoted_field_is_kept() {
-        assert_eq!(parse("a\"b,c").unwrap(), vec![vec!["a\"b", "c"]]);
-        assert_eq!(parse("\"ab\"cd,e").unwrap(), vec![vec!["abcd", "e"]]);
-    }
-
-    #[test]
-    fn newline_inside_quotes_does_not_split_the_record() {
-        let rows = parse("note\r\n\"two\nlines\"\r\nlast").unwrap();
-        assert_eq!(rows, vec![vec!["note"], vec!["two\nlines"], vec!["last"]]);
-    }
-
-    #[test]
-    fn non_ascii_survives_the_split() {
-        assert_eq!(parse("münchen,café").unwrap(), vec![vec!["münchen", "café"]]);
-    }
-
-    #[test]
-    fn write_quotes_only_what_needs_it() {
-        let out = write(&[vec!["a".into(), "b,c".into(), "d\ne".into(), "f\"g".into()]]);
-        assert_eq!(out, "a,\"b,c\",\"d\ne\",\"f\"\"g\"\r\n");
-    }
-
+    /// Only what needs quoting is quoted, and writing then parsing is the identity: the round trip a stored
+    /// password store makes on every save.
     #[test]
     fn write_then_parse_is_the_identity() {
+        assert_eq!(write(&[vec!["a".into(), "b,c".into(), "d\ne".into(), "f\"g".into()]]), "a,\"b,c\",\"d\ne\",\"f\"\"g\"\r\n");
+
         let rows: Vec<Vec<String>> = vec![
             vec!["name".into(), "url".into(), "".into(), "p".into(), "note".into()],
             vec!["GitHub".into(), "https://github.com".into(), "a@b.c".into(), "x,\"y".into(), "l1\nl2\r\nl3".into()],

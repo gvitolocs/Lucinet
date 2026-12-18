@@ -174,7 +174,7 @@ there is no `NOTICE` file (see Licences).
     `search` takes an explicit `from` instead of reading a selection, `State` carries `wrapped` instead of returning a
     result code, and `Pos` names a run index instead of a DOM node. The `CounterStyle` enum exists because two
     wordings were specified; `Firefox` is the one the browser actually shows.
-12. **`State::epoch`, the find's stamp.** *Ours, and not from a browser: the change brief (LN-C107) asks for it.*
+12. **`State::epoch`, the find's stamp.** *Ours, and not from a browser: the change brief asks for it.*
     The bar reads the page through the engine, so an answer can land after a later `search` or `refresh` has
     already re-derived the matches from the page as it is now, and painting the older one would highlight ranges
     of text that is gone. Each of those two calls therefore counts a private `u64` up by one and stamps the

@@ -44,7 +44,7 @@ index bf3c5808b..7fd862fe9 100644
  
  [target.'cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))'.dependencies]
 -freetype-sys = { workspace = true }
-+lucina-fontface = { path = "/home/nez/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-fontface" }
++lucina-fontface = { path = "/home/user/Projects/Lucina/LucinaNet-fonts-rs/crates/lucina-fontface" }
  servo-allocator = { workspace = true }
  
  [target.'cfg(all(any(target_os = "linux", target_os = "freebsd"), not(target_env = "ohos")))'.dependencies]

@@ -151,8 +151,9 @@ mod tests {
         matches!(decide(url, referrer, T::Script, false), Decision::Block { .. })
     }
 
+    /// The shipped text parses with nothing left out, and the engine is built once and shared.
     #[test]
-    fn the_shipped_text_is_all_understood() {
+    fn the_shipped_text_parses_and_the_engine_is_built_once() {
         let (again, report) = Engine::from_lines(RULES.lines().chain(COSMETICS.lines()));
         assert_eq!(report.invalid, Vec::new(), "{:?}", report.invalid);
         assert_eq!(report.unsupported, Vec::new(), "{:?}", report.unsupported);
@@ -160,16 +161,15 @@ mod tests {
         assert_eq!(report.cosmetic_skipped, COSMETICS.lines().filter(|l| l.contains("##")).count());
         assert_eq!(again.len(), Engine::builtin().len());
         assert_eq!(again.cosmetics().len(), 9);
-    }
-
-    #[test]
-    fn it_is_the_same_engine_every_time() {
         assert!(std::ptr::eq(Engine::builtin(), Engine::builtin()));
         assert!(Engine::builtin().len() > 40, "only {} rules", Engine::builtin().len());
     }
 
+    /// The endpoints are stopped — a cancel, or the stub that keeps the loader running — on the host and on its
+    /// subdomains, and the loader scripts themselves are answered with the empty script rather than cancelled, because
+    /// the loader's own `onerror` path is what paints the rest of the article.
     #[test]
-    fn ad_and_tracker_endpoints_are_blocked() {
+    fn the_endpoints_are_blocked_and_the_loaders_are_stubbed() {
         for host in [
             "doubleclick.net",
             "googlesyndication.com",
@@ -223,10 +223,7 @@ mod tests {
         }
         // The pixel endpoint, on a host that is otherwise the social site the reader signed into.
         assert!(blocked("https://www.facebook.com/tr?id=1&ev=PageView", "https://www.example.com/"));
-    }
 
-    #[test]
-    fn ad_loader_scripts_are_answered_with_a_stub_not_a_cancel() {
         for url in [
             "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
             "https://securepubads.g.doubleclick.net/gpt.js",
@@ -241,6 +238,18 @@ mod tests {
                     assert_eq!(body, b"(() => {})();", "{url}");
                 }
                 other => panic!("{url} gave {other:?}"),
+            }
+        }
+
+        for url in [
+            "https://www.google-analytics.com/analytics.js",
+            "https://static.hotjar.com/c/hotjar-1234.js",
+            "https://criteo.net/tag",
+            "https://cdn.taboola.com/libtrc/x/loading.js",
+            "https://pagead2.googlesyndication.com/bg/x.gif",
+        ] {
+            for page in ["https://pokoin.com/feed", "https://news.example.org/article"] {
+                assert_ne!(decide(url, page, T::Script, false), Decision::Allow, "{url} from {page}");
             }
         }
     }
@@ -267,7 +276,7 @@ mod tests {
         }
     }
 
-    /// LN-C172: the hosts a live session walked into, on the streaming and video pages a reader typed. Each is stopped as
+    /// the hosts a live session walked into, on the streaming and video pages a reader typed. Each is stopped as
     /// the subresource it is — a script, a pixel, a frame — and its subdomains go with it. The eight that sell the popunder
     /// are stopped as a window and as a top-level page as well; the two that are only endpoints on somebody else's page
     /// leave the address the reader asked for alone.
@@ -353,22 +362,6 @@ mod tests {
         ] {
             assert_eq!(decide(page, "", T::Document, true), Decision::Allow, "{page} as a typed address");
             assert_eq!(decide(page, "https://pokoin.com/feed", T::Popup, false), Decision::Allow, "{page} as a window");
-        }
-    }
-
-    #[test]
-    fn third_party_requests_from_a_real_page_are_blocked() {
-        // "stopped" covers both answers the ruleset gives: a cancel, or the stub that keeps the loader running.
-        for url in [
-            "https://www.google-analytics.com/analytics.js",
-            "https://static.hotjar.com/c/hotjar-1234.js",
-            "https://criteo.net/tag",
-            "https://cdn.taboola.com/libtrc/x/loading.js",
-            "https://pagead2.googlesyndication.com/bg/x.gif",
-        ] {
-            for page in ["https://pokoin.com/feed", "https://news.example.org/article"] {
-                assert_ne!(decide(url, page, T::Script, false), Decision::Allow, "{url} from {page}");
-            }
         }
     }
 

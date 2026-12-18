@@ -6,7 +6,7 @@ Subject: [PATCH 4/4] script: A video frame of the same size is a new frame,
 
 MediaFrameRenderer puts a frame of unchanged size into the image the display list already
 shows (same key, UpdateImage). The element then damaged its node, which made layout build a
-new display list for every video frame (24 to 60 a second); on nezopt a display list costs
+new display list for every video frame (24 to 60 a second); on the build host a display list costs
 about 8.6 ms (LucinaNet patch 0013's measurement). It now asks Paint for a frame instead. A
 change of size still takes the layout path (resize).
 

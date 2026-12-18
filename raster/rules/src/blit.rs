@@ -1,6 +1,6 @@
 // The arithmetic of swgl's scaled blits (composite.h `scale_blit`, `Composite`; gl.cc `IntRect::scale`): which
 // destination pixels may be drawn so that each one reads a source texel inside the source texture. Verus checks this
-// very file (D-011, raster/verify.sh). Coordinates are along one axis; the blit applies it to x and to y.
+// very file (raster/verify.sh). Coordinates are along one axis; the blit applies it to x and to y.
 
 //@ global size_of usize == 8;
 

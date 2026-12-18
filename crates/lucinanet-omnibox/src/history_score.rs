@@ -335,8 +335,11 @@ mod tests {
         HistoryEntry { url: url.to_owned(), title: title.to_owned(), visit_count: visits, typed_count: typed, last_visit_us: NOW - days_ago * DAY_US }
     }
 
+    /// What matches at all: every typed term must occur, a match must start a word (the host excepted), the TLD and
+    /// the scheme score nothing by default, a title word boundary counts, a match that continues the previous one
+    /// counts, and a percent-escape that decodes to non-ASCII is matchable.
     #[test]
-    fn history_score_zero_without_boundary_match() {
+    fn what_matches_and_what_does_not() {
         // "xample" sits inside the host label: 2 points, topicality 0.2 < 0.5.
         assert_eq!(history_score(&entry("https://example.com/", "", 1, 0, 0), "xample", NOW), 0);
         // Inside a path word: dropped by the word-boundary filter.
@@ -344,13 +347,30 @@ mod tests {
         // Only in the TLD: no points by default.
         assert_eq!(history_score(&entry("https://example.com/", "", 1, 0, 0), "com", NOW), 0);
         assert_eq!(history_score(&entry("https://example.com/", "", 1, 0, 0), "   ", NOW), 0);
+
+        // All terms must match, in either order.
+        let page = entry("https://example.com/", "Example Domain", 1, 0, 0);
+        assert!(history_score(&page, "example domain", NOW) > 0);
+        assert_eq!(history_score(&page, "example nothere", NOW), 0);
+        assert_eq!(history_score(&page, "nothere example", NOW), 0);
+
+        // Title word boundary alone: 8 points -> 0.8 -> about 610.
+        let title_only = history_score(&entry("https://a.example/", "Best Pizza Ever", 1, 0, 0), "pizza", NOW);
+        assert!((609..=610).contains(&title_only), "{title_only}");
+        // "stack overflow" continues into "stackoverflow" (second match starts where the first ended).
+        assert!(history_score(&entry("https://stackoverflow.com/q", "", 1, 0, 0), "stack overflow", NOW) > 0);
+
+        let page = entry("https://example.org/Stra%C3%9Fe", "", 1, 0, 0);
+        assert!(history_score(&page, "straße", NOW) > 0);
     }
 
+    /// The hand-worked numbers, the ordering they imply, and the recency table they come from: a host-boundary match
+    /// is 10 points (topicality 1.0) and one visit today is frequency 1.0, which is the bucket point (1, 625); more
+    /// visits, typed visits, recency and few matching pages each move the score up; a path match scores less than a
+    /// host match and a query match least.
     #[test]
-    fn history_score_exact_values_by_hand() {
+    fn exact_scores_by_hand_and_the_ordering_they_imply() {
         let now = NOW;
-        // Host-boundary match: 10 points -> topicality 1.0. One visit today -> frequency 1.0. Intermediate 1.0 is the
-        // bucket point (1, 625).
         assert_eq!(history_score(&entry("https://example.com/", "", 1, 0, 0), "example", now), 625);
         // 5 visits: frequency 5.0 -> 625 + (1300-625)/(9-1) * (5-1) = 625 + 337.5 -> 962.
         assert_eq!(history_score(&entry("https://example.com/", "", 5, 0, 0), "example", now), 962);
@@ -360,41 +380,19 @@ mod tests {
         assert_eq!(history_score(&entry("https://example.com/", "", 1, 0, 100), "example", now), 564);
         // With one matching page the specificity factor is 3: 625 + 84.375 * 2 = 793.75 -> 793.
         assert_eq!(history_score_among(&entry("https://example.com/", "", 1, 0, 0), "example", now, 1), 793);
-    }
 
-    #[test]
-    fn history_score_more_visits_scores_higher() {
         let few = history_score(&entry("https://example.com/", "", 1, 0, 0), "example", NOW);
         let many = history_score(&entry("https://example.com/", "", 5, 0, 0), "example", NOW);
         let lots = history_score(&entry("https://example.com/", "", 50, 0, 0), "example", NOW);
         assert!(few < many && many < lots, "{few} {many} {lots}");
-    }
-
-    #[test]
-    fn history_score_typed_visits_score_higher() {
         let plain = history_score(&entry("https://example.com/", "", 3, 0, 0), "example", NOW);
         let typed = history_score(&entry("https://example.com/", "", 3, 3, 0), "example", NOW);
         assert!(typed > plain, "{typed} {plain}");
-    }
-
-    #[test]
-    fn history_score_recent_beats_old() {
         let recent = history_score(&entry("https://example.com/", "", 1, 0, 4), "example", NOW);
         let old = history_score(&entry("https://example.com/", "", 1, 0, 100), "example", NOW);
         assert!(recent > old, "{recent} {old}");
         assert_eq!(recent, 625);
-    }
 
-    #[test]
-    fn history_score_all_terms_must_match() {
-        let page = entry("https://example.com/", "Example Domain", 1, 0, 0);
-        assert!(history_score(&page, "example domain", NOW) > 0);
-        assert_eq!(history_score(&page, "example nothere", NOW), 0);
-        assert_eq!(history_score(&page, "nothere example", NOW), 0);
-    }
-
-    #[test]
-    fn history_score_host_match_beats_path_match() {
         let host = history_score(&entry("https://docs.site.org/", "", 1, 0, 0), "docs", NOW);
         let path = history_score(&entry("https://site.org/docs", "", 1, 0, 0), "docs", NOW);
         // Host boundary 10 points = 1.0 -> 625. Path boundary 8 points = 0.8 -> about 550 + 75 * 0.8 = 610.
@@ -403,21 +401,15 @@ mod tests {
         let query = history_score(&entry("https://site.org/?docs=1", "", 1, 0, 0), "docs", NOW);
         // Query 5 points = 0.5 = the threshold, kept: 550 + 37.5 -> 587.
         assert_eq!(query, 587);
-    }
 
-    #[test]
-    fn history_score_title_and_continuation() {
-        // Title word boundary alone: 8 points -> 0.8 -> about 610.
-        let title_only = history_score(&entry("https://a.example/", "Best Pizza Ever", 1, 0, 0), "pizza", NOW);
-        assert!((609..=610).contains(&title_only), "{title_only}");
-        // "stack overflow" continues into "stackoverflow" (second match starts where the first ended).
-        assert!(history_score(&entry("https://stackoverflow.com/q", "", 1, 0, 0), "stack overflow", NOW) > 0);
-    }
-
-    #[test]
-    fn history_score_unicode_and_percent_escapes() {
-        let page = entry("https://example.org/Stra%C3%9Fe", "", 1, 0, 0);
-        assert!(history_score(&page, "straße", NOW) > 0);
+        assert_eq!(recency_weight(0), 1.0);
+        assert_eq!(recency_weight(4), 1.0);
+        assert_eq!(recency_weight(14), 0.70);
+        assert_eq!(recency_weight(31), 0.50);
+        assert_eq!(recency_weight(90), 0.30);
+        assert_eq!(recency_weight(365), 0.10);
+        assert_eq!(recency_weight(10_000), 0.10);
+        assert_eq!(recency_weight(-3), 1.0);
     }
 
     #[test]
@@ -442,17 +434,5 @@ mod tests {
         // 10 typed visits today: 15.0. URL 10 + title 8 = 18 points: 1 + 2.25 * log10(1.8) = 1.5744. Product 23.615 sits
         // between the points (9, 1300) and (90, 1399): 1300 + 99/81 * 14.615 = 1317.86 -> 1317.
         assert_eq!(history_score(&pages[0], "example", NOW), 1317);
-    }
-
-    #[test]
-    fn recency_table_matches_chromium_points() {
-        assert_eq!(recency_weight(0), 1.0);
-        assert_eq!(recency_weight(4), 1.0);
-        assert_eq!(recency_weight(14), 0.70);
-        assert_eq!(recency_weight(31), 0.50);
-        assert_eq!(recency_weight(90), 0.30);
-        assert_eq!(recency_weight(365), 0.10);
-        assert_eq!(recency_weight(10_000), 0.10);
-        assert_eq!(recency_weight(-3), 1.0);
     }
 }

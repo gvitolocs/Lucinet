@@ -1,6 +1,6 @@
 # github-home: the signed-out https://github.com/ home paints its chrome and an empty body
 
-Task `github-home`, branch `github-home` off main `4386f27`, host nezopt x86_64.
+Task `github-home`, branch `github-home` off main `4386f27`, host the build host x86_64.
 Binary: `~/scratch/lucinanet/github-home/lucinanet-servo`, a copy of `~/scratch/lucinanet/pin-glue5/lucinanet-servo-glue5`
 of 2026-11-13 20:03, 145194784 bytes, sha256 `3ba0f8560d9213356037e4429457397a8181ea0e26b4305753a14546c13b8728` —
 the same binary the 30-site sweep ran, so the sweep's frame reproduces here.

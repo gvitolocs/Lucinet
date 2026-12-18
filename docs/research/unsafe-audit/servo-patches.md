@@ -1,4 +1,4 @@
-# Unsafe Rust Audit: Lucinet Servo patch series (`patches/servo/*.patch`, unsafe added or changed by our patches)
+# Unsafe Rust Audit: LucinaNet Servo patch series (`patches/servo/*.patch`, unsafe added or changed by our patches)
 
 ## Verdict table
 
@@ -28,14 +28,14 @@
 | Claim ID | Exact theorem | Domain | Verdict | Findings | TCB |
 |---|---|---|---|---|---|
 | CLAIM-SOUND-LIB | Every well-typed safe use of the public items of `fonts`, `net` and `script` that reaches unsafe code added or changed by patches 0001-0036 is free of Rust UB | DOMAIN-1 | **UNSOUND** | F1 | T-RUST, T-HARFRUST |
-| CLAIM-SOUND-BIN | Every execution of the Servo-based Lucinet binary (any page content, any embedder/AT input) is free of UB in that unsafe code | DOMAIN-1 × page/AT inputs | **UNSOUND** | F2; F1-bin, F2a, M1 UNPROVED | T-RUST, T-POSIX-GAI*, T-SM-GC, T-SERVO-FIN, T-MEMMAP2 |
+| CLAIM-SOUND-BIN | Every execution of the Servo-based LucinaNet binary (any page content, any embedder/AT input) is free of UB in that unsafe code | DOMAIN-1 × page/AT inputs | **UNSOUND** | F2; F1-bin, F2a, M1 UNPROVED | T-RUST, T-POSIX-GAI*, T-SM-GC, T-SERVO-FIN, T-MEMMAP2 |
 | CLAIM-POST | Documented postconditions of the new unsafe APIs | — | n/a | Our patches add no `unsafe fn` with a documented postcondition. | — |
 
 ## Audited Snapshot
 
-- **Source:** `/home/nez/scratch/unsafe-audit/snap/lucinanet-servo-patches`, `servo/` at `75bc36e50be371949f3e6745f37987fb203e688c` (snapshot commit, Servo fork `lucinanet` branch = upstream + series). Clean tree.
+- **Source:** `/home/user/scratch/unsafe-audit/snap/lucinanet-servo-patches`, `servo/` at `75bc36e50be371949f3e6745f37987fb203e688c` (snapshot commit, Servo fork `lucinanet` branch = upstream + series). Clean tree.
 - **Patches:** `patches/0001…0036`. Hashes (sha256 prefix): 0002 `355800bf4f41c0ac`, 0008 `5b5edeb9f8f7481b`, 0009 `c0b5c417c31e88b2`, 0012 `c35955d53de4bf9e`, 0015 `005731501c8eca68`.
-- **Toolchain seen:** rustc 1.99.0 (2026-09-28). No servo build was run. A scratch probe crate (`/home/nez/scratch/unsafe-audit/target-servo-patches/probe`, harfrust =0.15.0) confirmed that `harfrust::Font`, `harfrust::ShapePlan` and `RwLock<HashMap<_, Arc<ShapePlan>>>` are `Send + Sync`.
+- **Toolchain seen:** rustc 1.99.0 (2026-09-28). No servo build was run. A scratch probe crate (`/home/user/scratch/unsafe-audit/target-servo-patches/probe`, harfrust =0.15.0) confirmed that `harfrust::Font`, `harfrust::ShapePlan` and `RwLock<HashMap<_, Arc<ShapePlan>>>` are `Send + Sync`.
 - **Dependencies:** `harfrust 0.15.0` (`components/fonts/Cargo.toml:33`), `memmap2 0.9.10`, `libc` (workspace).
 - **Auditor/date:** Claude (Opus 5.5), 2026-11-05. Read-only. No files changed outside `audit-out/`.
 

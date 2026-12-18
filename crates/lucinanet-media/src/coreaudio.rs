@@ -19,7 +19,7 @@
 //!
 //! The stream is built in [`open`] but started by the first [`write`]: cpal's streams do not run
 //! until `play`, so nothing consumes a callback of silence while the Mixer is still deciding whether
-//! this device is worth having, and `set_volume` (-24 dB) has certainly been stored by then. Building
+//! this device is worth having, and `set_volume` (0 dB) has certainly been stored by then. Building
 //! it in `open` is the point: a device that refuses a stream fails where the Mixer can still fall
 //! back, not in the middle of a page.
 //!

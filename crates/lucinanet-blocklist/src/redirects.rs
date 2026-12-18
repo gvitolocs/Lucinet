@@ -141,33 +141,26 @@ mod tests {
     use super::*;
     use ResourceType as T;
 
+    /// Every name a filter can write — the short one, the aliases an older list or another engine's port says, any
+    /// `dir/dir/file.txt` path prefix around it, in any case — reaches the same payload. An unknown name is not answered
+    /// with a guess, and `*` or an empty name follows the type of the request that was redirected.
     #[test]
-    fn every_named_resource_resolves() {
+    fn every_name_a_filter_can_write_reaches_a_resource() {
         for (name, expected) in ALL {
             assert_eq!(lookup(name, T::Other), Some(*expected), "{name}");
             assert_eq!(lookup(&name.to_uppercase(), T::Other), Some(*expected), "{name} upper-cased");
             assert_eq!(lookup(&format!("chrome-extension://abc/js/{name}"), T::Other), Some(*expected), "{name} as a path");
         }
-    }
-
-    #[test]
-    fn aliases_reach_the_same_payload() {
         assert_eq!(lookup("no-op.js", T::Other), Some(NOOPJS));
         assert_eq!(lookup("noopjavascript", T::Other), Some(NOOPJS));
         assert_eq!(lookup("no-op.txt", T::Other), Some(EMPTY));
         assert_eq!(lookup("noop-2x2.png", T::Other), Some(PNG_2X2));
         assert_eq!(lookup("  NoOp.CSS  ", T::Other), Some(NOOPCSS));
-    }
 
-    #[test]
-    fn unknown_names_are_not_answered_with_a_guess() {
         assert_eq!(lookup("no-such-resource", T::Script), None);
         assert_eq!(lookup("adsbygoogle.js", T::Script), None);
         assert_eq!(lookup("//", T::Other), Some(EMPTY)); // nothing left after the last slash is the empty name
-    }
 
-    #[test]
-    fn star_and_empty_name_follow_the_request_type() {
         assert_eq!(lookup("*", T::Script), Some(NOOPJS));
         assert_eq!(lookup("", T::Script), Some(NOOPJS));
         assert_eq!(lookup("*", T::Stylesheet), Some(NOOPCSS));
@@ -177,13 +170,23 @@ mod tests {
         assert_eq!(lookup("*", T::Font), Some(EMPTY));
     }
 
-    /// The script body parses as an expression statement and nothing else: no global, no call, no side effect to fail on.
+    /// Each body is what its MIME type says it is: a script that is one empty expression statement, a comment so a
+    /// stylesheet is not empty, nothing at all, a document with no body, an empty JSON object, and a MIME type for every
+    /// resource.
     #[test]
-    fn noopjs_is_an_empty_expression() {
+    fn each_body_is_what_its_mime_type_says_it_is() {
         assert_eq!(NOOPJS.body, b"(() => {})();");
         assert_eq!(NOOPJS.body.iter().filter(|&&b| b == b'(').count(), 3);
         assert_eq!(NOOPJS.body.iter().filter(|&&b| b == b')').count(), 3);
         assert_eq!(NOOPJS.mime, "application/javascript; charset=utf-8");
+
+        assert_eq!(EMPTY.body, b"");
+        assert_eq!(NOOPJSON.body, b"{}");
+        assert_eq!(NOOPHTML.body, b"<!doctype html><title></title>");
+        assert!(NOOPCSS.body.starts_with(b"/*") && NOOPCSS.body.ends_with(b"*/\n"));
+        for (_, payload) in ALL {
+            assert!(!payload.mime.is_empty());
+        }
     }
 
     /// 43 bytes, the GIF89a header, and the trailer: the shape `file(1)` reads as a one-by-one image.
@@ -301,16 +304,5 @@ mod tests {
             }
         }
         !crc
-    }
-
-    #[test]
-    fn payloads_carry_the_type_their_body_is() {
-        assert_eq!(EMPTY.body, b"");
-        assert_eq!(NOOPJSON.body, b"{}");
-        assert_eq!(NOOPHTML.body, b"<!doctype html><title></title>");
-        assert!(NOOPCSS.body.starts_with(b"/*") && NOOPCSS.body.ends_with(b"*/\n"));
-        for (_, payload) in ALL {
-            assert!(!payload.mime.is_empty());
-        }
     }
 }

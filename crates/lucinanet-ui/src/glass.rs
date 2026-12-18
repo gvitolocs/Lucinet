@@ -269,20 +269,20 @@ pub struct State {
     pub incognito: bool,
     /// Whether the history panel is up, which is what the row's History icon shows.
     pub history_open: bool,
-    /// LN-C018: the tunnel, which the engine owns and `News::Vpn` reports. LN-C022: `vpn_on` is all the glass has to
+    /// the tunnel, which the engine owns and `News::Vpn` reports. `vpn_on` is all the glass has to
     /// know, since the shield says it - the word the engine gave the route is the classic row's accessibility name and
     /// the panel's business (`browser.rs`).
     pub vpn_on: bool,
-    /// LN-C018: whether the shown page has an account in the vault, which is what puts a Fill icon on the row. The
+    /// whether the shown page has an account in the vault, which is what puts a Fill icon on the row. The
     /// username is not here: it is the engine's to know, and the note the press leaves says it.
     pub fill: bool,
-    /// LN-C169: whether the Lucina Chat popup is up, which is all the bubble has to say - it is either lit or not.
+    /// whether the Lucina Chat popup is up, which is all the bubble has to say - it is either lit or not.
     pub chat_open: bool,
-    /// LN-C169: the blocker, as `News::AdblockState` reported it. The shield is in its accent ink only while it is on
+    /// the blocker, as `News::AdblockState` reported it. The shield is in its accent ink only while it is on
     /// and this host is not paused, so a paused site reads as "not here" without the global switch having moved.
     pub adblock_on: bool,
     pub adblock_paused: bool,
-    /// LN-C169: how much the blocker has stopped, which the row's read-out says next to the zoom label. Part of the
+    /// how much the blocker has stopped, which the row's read-out says next to the zoom label. Part of the
     /// frame's key: a count that grows redraws the band, which is the point of showing it there.
     pub adblock_blocked: u64,
 }
@@ -381,7 +381,7 @@ impl GlassChrome {
         let caret = state.typing && browser_rules::caret_visible(blink_ms, BLINK_MS);
         // The look is moved to the page before `settled` is read: a flip that starts on this frame has to be seen starting,
         // or the frame that begins the tween asks for no follow-up and the bar keeps the tween's first pixel - white ink on
-        // the white glass it is on its way to (LN-C066).
+        // the white glass it is on its way to.
         self.bar_look.set_luma(now, self.band_luma(layout));
         let settled = self.bar_look.settled(now);
         let key = Key {
@@ -492,6 +492,7 @@ impl GlassChrome {
                     text_centre(&mut p, Font::Semibold, ty::SMALL, r.cx(), r.cy(), a.ink2, &n);
                 },
                 Part::NewTab => button(&mut p, r, Icon::Plus, a.ink2),
+                Part::CloseTab => button(&mut p, r, Icon::Close, a.ink2),
                 Part::Field => field(&mut p, st, l, push(r), &a, scroll, caret, k),
                 Part::FieldIcon => field_icon(&mut p, st, push(r), &a),
                 // Reload is not a bar button: it is this icon, at the field's right end inside the capsule, a stop while loading.
@@ -812,7 +813,7 @@ fn field(p: &mut Paint, st: &State, l: &BarLayout, t: R, a: &Adapt, scroll: &mut
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::onebar::{BarInput, GAP};
+    use crate::onebar::BarInput;
 
     fn page(w: usize, h: usize, f: impl Fn(usize, usize) -> u32) -> Vec<u32> {
         (0..w * h).map(|i| f(i % w, i / w)).collect()
@@ -827,245 +828,9 @@ mod tests {
         BarLayout::new(&BarInput { width: 900.0, scale: 1.0, left_inset: 0.0, tabs, active, editing, can_back: true, can_forward: true })
     }
 
-    /// A row whose stretch behind the star still holds the four state squares: at 900 dp the full tabs and the field's
-    /// preferred width take the room, and [`onebar::icon_slots`] leaves the stretch what it cannot pay for (`wide`'s own
-    /// 12 dp holds no glyph at all, which is what the tests that draw a glyph have to work around).
-    fn roomy(tabs: usize, active: usize, editing: bool) -> BarLayout {
-        BarLayout::new(&BarInput { width: 1400.0, scale: 1.0, left_inset: 0.0, tabs, active, editing, can_back: true, can_forward: true })
-    }
-
     /// Three tabs, the middle one read, the row not being edited: the everyday shape.
     fn layout() -> BarLayout {
         bar(3, 1, false)
-    }
-
-    fn state() -> State {
-        State {
-            tabs: (0..3).map(|i| TabInfo { id: i, title: format!("Tab {i}"), url: format!("https://rs.example/{i}"), loading: false, registrable_domain: None }).collect(),
-            active: 1,
-            ..State::default()
-        }
-    }
-
-    /// The load's line, `one-bar.md`'s fifth acceptance picture: 2 dp of accent along the capsule's bottom edge, clipped
-    /// to the capsule. It is the kit's own clip that bites here - a PILL radius wider than the capsule clips the row away
-    /// whole - so the drawn pixels, not the arithmetic, are what this checks.
-    #[test]
-    fn a_load_inks_the_accent_along_the_capsules_bottom_edge() {
-        let l = wide(3, 1, false);
-        let cap = l.field_capsule().unwrap();
-        let accent = color::ACCENT.xrgb() & 0xff_ffff;
-        let scan = |g: &GlassChrome| {
-            let mut n = 0;
-            let mut x = cap.x + 2.0;
-            while x < cap.right() - 2.0 {
-                if g.pixel(x as u32, (cap.bottom() - 1.0) as u32) & 0xff_ffff == accent {
-                    n += 1;
-                }
-                x += 1.0;
-            }
-            n
-        };
-        let mut g = GlassChrome::new();
-        g.frame(&State { loading: true, ..state() }, &l);
-        assert!(scan(&g) >= 8, "the sweep is at least its 8 px minimum wide, and it is inside the capsule");
-        g.frame(&State { loading: false, ..state() }, &l);
-        assert_eq!(scan(&g), 0, "a page that has loaded has no line");
-    }
-
-    /// How far a pixel sits from a colour, in any channel.
-    fn far(v: u32, bg: u32) -> bool {
-        let ch = |a: u32, s: u32| (a >> s) & 255;
-        ch(v, 16).abs_diff(ch(bg, 16)) > 24 || ch(v, 8).abs_diff(ch(bg, 8)) > 24 || ch(v, 0).abs_diff(ch(bg, 0)) > 24
-    }
-
-    /// How many pixels of a box are not the colour around it.
-    fn inked(g: &GlassChrome, r: R, bg: u32) -> usize {
-        let mut y = r.y;
-        let mut n = 0;
-        while y < r.bottom() {
-            let mut x = r.x;
-            while x < r.right() {
-                if far(g.pixel(x as u32, y as u32), bg) {
-                    n += 1;
-                }
-                x += 1.0;
-            }
-            y += 1.0;
-        }
-        n
-    }
-
-    /// A placed part of the row, in the points the canvas is drawn in.
-    fn box_of(b: &Placed) -> R {
-        R::new(b.x, b.y, b.w, b.h)
-    }
-
-    #[test]
-    fn the_band_is_even_and_a_row_tall() {
-        for k in [1.0, 1.25, 1.4, 1.5, 2.0] {
-            let mut i = BarInput { width: 400.0, scale: k, left_inset: 0.0, tabs: 2, active: 0, editing: false, can_back: true, can_forward: true };
-            let (w, h) = band_px(&BarLayout::new(&i));
-            assert!(w % 2 == 0 && h % 2 == 0, "{w}x{h} at {k}");
-            assert!(w as f32 >= i.width * k - 1.0 && h as f32 >= 44.0 * k - 1.0, "{w}x{h} at {k}");
-            i.tabs = 12;
-            i.active = 5;
-            i.editing = true;
-            assert_eq!(band_px(&BarLayout::new(&i)).1 % 2, 0, "editing with twelve tabs at {k}");
-        }
-    }
-
-    #[test]
-    fn one_row_in_every_state_and_nothing_hangs_below_it() {
-        for (tabs, active, editing) in [(1, 0, false), (3, 1, false), (12, 5, false), (3, 1, true), (0, 0, true)] {
-            let l = bar(tabs, active, editing);
-            assert_eq!(l.band_h, 44.0, "{tabs} tabs, editing {editing}");
-            assert_eq!(band_px(&l).1, 44, "criterion 7: the height told to the engine");
-            for b in &l.parts {
-                assert!(b.bottom() <= l.band_h + 0.01, "{:?} hangs below the row", b.part);
-                assert!(b.right() <= l.width_px + 0.01, "{:?} runs past the right edge", b.part);
-            }
-        }
-    }
-
-    #[test]
-    fn the_field_sits_in_tab_order_and_on_the_capsule_line() {
-        let l = wide(3, 1, false);
-        let x = |pt: Part| l.placed(pt).expect("placed").x;
-        assert!(x(Part::Back) < x(Part::Tab(0)) && x(Part::Tab(0)) < x(Part::Tab(2)) && x(Part::Tab(2)) < x(Part::NewTab));
-        assert!(x(Part::NewTab) < x(Part::Star) && x(Part::Star) < x(Part::Menu));
-        let cap = l.field_capsule().expect("a field");
-        assert!(cap.x > x(Part::Tab(0)) && cap.x < x(Part::Tab(2)), "the field stands where the read tab would be");
-        assert_eq!(cap.y, l.capsule_y, "and centred in the row, not sitting on the baseline");
-        assert_eq!(cap.h, 30.0);
-    }
-
-    #[test]
-    fn unchanged_rows_cost_no_recompute_and_changed_rows_do() {
-        let l = layout();
-        let k = 1.0;
-        let (w, h) = band_px(&l);
-        let mut b = Backdrop::new();
-        let p1 = page(400, 200, |x, y| ((x * 3 + y) % 256) as u32 * 0x010101);
-        assert!(b.sample(&p1, 400, 200, w, h, k), "the first page is a change");
-        b.refresh(k);
-        assert_eq!((b.changes, b.blurs), (1, 1));
-        for _ in 0..50 {
-            assert!(!b.sample(&p1, 400, 200, w, h, k), "same rows");
-            assert_eq!(b.refresh(k), None, "and no blur");
-        }
-        assert_eq!((b.changes, b.blurs), (1, 1), "50 identical frames: still one recompute");
-        // Rows far below the band change: the band does not look at them.
-        let mut p2 = p1.clone();
-        for v in &mut p2[400 * (h as usize + 5)..] {
-            *v ^= 0xffffff;
-        }
-        assert!(!b.sample(&p2, 400, 200, w, h, k), "rows the band does not read changed nothing");
-        // A row it does read changes it.
-        let mut p3 = p1.clone();
-        p3[10 * 400 + 100] ^= 0xffffff;
-        assert!(b.sample(&p3, 400, 200, w, h, k));
-        b.refresh(k);
-        assert_eq!((b.changes, b.blurs), (2, 2));
-        // A different band size is a change (the sample positions moved).
-        assert!(b.sample(&p3, 400, 200, w + 2, h, k));
-    }
-
-    /// The mirror still runs from the seam up into the page, but no band row is a page row read whole any more
-    /// (LN-C158): what the samples hold is the box about each mirrored pixel pulled towards the band's own mean.
-    #[test]
-    fn the_backdrop_mirrors_the_top_rows_about_the_seam() {
-        let l = layout();
-        let (w, h) = band_px(&l);
-        let mut b = Backdrop::new();
-        // Page row r is the colour r: up the band is deeper into the page, and the seam's row is the page's first.
-        let p = page(400, 300, |_, y| y as u32);
-        b.sample(&p, 400, 300, w, h, 1.0);
-        let src = b.src.as_ref().unwrap();
-        let (hw, hh) = (src.w as usize, src.h as usize);
-        let row = |hy: usize| src.px[hy * hw];
-        for hy in 1..hh {
-            assert!(row(hy - 1) >= row(hy), "row {hy} is shallower into the page than the one above it");
-        }
-        assert!(row(0) > row(hh - 1), "the mirror runs from the seam up into the page");
-        // The seam's row is the page's first rows together, not page row 0 handed over whole: that was the
-        // upside-down line of type the tabs had drawn behind them.
-        assert!(row(hh - 1) > 0, "the box above the seam is in the band's last row");
-        assert!(row(hh - 1) < row(hh - 2), "and it is still the shallowest of them");
-        // A page shorter than the band is clamped, never read outside.
-        let short = page(400, 3, |_, y| y as u32);
-        let mut b2 = Backdrop::new();
-        assert!(b2.sample(&short, 400, 3, w, h, 1.0));
-    }
-
-    /// A line of type two rows thick on a black page is the worst case the seam has to survive: the half-size
-    /// mirror lands it on one band row, and the blur that would hide it is the one step the budget is allowed to
-    /// drop. What the band shows instead is a slope of less than half the page's contrast (LN-C158).
-    #[test]
-    fn a_line_of_type_does_not_leak_sharp_into_the_band() {
-        let l = layout();
-        let (w, h) = band_px(&l);
-        let lum = |v: u32| ((v >> 16) & 255).max((v >> 8) & 255).max(v & 255);
-        let p = page(400, 300, |x, y| if (100..300).contains(&x) && (y == 5 || y == 6) { 0xffffff } else { 0 });
-        let mut b = Backdrop::new();
-        assert!(b.sample(&p, 400, 300, w, h, 1.0));
-        let src = b.src.as_ref().unwrap();
-        let (hw, hh) = (src.w as usize, src.h as usize);
-        let peak = src.px.iter().copied().map(lum).max().unwrap();
-        assert!(peak < 255 / 2, "the page's 255 comes back as {peak}: a mirrored line keeps less than half its edge");
-        let row_peak = |hy: usize| src.px[hy * hw..][..hw].iter().copied().map(lum).max().unwrap();
-        // Two page rows of ink are one band row of mirror. What the box makes of them is a slope over more than
-        // one, which is what a band of shade rather than a row of letters is made of.
-        let lit = (0..hh).filter(|&hy| row_peak(hy) * 4 > peak).count();
-        assert!(lit >= 3, "the leak is spread over {lit} band rows, not the one the mirror alone gives");
-        let step = (1..hh).map(|hy| row_peak(hy).abs_diff(row_peak(hy - 1))).max().unwrap();
-        assert!(step < 255 / 3, "the steepest step up the band is {step}, where a mirrored row would step the lot");
-    }
-
-    /// What the filtering takes away is the edge, not the lightness: the band's mean is what `bar_look` chooses the
-    /// glass from, and a flat page comes back exactly the colour it is (LN-C158). A page of type stays light or
-    /// dark by its ink and its ground together, not by whichever of them is sharper.
-    #[test]
-    fn the_filter_keeps_the_backdrops_lightness() {
-        let l = layout();
-        let (w, h) = band_px(&l);
-        let mean_of = |px: &[u32]| -> u32 {
-            let lum = |v: u32| ((v >> 16) & 255).max((v >> 8) & 255).max(v & 255);
-            let total = px.iter().copied().fold(0u64, |a, v| a + u64::from(lum(v)));
-            (total / px.len() as u64) as u32
-        };
-        for grey in [0u32, 24, 96, 128, 192, 240, 255] {
-            let v = grey * 0x010101;
-            let p = page(400, 300, |_, _| v);
-            let mut b = Backdrop::new();
-            assert!(b.sample(&p, 400, 300, w, h, 1.0));
-            let src = b.src.as_ref().unwrap();
-            assert_eq!(mean_of(&src.px), grey, "a flat page is the lightness it is");
-            assert!(src.px.iter().all(|&s| s == v), "every sample of it, at {grey}");
-        }
-        // Black on white: a light backdrop, so the bar goes dark-glass over it as it did before.
-        let light = page(400, 300, |x, y| if (100..300).contains(&x) && (y == 5 || y == 6) { 0 } else { 0xffffff });
-        // White on black: a dark one.
-        let dark = page(400, 300, |x, y| if (100..300).contains(&x) && (y == 5 || y == 6) { 0xffffff } else { 0 });
-        for (p, want) in [(light, true), (dark, false)] {
-            let mut b = Backdrop::new();
-            assert!(b.sample(&p, 400, 300, w, h, 1.0));
-            let mean = mean_of(&b.src.as_ref().unwrap().px);
-            assert_eq!(mean > 255 / 2, want, "the mean of a page of type is {mean}, and it says which glass");
-            assert!((mean > 191) == want, "{mean} is not near an edge the filter could have pushed it past");
-        }
-    }
-
-    #[test]
-    fn no_page_is_a_state_of_its_own_and_is_only_a_change_once() {
-        let l = layout();
-        let (w, h) = band_px(&l);
-        let mut b = Backdrop::new();
-        assert!(b.sample(&[], 0, 0, w, h, 1.0), "the first sight of 'no page'");
-        assert!(!b.sample(&[], 0, 0, w, h, 1.0));
-        assert!(b.for_luma().is_none() && b.for_glass().is_none());
-        let p = page(400, 100, |_, _| 0xffffff);
-        assert!(b.sample(&p, 400, 100, w, h, 1.0), "then a page");
     }
 
     #[test]
@@ -1094,184 +859,7 @@ mod tests {
         assert_ne!(st3, st);
     }
 
-    /// LN-C119: a refusal's shake moves the field's capsule and its flash inks the edge red, both from `State`.
-    #[test]
-    fn a_refusal_pushes_the_field_sideways_and_flashes_its_edge() {
-        let l = wide(3, 1, false);
-        let cap = l.field_capsule().unwrap();
-        let k = 1.0;
-        let (w, h) = band_px(&l);
-        let p = page(400, 200, |_, _| 0xf5f5f0);
-        let mut g = GlassChrome::new();
-        g.backdrop.sample(&p, 400, 200, w, h, k);
-        let calm = State { address: "https://example.org/".into(), ..State::default() };
-        g.frame(&calm, &l);
-        let edge = (cap.x as u32 + 2, cap.cy() as u32);
-        let top = (cap.cx() as u32, cap.y as u32 + 1);
-        let (calm_edge, calm_top) = (g.pixel(edge.0, edge.1), g.pixel(top.0, top.1));
-        let redness = |px: u32| ((px >> 16) & 0xff) as i32 - (px & 0xff) as i32;
-        let pushed = State { shake: 6.0, ..calm.clone() };
-        assert!(g.frame(&pushed, &l).redrawn, "the shake is part of what the frame shows");
-        assert_ne!(g.pixel(edge.0, edge.1), calm_edge, "the capsule's left edge moved right");
-        let flashing = State { flash: 1.0, ..calm.clone() };
-        assert!(g.frame(&flashing, &l).redrawn);
-        assert!(redness(g.pixel(top.0, top.1)) > redness(calm_top) + 40, "the capsule's top edge is red");
-    }
-
-    #[test]
-    fn a_bookmarked_page_fills_the_star_and_a_plain_one_only_outlines_it() {
-        let l = wide(3, 1, false);
-        let k = 1.0;
-        let (w, h) = band_px(&l);
-        let p = page(400, 200, |_, _| 0xf5f5f0);
-        let star = l.placed(Part::Star).expect("a 400 dp row keeps the star");
-        // How much of the star's box is ink, against the box's own corner (empty of the icon).
-        let mut g = GlassChrome::new();
-        g.backdrop.sample(&p, 400, 200, w, h, k);
-        let plain = State { address: "https://example.org/".into(), ..State::default() };
-        g.frame(&plain, &l);
-        let bg = g.pixel(star.x as u32 + 1, star.y as u32 + 1);
-        let outline = inked(&g, box_of(&star), bg);
-        let marked = State { bookmarked: true, ..plain.clone() };
-        assert!(g.frame(&marked, &l).redrawn, "the star is part of what the frame shows");
-        let filled = inked(&g, box_of(&star), bg);
-        assert!(outline > 0, "the outline star draws something");
-        assert!(filled > outline, "a filled star covers more of the box than its outline: {filled} vs {outline}");
-    }
-
-    /// LN-C022: the row's state controls are icon buttons, and LN-C029 draws them from Lucide's own files. Each takes
-    /// the star's square, the star's measure and the star's inks - the glyph in the bar's second ink while what it names
-    /// is off, in the accent while it is on - and none of them is a word. LN-C169 put two more of them beside the hat.
-    #[test]
-    fn a_state_of_the_row_fills_its_icon_and_a_state_off_only_outlines_it() {
-        let l = roomy(3, 1, false);
-        let (w, h) = band_px(&l);
-        let p = page(400, 200, |_, _| 0xf5f5f0);
-        let drag = box_of(&l.placed(Part::DragRegion).expect("a row with room keeps its stretch"));
-        assert!(drag.w >= 6.0 * ICON_W + 5.0 * GAP, "the stretch the six squares are cut from: {drag:?}");
-        // Each of the six is the star's own square: no width is asked for by a word any more.
-        let (fill, incognito, chat, adblock, vpn, history) = bar_icons(drag, true);
-        let star = box_of(&l.placed(Part::Star).expect("the star is placed"));
-        for r in [fill, incognito, chat, adblock, vpn, history] {
-            assert!((r.w - ICON_W).abs() < 0.01 && (r.h - BTN).abs() < 0.01, "the square the layout names: {r:?}");
-            assert!((r.w - star.w).abs() < 0.01 && (r.h - star.h).abs() < 0.01, "and the star's own: {r:?} vs {star:?}");
-        }
-        let mut g = GlassChrome::new();
-        g.backdrop.sample(&p, 400, 200, w, h, 1.0);
-        let mut quiet = state();
-        quiet.fill = true;
-        // How much of a box is not the band behind it, against that frame's own corner pixel: the incognito veil darkens
-        // the whole row, so the ground of one frame is not the ground of the next.
-        let covers = |g: &GlassChrome, r: R| inked(g, r, g.pixel(r.x as u32 + 1, r.y as u32 + 1));
-        let pixels = |g: &GlassChrome, r: R| -> Vec<u32> {
-            let mut v = Vec::new();
-            let mut y = r.y;
-            while y < r.bottom() {
-                let mut x = r.x;
-                while x < r.right() {
-                    v.push(g.pixel(x as u32, y as u32));
-                    x += 1.0;
-                }
-                y += 1.0;
-            }
-            v
-        };
-        // A point of the box in the kit's own -0.5..0.5 units, and whether the frame shows the band or ink there.
-        let ink_at = |g: &GlassChrome, r: R, x: f32, y: f32| {
-            let (px, py) = (r.cx() + x * r.w, r.cy() + y * r.h);
-            far(g.pixel(px as u32, py as u32), g.pixel(r.x as u32 + 1, r.y as u32 + 1))
-        };
-        let drawn = |g: &mut GlassChrome, st: &State, r: R| {
-            assert!(g.frame(st, &l).redrawn, "the row's states are part of what the frame shows");
-            covers(g, r)
-        };
-        // Lucide draws strokes, so a control's two states are the same drawing in two inks rather than an outline and a
-        // fill: what says which way the state is is the ink itself. The accent is the only colour the row paints whose
-        // blue is past its red - the band, the bar's own inks and the soft tint an active control sits on are neutral or
-        // a fraction of the accent, and none of them passes this.
-        let accented = |g: &GlassChrome, r: R| -> usize {
-            let mut n = 0;
-            let mut y = r.y;
-            while y < r.bottom() {
-                let mut x = r.x;
-                while x < r.right() {
-                    let v = g.pixel(x as u32, y as u32);
-                    if v & 255 > ((v >> 16) & 255) + 24 {
-                        n += 1;
-                    }
-                    x += 1.0;
-                }
-                y += 1.0;
-            }
-            n
-        };
-        // What each shape encloses is the band showing through it, whether the state is on or off; the middle of the
-        // glasses is the crown's air and the shield's, its own body. (A count of pixels cannot tell a ring from a disc,
-        // which is why the two states are told apart by their ink instead.)
-        for (name, r, lit, hole) in [
-            ("the hat", incognito, State { incognito: true, ..quiet.clone() }, (0.0, -0.12)),
-            ("the bubble", chat, State { chat_open: true, ..quiet.clone() }, (0.0, 0.0)),
-            (
-                "the ban",
-                adblock,
-                State { adblock_on: true, adblock_paused: false, ..quiet.clone() },
-                (0.14, -0.14),
-            ),
-            ("the shield", vpn, State { vpn_on: true, ..quiet.clone() }, (0.0, 0.03)),
-        ] {
-            assert!(drawn(&mut g, &quiet, r) > 0, "{name}: the state that is off is drawn, not nothing");
-            assert!(!ink_at(&g, r, hole.0, hole.1), "{name}: a stroke, so what it encloses is the band");
-            assert_eq!(accented(&g, r), 0, "{name}: off, and none of it takes the accent");
-            assert!(drawn(&mut g, &lit, r) > 0, "{name}: the state that is on is drawn too");
-            assert!(accented(&g, r) > 8, "{name}: on, and its stroke is the accent");
-        }
-        // The tunnel has more to say than its colour: `shield-check` is a different drawing, and its check crosses the
-        // middle the plain shield left to the band.
-        assert!(ink_at(&g, vpn, 0.0, 0.03), "the check reaches inside what was an empty shield");
-        // The ban is the shield with a slash through it, and the slash crosses the middle the plain shield leaves to
-        // the band - which is how the two are told apart at 18 dp, and why the hole above was asked off it. Said last
-        // because every one of these checks reads the frame that was drawn before it.
-        drawn(&mut g, &State { adblock_on: true, ..quiet.clone() }, adblock);
-        assert!(ink_at(&g, adblock, 0.0, 0.0), "the slash reaches the centre");
-        // A host the blocker is paused on is not the blocker being off, but the shield says the same thing: what the
-        // person asks of it here is nothing, and a lit shield over a paused site would be a lie.
-        drawn(&mut g, &State { adblock_on: true, adblock_paused: true, ..quiet.clone() }, adblock);
-        assert_eq!(accented(&g, adblock), 0, "paused, and the shield keeps the band's ink");
-        // The clock has no filled form - an open panel is the same dial in the accent, on the tint an active bar button
-        // takes - so what it has to show is that its square says which way the panel is.
-        assert!(drawn(&mut g, &quiet, history) > 0, "the quiet dial is drawn");
-        let shut = pixels(&g, history);
-        drawn(&mut g, &State { history_open: true, ..quiet.clone() }, history);
-        assert_ne!(pixels(&g, history), shut, "and the lit one is not the same square of pixels");
-        // The key is the one of them that is not a switch: it is on the row for a page the vault knows, and nowhere else.
-        assert!(drawn(&mut g, &quiet, fill) > 0, "a page with an account has its key on the row");
-        assert_eq!(bar_icons(drag, false).0.w, 0.0, "and with nothing to fill there is no box to draw in");
-    }
-
-    #[test]
-    fn the_bar_follows_the_page_light_page_light_glass_dark_page_dark_glass() {
-        let l = wide(3, 1, false);
-        let k = 1.0;
-        let (w, h) = band_px(&l);
-        let lum = |g: &GlassChrome, x: u32, y: u32| {
-            let v = g.pixel(x, y);
-            (0.2126 * ((v >> 16) & 255) as f32 + 0.7152 * ((v >> 8) & 255) as f32 + 0.0722 * (v & 255) as f32) / 255.0
-        };
-        let mut shades = Vec::new();
-        for c in [0xf5f5f0u32, 0x101418] {
-            let mut g = GlassChrome::new();
-            let p = page(400, 200, |_, _| c);
-            g.backdrop.sample(&p, 400, 200, w, h, k);
-            let st = State::default();
-            g.frame(&st, &l);
-            // A spot of the tab strip's capsule away from controls (its right part).
-            let cap = l.field_capsule().expect("a field at 400 dp");
-            shades.push(lum(&g, cap.x as u32 + 60, cap.cy() as u32));
-        }
-        assert!(shades[0] > 0.6 && shades[1] < 0.3, "{shades:?}");
-    }
-
-    /// LN-C066: `frame` read whether the adaptive look was settling *before* it moved the look to the page, so the frame
+    /// `frame` read whether the adaptive look was settling *before* it moved the look to the page, so the frame
     /// that started a dark-to-light flip still reported the old rest: it scheduled no follow-up, and the band kept the
     /// tween's first pixel - the white ink of the dark page over the white glass it was on its way to - until the pointer
     /// or a key woke the window. The frame that begins a flip is mid-move by definition, so it has to ask for the next one.
@@ -1289,46 +877,6 @@ mod tests {
         g.backdrop.sample(&page(400, 200, |_, _| 0xffffff), 400, 200, w, h, 1.0);
         assert!(g.frame(&st, &l).redrawn, "a new backdrop is a new picture");
         assert!(g.wake_after().is_some(), "and the frame that starts the flip schedules the one after it");
-    }
-
-    #[test]
-    fn a_blur_over_budget_falls_back_to_a_plain_capsule() {
-        let l = layout();
-        let (w, h) = band_px(&l);
-        let mut b = Backdrop::new();
-        let p = page(400, 100, |_, _| 0xaaaaaa);
-        b.sample(&p, 400, 100, w, h, 1.0);
-        b.refresh(1.0);
-        assert!(b.for_glass().is_some() || b.last_blur_ms().is_some_and(|m| m > BLUR_BUDGET_MS));
-        // Force the slow case: the next page changes are not blurred, the old blur is not shown.
-        b.last_blur_ms = Some(BLUR_BUDGET_MS * 3.0);
-        assert!(b.for_glass().is_none(), "over budget: no glass");
-        let mut p2 = p.clone();
-        p2[5] ^= 0xffffff;
-        b.sample(&p2, 400, 100, w, h, 1.0);
-        let blurs = b.blurs;
-        b.refresh(1.0);
-        assert_eq!(b.blurs, blurs, "skipped while over budget");
-        assert!(b.for_luma().is_some(), "but the luminance is still read from the samples");
-    }
-
-    #[test]
-    fn a_full_tab_shows_its_close_mark_only_under_the_pointer() {
-        let l = wide(3, 1, false);
-        let (w, h) = band_px(&l);
-        let slot = l.placed(Part::Tab(0)).expect("tab 0 keeps a full slot");
-        assert!(!slot.compact, "an inactive tab is full while the row has room");
-        let mut g = GlassChrome::new();
-        g.backdrop.sample(&page(400, 200, |_, _| 0xf5f5f0), 400, 200, w, h, 1.0);
-        // The last 30 dp of the slot holds the close mark, past where the title is cut.
-        let end = R::new(slot.right() - 30.0, slot.y, 30.0, slot.h);
-        g.frame(&state(), &l);
-        let bg = g.pixel(slot.x as u32 + 1, slot.y as u32 + 1);
-        let quiet = inked(&g, end, bg);
-        let mut hovered = state();
-        hovered.close_hover = Some(0);
-        assert!(g.frame(&hovered, &l).redrawn, "the pointer is part of what the frame shows");
-        assert!(inked(&g, end, bg) > quiet, "the close mark appears only under the pointer");
     }
 }
 

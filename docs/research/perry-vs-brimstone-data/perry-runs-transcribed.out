@@ -1,4 +1,4 @@
-# Perry runs whose output went to the terminal only (copied verbatim from the session, 2026-11-05, nezopt).
+# Perry runs whose output went to the terminal only (copied verbatim from the session, 2026-11-05, the build host).
 
 ## Small benchmarks: Perry compile (wall user rss_kb) and 3 runs (TIME ms from the program, WALL s, RSS KB)
 base64 compile rc=0 5.05 2.52 183776

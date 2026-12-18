@@ -155,9 +155,10 @@ mod tests {
         assert_eq!(BASE_LETTERS.len(), 161);
     }
 
-    /// Every `char` folds to one character, the way Firefox's one-code-point table does.
+    /// Every `char` folds to one character, the way Firefox's one-code-point table does, and the accents come
+    /// off only when they are not matched.
     #[test]
-    fn folding_is_one_character_per_character() {
+    fn folding_is_one_character_per_character_and_strips_accents_when_asked() {
         // `ß` is neither `s` nor the two letters `ss`: simple folding does not expand it.
         assert!(!same('ß', 's', Options::default()));
         assert!(!same('ß', 's', CASE_ON_DIA_ON));
@@ -167,24 +168,19 @@ mod tests {
         // Astral characters fold inside their own plane: U+1E900 ADLAM CAPITAL ALIF is U+1E922.
         assert!(same('\u{1e900}', '\u{1e922}', CASE_OFF_DIA_ON));
         assert!(!same('\u{1e900}', '\u{1e922}', CASE_ON_DIA_ON));
-        // Characters that are their own lowercase, including a default-ignorable one and the last code point.
+        // Characters that are their own lowercase, including the last code point.
         assert!(same('\u{e0001}', '\u{e0001}', Options::default()));
         assert!(same('\u{10ffff}', '\u{10ffff}', Options::default()));
-    }
-
-    #[test]
-    fn dotted_and_dotless_i_fold_to_plain_i() {
-        assert!(same('ı', 'i', CASE_OFF_DIA_ON)); // U+0131, Firefox: nsUnicodeProperties.h:109-111
+        // The two dotted/dotless I fold to plain `i` (nsUnicodeProperties.h:106-112).
+        assert!(same('ı', 'i', CASE_OFF_DIA_ON)); // U+0131
         assert!(same('İ', 'i', CASE_OFF_DIA_ON)); // U+0130
         assert!(!same('ı', 'i', CASE_ON_DIA_ON));
-    }
-
-    #[test]
-    fn accents_are_stripped_only_when_asked() {
+        // Accents are stripped only when they are not matched.
         assert!(same('é', 'e', Options::default()));
         assert!(!same('é', 'e', CASE_ON_DIA_ON));
         assert!(!same('é', 'e', CASE_OFF_DIA_ON)); // match_diacritics on: the accent is the difference
-        assert!(!same('ø', 'o', Options::default())); // `ø` has no base + mark decomposition, so it stays `ø`
+        // `ø` has no base + mark decomposition, so it stays `ø`.
+        assert!(!same('ø', 'o', Options::default()));
         assert!(same('ø', 'ø', Options::default()));
     }
 }

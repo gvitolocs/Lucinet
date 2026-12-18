@@ -151,7 +151,7 @@ impl Counter {
     }
 
     /// dB as a linear gain, never above 1.0: the device's ceiling, which is where the mixer puts the
-    /// page's volume under (the -24 dB it opens with).
+    /// page's volume under (0 dB on the Mac, where the OS owns the level; -24 dB on Juno).
     pub fn set_volume(&self, db: i32) {
         let gain = 10f32.powf(db as f32 / 20.0).min(1.0);
         self.gain.store(gain.to_bits(), Ordering::Relaxed);
@@ -314,8 +314,11 @@ mod tests {
         b
     }
 
+    /// A full queue says `WouldBlock` rather than dropping, a write takes whole frames only so the tail of a partial
+    /// frame waits for the next one, and playing asks for less than is queued plays only what was queued and leaves
+    /// the rest of the callback as silence. Running dry does not advance the clock.
     #[test]
-    fn a_full_queue_would_block_and_playing_frees_room() {
+    fn a_full_queue_blocks_a_partial_frame_waits_and_a_dry_queue_is_silence() {
         let q = Queue::new();
         assert_eq!(q.room(), QUEUE);
         assert_eq!(q.write(&bytes(QUEUE, 100)).unwrap(), QUEUE * FRAME);
@@ -324,18 +327,26 @@ mod tests {
         let mut out = vec![0f32; 480 * CHANNELS];
         assert_eq!(q.play_f32(&mut out), 480);
         assert_eq!(q.room(), 480);
-    }
 
-    #[test]
-    fn a_write_takes_whole_frames_only() {
         let q = Queue::new();
         assert_eq!(q.write(&[0u8; 7]).unwrap(), FRAME, "the tail of a partial frame waits for the next write");
         assert_eq!(q.written(), 1);
         assert_eq!(q.queued(), 1);
+
+        let q = Queue::new();
+        q.write(&bytes(100, 100)).unwrap();
+        let mut out = vec![7.0f32; 480 * CHANNELS];
+        assert_eq!(q.play_f32(&mut out), 100, "only what was queued");
+        assert!(out[100 * CHANNELS..].iter().all(|&s| s == 0.0), "the rest of the callback is silence");
+        assert_eq!(q.played(), 100);
+        assert_eq!(q.play_f32(&mut out), 0, "running dry does not advance the clock");
+        assert_eq!(q.played(), 100);
     }
 
+    /// The callback converts to float and to int and applies the gain in both, each channel as its own sample, and the
+    /// gain is the device's: above 0 dB it clamps to 1.0, as Juno's kernel does, and a deep cut stays audible-ish.
     #[test]
-    fn the_callback_converts_and_applies_the_gain() {
+    fn the_callback_converts_and_applies_a_gain_that_never_exceeds_the_device_ceiling() {
         let q = Queue::new();
         q.set_volume(-6);
         let gain = q.gain();
@@ -351,11 +362,7 @@ mod tests {
         assert_eq!(q.play_i16(&mut s16), 2);
         assert_eq!(s16[0], 5_011, "10000 * 10^(-6/20), truncated as the mixer truncates");
         assert_eq!(s16[1], -5_011, "and its sign kept");
-    }
 
-    #[test]
-    fn the_gain_never_exceeds_the_device_ceiling() {
-        let q = Queue::new();
         q.set_volume(6);
         assert_eq!(q.gain(), 1.0, "above 0 dB the device clamps, as Juno's kernel does");
         q.set_volume(0);
@@ -364,20 +371,11 @@ mod tests {
         assert!(q.gain() < 0.02 && q.gain() > 0.0, "{}", q.gain());
     }
 
+    /// A flush drops what is queued and leaves the counts in step - dropped frames are not owed frames - and a close
+    /// starts the stream over. Neither lets `played` run ahead of `written`, which is what a callback arriving ahead of
+    /// its write, or counts from a stale stream, would otherwise do.
     #[test]
-    fn an_empty_ring_plays_silence_and_is_not_counted() {
-        let q = Queue::new();
-        q.write(&bytes(100, 100)).unwrap();
-        let mut out = vec![7.0f32; 480 * CHANNELS];
-        assert_eq!(q.play_f32(&mut out), 100, "only what was queued");
-        assert!(out[100 * CHANNELS..].iter().all(|&s| s == 0.0), "the rest of the callback is silence");
-        assert_eq!(q.played(), 100);
-        assert_eq!(q.play_f32(&mut out), 0, "running dry does not advance the clock");
-        assert_eq!(q.played(), 100);
-    }
-
-    #[test]
-    fn a_flush_drops_the_queue_and_keeps_the_counts_in_step() {
+    fn a_flush_drops_the_queue_and_a_close_starts_the_counts_over() {
         let q = Queue::new();
         q.write(&bytes(2_000, 100)).unwrap();
         let mut out = vec![0f32; 480 * CHANNELS];
@@ -386,10 +384,7 @@ mod tests {
         assert_eq!(q.queued(), 0);
         assert_eq!(q.played(), 2_000, "queued frames are dropped, not owed");
         assert_eq!(q.room(), QUEUE, "and the whole queue is free again");
-    }
 
-    #[test]
-    fn played_never_exceeds_written() {
         let q = Queue::new();
         q.write(&bytes(10, 1)).unwrap();
         q.count.add_consumed(1_000); // a callback ahead of the write count, or counts from a stale stream

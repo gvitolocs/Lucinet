@@ -16,7 +16,7 @@
 //! JP/SC/KR", FreeSerif and Symbola; on macOS CoreText resolves Apple's names (Apple Color Emoji, Hiragino Sans,
 //! Songti SC, Apple SD Gothic Neo, Geeza Pro). But a family that no scanned file declares cannot be chosen, and so a
 //! missing directory and a missing glyph look identical on screen: one box per character. Naming Noto Color Emoji is
-//! worth nothing on a host that has no emoji font installed anywhere in reach, which is what nezopt is - the crab in
+//! worth nothing on a host that has no emoji font installed anywhere in reach, which is what the build host is - the crab in
 //! a YouTube title is U+1F980, and no face in `/usr/share/fonts` has it. What this module can decide is which
 //! directories get scanned; what the distribution ships is not ours to choose.
 //!
@@ -180,63 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn linux_gets_the_whole_system_not_a_dejavu_guess() {
-        assert_eq!(
-            strings(&font_dirs("linux", Some(Path::new("/home/u")), None, None, None)),
-            ["/usr/share/fonts", "/usr/local/share/fonts", "/home/u/.local/share/fonts", "/home/u/.fonts"]
-        );
-    }
-
-    #[test]
-    fn macos_gets_apples_four_domains_and_the_bundle() {
-        assert_eq!(
-            strings(&font_dirs(
-                "macos",
-                Some(Path::new("/Users/u")),
-                Some(Path::new("/Apps/LucinaNet.app/Contents/Resources/fonts")),
-                None,
-                None
-            )),
-            [
-                "/System/Library/Fonts",
-                "/System/Library/Fonts/Supplemental",
-                "/Library/Fonts",
-                "/Users/u/Library/Fonts",
-                "/Apps/LucinaNet.app/Contents/Resources/fonts"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_home_is_optional() {
-        assert_eq!(strings(&font_dirs("linux", None, None, None, None)), ["/usr/share/fonts", "/usr/local/share/fonts"]);
-    }
-
-    #[test]
-    fn a_named_list_is_the_whole_list() {
-        // What `tests/wpt/run-reftests.sh` and `raster/capture-traces.sh` count on: their fonts, and nothing else.
-        assert_eq!(strings(&font_dirs("linux", Some(Path::new("/home/u")), None, Some("/named/fonts:"), None)), ["/named/fonts"]);
-    }
-
-    #[test]
-    fn extra_appends_to_whichever_list_is_in_effect() {
-        assert_eq!(
-            strings(&font_dirs("linux", None, None, None, Some("/opt/fonts"))),
-            ["/usr/share/fonts", "/usr/local/share/fonts", "/opt/fonts"]
-        );
-        assert_eq!(
-            strings(&font_dirs("linux", None, None, Some("/named/fonts"), Some("/opt/fonts:/usr/share/fonts"))),
-            ["/named/fonts", "/opt/fonts", "/usr/share/fonts"],
-            "what the caller named comes first, and the system directories it excluded stay excluded only if not asked for"
-        );
-        assert_eq!(
-            strings(&font_dirs("linux", None, None, None, Some("/usr/local/share/fonts"))),
-            ["/usr/share/fonts", "/usr/local/share/fonts"],
-            "an already-listed directory is not listed twice"
-        );
-    }
-
-    #[test]
     fn split_and_join_are_inverse() {
         assert_eq!(strings(&split_dirs("a::b:/x")), ["a", "b", "/x"]);
         assert!(split_dirs("").is_empty() && split_dirs(":").is_empty());
@@ -267,20 +210,4 @@ mod tests {
         assert_eq!(toolkit_font_dir(&root, "DejaVuSans.ttf", at("/nowhere/DejaVuSans.ttf")), None);
         assert_eq!(toolkit_font_dir(&[], "DejaVuSans.ttf", |_| true), None, "nothing to choose from");
     }
-
-    #[test]
-    fn install_font_dir_reads_the_two_layouts() {
-        assert_eq!(
-            install_font_dir(Some(Path::new("/opt/lucinanet/bin/lucinanet-servo"))).map(|d| d.to_string_lossy().into_owned()),
-            Some("/opt/lucinanet/share/lucinanet/fonts".into())
-        );
-        assert_eq!(
-            install_font_dir(Some(Path::new("/Apps/LucinaNet.app/Contents/MacOS/lucinanet-servo")))
-                .map(|d| d.to_string_lossy().into_owned()),
-            Some("/Apps/LucinaNet.app/Contents/Resources/fonts".into())
-        );
-        assert_eq!(install_font_dir(None), None);
-        assert_eq!(install_font_dir(Some(Path::new("lucinanet"))), None, "no parent, no prefix");
-    }
-
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # launcher.sh: the launcher of Lucinet.app (Contents/MacOS/lucinanet). LAYOUT.md has the whole layout.
 #
-# It scrubs every LUCINA* and LUCINANET_* variable from the caller's environment (LN-C116), does what the installed launcher
+# It scrubs every LUCINA* and LUCINANET_* variable from the caller's environment, does what the installed launcher
 # does before it execs (session log, console switch), then execs
 # the versioned binary named by the small file `current` beside it:  versions/<serial>/lucinanet-servo
 # so swapping a version is a rename of that file. When the `refused` list (written by the start counter of change U4)
@@ -45,7 +45,7 @@ version_bin() {
     return 1
 }
 
-# The caller's environment is not the engine's (LN-C116): every LUCINA* and LUCINANET_* variable is removed here, first, so a
+# The caller's environment is not the engine's: every LUCINA* and LUCINANET_* variable is removed here, first, so a
 # profile, an rc file or `launchctl setenv` cannot hand the engine a user script, preferences, a start script or any other
 # experiment (docs/harness-doors.md). What this launcher sets itself comes after the loop: it is the whole allow-list.
 for v in $(env | sed -n 's/^\(LUCINA[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done

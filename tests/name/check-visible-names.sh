@@ -1,5 +1,5 @@
 #!/bin/sh
-# CO-C125 (CO-R250), extended by CO-C125 (CO-R273): nothing a PERSON can see says "Servo",
+# CO-C125, extended by nothing a PERSON can see says "Servo",
 # and nothing says "LucinaNet" either. The browser is Lucinet; the engine is LucinaEngine.
 #
 #   tests/name/check-visible-names.sh [-v] [--allowlist FILE] [--lucinanet-allowlist FILE] [FILE|DIR ...]
@@ -42,7 +42,7 @@
 # CFBundleIdentifier is exempt - io.github.gvitolocs.lucinanet is a reverse-DNS key, and
 # renaming it strands the app's own preferences. Plain sh, awk and find;
 # /usr/libexec/PlistBuddy is used when it exists and the XML plist is read with awk when it does
-# not, so one fixture set proves the mode on nezopt and on the build Mac alike.
+# not, so one fixture set proves the mode on the build host and on the build Mac alike.
 #
 # Exit 0 = clean. Exit 1 = violations, printed as file:line: "the string"  [name].
 # Exit 2 = usage error. awk and find only: no build, no network, no display.
@@ -387,7 +387,7 @@ bundle_mode() {
 
   pb=""
   # PlistBuddy is the Mac's own reader. VISIBLE_NAMES_PLIST=awk forces the fallback anywhere, so
-  # the build Mac proves the awk path over the identical fixtures that nezopt runs.
+  # the build Mac proves the awk path over the identical fixtures that the build host runs.
   if [ "${VISIBLE_NAMES_PLIST:-}" != "awk" ] && [ -x /usr/libexec/PlistBuddy ]; then
     pb=/usr/libexec/PlistBuddy
   fi

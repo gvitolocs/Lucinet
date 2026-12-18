@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C111: prove that run.sh --record writes correct PASS / FAIL / ERROR lines, and that a failed case
+# prove that run.sh --record writes correct PASS / FAIL / ERROR lines, and that a failed case
 # can NEVER yield a PASS line. No network, no binary, no Xvfb: it drives run.sh's --self-test mode, which
 # exercises the record / finish / abort logic with stubbed state (a fake observer, a fake binary hash).
 #

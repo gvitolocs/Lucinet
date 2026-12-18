@@ -42,17 +42,17 @@ for my $m (sort @manifests) {
         next unless $l =~ /^(\s*)([A-Za-z0-9_.-]+|"[^"]+")(\s*=\s*)\{(.*)\}(\s*(?:#.*)?)$/ || $l =~ /^(\s*)(path)(\s*=\s*)"(\/home\/nez\/[^"]*)"(\s*)$/;
         my ($ind, $key, $eq, $body, $tail) = ($1, $2, $3, $4, $5);
         my $orig = $l;
-        if ($key eq 'path' && $body =~ m{^/home/nez/Projects/Lucina/([A-Za-z0-9_-]+)(/.*)?$}) {
-            # [dependencies.x] \n path = "/home/nez/..."
+        if ($key eq 'path' && $body =~ m{^/home/user/Projects/Lucina/([A-Za-z0-9_-]+)(/.*)?$}) {
+            # [dependencies.x] \n path = "/home/user/..."
             my ($repo, $sub) = ($1, $2 // '');
             if (my $base = $repo_dir{$repo}) { my $rel = File::Spec->abs2rel("$base$sub", $dir); $l = "${ind}path${eq}\"$rel\"$tail\n"; }
         } else {
             my $name = $key; $name =~ s/"//g;
             my $pkg = $body =~ /package\s*=\s*"([^"]+)"/ ? $1 : $name;
             my ($repo, $target);
-            if ($body =~ m{git\s*=\s*"file:///home/nez/Projects/Lucina/([A-Za-z0-9_-]+)"}) { $repo = $1 }
+            if ($body =~ m{git\s*=\s*"file:///home/user/Projects/Lucina/([A-Za-z0-9_-]+)"}) { $repo = $1 }
             elsif ($body =~ m{git\s*=\s*"https://github\.com/(servo/stylo|memorysafety/rav1d|Hans-Halverson/indexmap-allocator-api)(?:\.git)?"}) { $repo = $1 }
-            elsif ($body =~ m{path\s*=\s*"/home/nez/Projects/Lucina/([A-Za-z0-9_-]+)(/[^"]*)?"}) {
+            elsif ($body =~ m{path\s*=\s*"/home/user/Projects/Lucina/([A-Za-z0-9_-]+)(/[^"]*)?"}) {
                 my ($r, $sub) = ($1, $2 // ''); if (my $base = $repo_dir{$r}) { $target = "$base$sub"; $repo = $r }
             }
             next unless $repo;

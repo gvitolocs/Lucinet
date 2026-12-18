@@ -1,5 +1,5 @@
 #!/bin/bash
-# LN-C116: the one documented way to build the test and measurement binary, the one with the doors (cargo feature `harness`:
+# the one documented way to build the test and measurement binary, the one with the doors (cargo feature `harness`:
 # `--render`, LUCINANET_USER_JS / _USER_CSS / _PREFS / _SCRIPT / _LOADS / _RENDER_HOLD, the AX socket path variable, the
 # diagnostic subcommands; docs/harness-doors.md). The shipped browser is built WITHOUT it and cannot do any of that.
 #
@@ -12,10 +12,10 @@
 # The binary is a MEASUREMENT build: never install it over the owner's app, package it or publish it. tools/release/ refuses it.
 # It shares the output name `lucinanet-servo` with a normal build of the same profile, so the target directory holds whichever
 # was built last: every script that needs the doors checks the marker (tests/acceptance/lib.sh `require_harness_binary`).
-# On nezopt long builds go through `flock /tmp/lucinanet-servo-build.lock ~/.local/bin/bq run --class long -- ...`.
+# On the build host long builds go through `flock /tmp/lucinanet-servo-build.lock ~/.local/bin/...`.
 # Cargo alias for the same command in the default profile: `cargo build-harness` (.cargo/config.toml).
 #
-# LN-C142: a harness binary answers `--help` with the usage - every option, door and probe it really has - and exits before
+# a harness binary answers `--help` with the usage - every option, door and probe it really has - and exits before
 # a window, an engine or a profile is touched; any other unknown `-option` is refused exactly as a normal build refuses it.
 # It also keeps no profile of its own: with `LUCINANET_PROFILE_DIR` unset it runs on a memory-only profile and says so once
 # on stderr, and a directory that is this machine's real profile is refused outright (exit 2), so a measurement run can

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LN-C115: prove the nightly wrapper (tools/nightly/run-zero-network-nightly.sh) and install.sh behave,
+# prove the nightly wrapper (tools/nightly/run-zero-network-nightly.sh) and install.sh behave,
 # with NO network, NO real build and NO change to the host's systemd. Everything heavy is stubbed:
 #   - a throwaway git repo stands in for the LucinaNet main checkout (real git worktrees, so the
 #     worktree add/remove path is exercised for real),

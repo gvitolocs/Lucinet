@@ -1,12 +1,12 @@
-# Spec: tabs, pop-ups as tabs, JavaScript dialogs and `<select>` menus in Lucinet
+# Spec: tabs, pop-ups as tabs, JavaScript dialogs and `<select>` menus in LucinaNet
 
-Work in `/home/nez/Projects/.worktrees/LucinaNet/tabs-dialogs` (branch `tabs-dialogs`, Lucinet main). Commit there; do not merge.
-Never touch `/home/nez/Projects/Lucina/LucinaNet` (the main checkout) or the Servo fork (`/home/nez/Projects/Lucina/LucinaNet-servo`):
+Work in `/home/user/Projects/.worktrees/LucinaNet/tabs-dialogs` (branch `tabs-dialogs`, LucinaNet main). Commit there; do not merge.
+Never touch `/home/user/Projects/Lucina/LucinaNet` (the main checkout) or the Servo fork (`/home/user/Projects/Lucina/LucinaNet-servo`):
 everything here is embedder code, Servo already has the hooks.
 
 ## Why
 
-The owner wants Lucinet as his daily browser on Juno (the Galaxy Book Go laptop). Today it has one page, no tabs; a
+The owner wants LucinaNet as his daily browser on Juno (the Galaxy Book Go laptop). Today it has one page, no tabs; a
 `target=_blank` link or `window.open` does nothing; `alert/confirm/prompt` do nothing (pages that wait on `confirm()` hang);
 `<select>` drop-downs cannot be opened (sign-in and settings forms use them).
 
@@ -15,10 +15,10 @@ The owner wants Lucinet as his daily browser on Juno (the Galaxy Book Go laptop)
 - `crates/lucinanet-ui/src/lib.rs`: `Cmd` (window → engine), `News` (engine → window), `Engine`, `Page` (the shared frame).
 - `crates/lucinanet-ui/src/browser.rs`: the window (lucina-app `App`): the bar (back, forward, reload, address field) over the page.
   `view()` draws; `page_input()` forwards input; `message()` takes `News`.
-- `crates/lucinanet-ui/src/desktop.rs`: the same browser in a winit window on nezopt (feature `desktop`) — keep it compiling.
+- `crates/lucinanet-ui/src/desktop.rs`: the same browser in a winit window on the build host (feature `desktop`) — keep it compiling.
 - `crates/lucinanet-servo/src/engine.rs`: the engine thread. One `WebView` built with `WebViewBuilder`, a `Delegate`
   implementing `WebViewDelegate`, the loop that applies `Cmd`s, spins Servo, paints the webview and copies the frame into `Page`.
-- Reference (read, do not copy blindly): servoshell in `/home/nez/Projects/Lucina/LucinaNet-servo/ports/servoshell/`:
+- Reference (read, do not copy blindly): servoshell in `/home/user/Projects/Lucina/LucinaNet-servo/ports/servoshell/`:
   `running_app_state.rs` (several webviews, `request_create_new`, `show_embedder_control`), `desktop/dialog.rs` (dialogs,
   select, file picker), `desktop/gui.rs` (tab strip). Servo's API: `components/servo/webview_delegate.rs`
   (`request_create_new`, `show_embedder_control`, `EmbedderControl::{SelectElement, SimpleDialog, FilePicker, ContextMenu, ...}`).
@@ -58,7 +58,7 @@ The owner wants Lucinet as his daily browser on Juno (the Galaxy Book Go laptop)
 
 ## Tests and checks (run them; they must pass)
 
-- `cd /home/nez/Projects/.worktrees/LucinaNet/tabs-dialogs && cargo test -p lucinanet-ui` — add unit tests for the tab list
+- `cd /home/user/Projects/.worktrees/LucinaNet/tabs-dialogs && cargo test -p lucinanet-ui` — add unit tests for the tab list
   logic (open, close last, select, cap at 8, keys) and for dialog key handling, written against plain data (no Servo needed).
 - `cargo check -p lucinanet-servo` and `cargo check -p lucinanet-ui --features desktop`.
 - A headless check with the existing script hook: extend `script()` in `browser.rs` with `newtab <url>`, `tab <n>`, `closetab`,

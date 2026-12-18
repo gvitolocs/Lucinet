@@ -63,16 +63,22 @@ done
 check "the only PROFILE_DIR value the agent sets is none" test "$(code "$AGENT" | grep -c 'LUCINANET_PROFILE_DIR=none')" = 1
 check "the mute switch is set to none for every check" test "$(code "$AGENT" | grep -c 'LUCINANET_MEDIA_SINK=none')" = 1
 check "checks run through ONE function (run_check) that sets both" sh -c "code_lines=\$(grep -v '^ *#' '$AGENT'); printf '%s\n' \"\$code_lines\" | grep 'LUCINANET_MEDIA_SINK=none' | grep -q 'LUCINANET_PROFILE_DIR=none'"
-# no eval anywhere (change 5): the fakes are a fixed `case` over five names, all inside fake(), dead without BUILD_AGENT_TEST=1
+check "C2: the agent adds no power assertion (no caffeinate, no IOPMAssertion)" test -z "$(code "$AGENT" | grep -Ei 'caffeinate|IOPMAssertion')"
+check "C2: pmset is only ever read: every pmset call is pmset -g" test -z "$(code "$AGENT" | grep -o 'pmset[^|)]*' | grep -v '^pmset -g ')"
+check "C2: the display-held provider reads pmset -g assertions" test "$(code "$AGENT" | grep -c 'pmset -g assertions')" = 1
+check "C8: no parser of a class macOS does not have: the agent never calls ioreg -n IODisplayWrapper" test -z "$(code "$AGENT" | grep -E 'IODisplayWrapper|CurrentPowerState|MaxPowerState')"
+eq "C3: the watcher re-checks every 30 s" "RECHECK_S=30" "$(code "$AGENT" | grep -o '^RECHECK_S=[0-9]*' | head -n1)"
+check "C4: the build is cargo build --locked (once, nothing else builds)" test "$(code "$AGENT" | grep -c 'cargo build --locked --release')" = 2 -a "$(code "$AGENT" | grep -c 'cargo build')" = 2
+# no eval anywhere (change 5): the fakes are a fixed `case` over six names, all inside fake(), dead without BUILD_AGENT_TEST=1
 for f in $SCRIPTS; do
     if code "$D/$f" | grep -Eq '(^|[^A-Za-z_])eval([^A-Za-z_]|$)'; then fail "$f uses eval"; else pass "$f has no eval"; fi
 done
 fn_body() { awk -v n="$1" '$0 ~ "^"n"\\(\\) \\{" { p = 1 } p { print } p && /^}/ { exit }' "$AGENT"; }
 fake_total=$(code "$AGENT" | grep -c 'BUILD_AGENT_FAKE_')
 fake_inside=$(fn_body fake | grep -v '^ *#' | grep -c 'BUILD_AGENT_FAKE_')
-eq "every BUILD_AGENT_FAKE_ name is read inside fake() only, 5 of them" "5 5" "$fake_total $fake_inside"
+eq "every BUILD_AGENT_FAKE_ name is read inside fake() only, 6 of them" "6 6" "$fake_total $fake_inside"
 check "fake(): first line of the body returns unless TESTING=1" test "$(fn_body fake | sed -n 2p)" = '    [ "$TESTING" = 1 ] || return 1'
-eq "fake(): the case has the five names and a default" 6 "$(fn_body fake | grep -c '^        \(AC\|IDLE_S\|DISPLAY_ASLEEP\|LID\|FREE_KB\|\*\))')"
+eq "fake(): the case has the six names and a default" 7 "$(fn_body fake | grep -c '^        \(AC\|IDLE_S\|DISPLAY_ASLEEP\|DISPLAY_HELD\|LID\|FREE_KB\|\*\))')"
 
 # every delete goes through safe_rm (change 4): the one raw `rm` of the agent is inside safe_rm, the shim's inside rm_flag,
 # swap-version.sh and launcher.sh and stat-shim.sh have none
@@ -83,7 +89,11 @@ for f in swap-version.sh launcher.sh stat-shim.sh; do
     eq "$f: no rm at all" "0" "$(code "$D/$f" | grep -Ec '(^|[^A-Za-z_])rm(dir)? ')"
 done
 eq "build-agent.sh: CHK is assigned once, at the top, from the fixed OUTDIR" "1 CHK=\"\$OUTDIR/checks\"" "$(code "$AGENT" | grep -c '^ *CHK=') $(code "$AGENT" | grep '^ *CHK=' | sed 's/ *#.*//;s/  *$//')"
-check "build-agent.sh: no rm -rf of a variable that is not CHK" test "$(code "$AGENT" | grep -c 'safe_rm -rf')" = "$(code "$AGENT" | grep -c 'safe_rm -rf "\$CHK"')"
+# C6 changed this: the second safe_rm -rf is the retention of old bundles, in prune_bundles only
+check "build-agent.sh: safe_rm -rf only of CHK and, in prune_bundles, of out-agent/<40-hex name>" test "$(code "$AGENT" | grep -c 'safe_rm -rf')" = "$(code "$AGENT" | grep -c 'safe_rm -rf "\$CHK"\|safe_rm -rf "\$OUTDIR/\$pb_d"')"
+eq "C6: the retention rm is inside prune_bundles" 1 "$(fn_body prune_bundles | grep -c 'safe_rm -rf "\$OUTDIR/\$pb_d"')"
+eq "C6: the retention guards on the name (40 hex), a real directory and the newest three" "1 1 1 1" "$(fn_body prune_bundles | grep -c '\*\[!0-9a-f\]\*') $(fn_body prune_bundles | grep -c 'eq 40') $(fn_body prune_bundles | grep -c '! -L') $(fn_body prune_bundles | grep -c 'gt 3')"
+eq "C7: only crash-pages and web-github-home get the one more try" "crash-pages|web-github-home" "$(code "$AGENT" | grep '^net_check_p()' | sed 's/.*case \$1 in \([a-z|-]*\)).*/\1/')"
 check "build-agent.sh: set -u is on before CHK is used" test "$(grep -n '^set -u' "$AGENT" | head -n1 | cut -d: -f1)" -lt "$(grep -n '^CHK=' "$AGENT" | head -n1 | cut -d: -f1)"
 
 # safe_rm refuses what it must, and deletes what it may (function cut out of the agent, run with a fake HOME)

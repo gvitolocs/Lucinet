@@ -1,5 +1,5 @@
 #!/bin/sh
-# CO-C125 (CO-R250): tests for tests/name/check-visible-names.sh, on fixtures (no build).
+# tests for tests/name/check-visible-names.sh, on fixtures (no build).
 #
 #   tests/name/test-check-visible-names.sh        (exit 0 = everything passed)
 #
@@ -77,7 +77,7 @@ fi
 
 # ---------------------------------------------------------------- the second banned name
 #
-# CO-R273: the browser is Lucinet, so "LucinaNet" is banned beside "Servo" - matched as a WORD, in
+# the browser is Lucinet, so "LucinaNet" is banned beside "Servo" - matched as a WORD, in
 # any case, which is what leaves the crate names (lucinanet-ui), the env variables (LUCINANET_*)
 # and the module paths alone without needing a rule for each.
 #

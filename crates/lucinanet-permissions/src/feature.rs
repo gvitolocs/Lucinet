@@ -144,8 +144,10 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    /// The file format's names round-trip and are unique, `ALL` lists every variant in declaration order (which is
+    /// also the sort order), and the 13 names of Servo's `PermissionFeature` enum are all here.
     #[test]
-    fn feature_names_roundtrip_and_are_unique() {
+    fn feature_names_roundtrip_and_all_lists_every_variant() {
         let mut seen = HashSet::new();
         for f in Feature::ALL {
             assert_eq!(Feature::from_name(f.name()), Some(f));
@@ -154,10 +156,7 @@ mod tests {
         assert_eq!(Feature::from_name("nope"), None);
         assert_eq!(Feature::from_name(""), None);
         assert_eq!(Feature::from_name("Camera"), None);
-    }
 
-    #[test]
-    fn feature_all_has_every_variant() {
         // An exhaustive match fails to compile when a variant is added without being listed here.
         let index = |f: Feature| match f {
             Feature::Geolocation => 0,
@@ -183,10 +182,7 @@ mod tests {
         let mut sorted = Feature::ALL;
         sorted.sort();
         assert_eq!(sorted, Feature::ALL);
-    }
 
-    #[test]
-    fn servo_features_all_present() {
         // The 13 names of Servo's PermissionFeature enum, as W3C names where one exists.
         let servo = [
             "geolocation",
@@ -209,8 +205,11 @@ mod tests {
         assert_eq!(servo.len(), 13);
     }
 
+    /// The three tables the decision depends on, each one where its source says so: the default with no stored
+    /// answer, which features the web platform gives only to a secure context, and which are sensitive enough that a
+    /// prompt is never auto-granted.
     #[test]
-    fn defaults_table_matches_sources() {
+    fn defaults_secure_context_and_sensitive_tables_match_the_sources() {
         use Setting::*;
         // Firefox SitePermissions.sys.mjs getDefault(): unset pref -> UNKNOWN -> prompt; Chromium registry ASK lines.
         assert_eq!(Feature::Geolocation.default_setting(), Ask);
@@ -232,10 +231,19 @@ mod tests {
         // Firefox SitePermissions.sys.mjs popup.getDefault() BLOCK; media.autoplay.default = 1 (blocked).
         assert_eq!(Feature::Popups.default_setting(), Block);
         assert_eq!(Feature::Autoplay.default_setting(), Block);
-    }
 
-    #[test]
-    fn sensitive_features_are_camera_microphone_geolocation() {
+        let secure: Vec<_> = Feature::ALL.into_iter().filter(|f| f.needs_secure_context()).collect();
+        assert_eq!(secure.len(), 11, "{secure:?}");
+        for f in [
+            Feature::Gamepad,
+            Feature::Speaker,
+            Feature::BackgroundSync,
+            Feature::Popups,
+            Feature::Autoplay,
+        ] {
+            assert!(!f.needs_secure_context(), "{f:?}");
+        }
+
         let sensitive: Vec<_> = Feature::ALL.into_iter().filter(|f| f.is_sensitive()).collect();
         assert_eq!(sensitive, vec![Feature::Geolocation, Feature::Camera, Feature::Microphone]);
     }

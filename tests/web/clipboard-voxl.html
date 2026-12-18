@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  CO-R238: what voxl's page does with the clipboard, on a machine of its own. The remote desktop in a web page keeps
+  what voxl's page does with the clipboard, on a machine of its own. The remote desktop in a web page keeps
   two legs: the machine's own pasteboard into the session (a paste on a hidden textarea that is always focused, read
   with `clipboardData.getData`) and the session's selection back onto the pasteboard (a `navigator.clipboard.writeText`
   when the page takes focus). Both go through the engine, so both are measurable here. `tests/web/clipboard.sh`.

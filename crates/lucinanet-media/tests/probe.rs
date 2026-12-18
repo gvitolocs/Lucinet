@@ -90,7 +90,7 @@ fn a_media_source_attached_while_the_probe_waits_writes_no_probe_failure() {
     for phrase in ["no pictures", "no sound", "no suitable format reader", "probe reached EOF"] {
         assert!(!said(&lines, phrase), "an MSE attach was reported as a probe failure ({phrase})");
     }
-    let events: Vec<PlayerEvent> = rx.try_iter().filter_map(Result::ok).collect();
+    let events: Vec<PlayerEvent> = rx.try_iter().collect();
     assert!(!events.iter().any(|e| matches!(e, PlayerEvent::Error(_))), "script was given no failure: {events:?}");
 
     // The player goes away, which is the other thing that closes the source from under a probe, and must stay quiet the same way.
