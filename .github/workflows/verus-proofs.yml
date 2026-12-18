@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  VERUS_RELEASE: "0.2026.11.02.8bf68ee"
-  VERUS_SHA256: "f3a0119292df8855e4295da8130bee1873b0e6a60c306accf81a08ea687bba3c"
-  VERUS_TOOLCHAIN: "1.99.1"
+  VERUS_RELEASE: "0.2026.12.06.d8ac11a"
+  VERUS_SHA256: "48b15010f46aa5a8f9bf3452dd8729643db2b99bd536dc74367310e15a156d0e"
+  VERUS_TOOLCHAIN: "1.100.1"
 
 jobs:
   verify:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        item: [{"name":"media-flow","kind":"positive","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-clock","kind":"positive","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-buffered","kind":"positive","file":"crates/lucinanet-media/src/rules/buffered.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-caps","kind":"positive","file":"crates/lucinanet-media/src/rules/caps.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"frame-pacing","kind":"positive","file":"crates/lucinanet-servo/src/rules/pacing.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-flow-overrun-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"if bytes > cap || cap - bytes < add","mutant_to":"if bytes > cap || cap - bytes + 1 < add"},{"name":"media-clock-regression-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"if next < current","mutant_to":"if next + 1 < current"}]
+        item: [{"name":"media-flow","kind":"positive","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-clock","kind":"positive","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-buffered","kind":"positive","file":"crates/lucinanet-media/src/rules/buffered.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-caps","kind":"positive","file":"crates/lucinanet-media/src/rules/caps.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"frame-pacing","kind":"positive","file":"crates/lucinanet-servo/src/rules/pacing.rs","mode":"shipped","mutant_from":"","mutant_to":""},{"name":"media-flow-full-push-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/flow.rs","mode":"shipped","mutant_from":"Flow::Full => false,","mutant_to":"Flow::Full => true,"},{"name":"media-clock-overrun-counterexample","kind":"counterexample","file":"crates/lucinanet-media/src/rules/clock.rs","mode":"shipped","mutant_from":"} else if played - dev_start >= taken {","mutant_to":"} else if played - dev_start > taken + 1 {"}]
     steps:
       - name: Verify 16 GB RAM VM environment
         run: |
@@ -47,7 +47,7 @@ jobs:
           mkdir -p ~/verus
           ZIP=~/verus/verus-${VERUS_RELEASE}.zip
           if ! echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status 2>/dev/null; then
-            curl -fsSL --retry 5 -o "${ZIP}"               "https://github.com/verus-lang/verus/releases/download/release%2F${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
+            curl -fsSL --retry 5 -o "${ZIP}"               "https://github.com/verus-lang/verus/releases/download/release/${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
             echo "${VERUS_SHA256}  ${ZIP}" | sha256sum -c --status
           fi
           rm -rf ~/verus/verus-x86-linux
